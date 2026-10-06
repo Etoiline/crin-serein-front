@@ -1,6 +1,8 @@
 # Crin Serein Front
 
-Application web React de Crin Serein.
+Application web React avec TypeScript de Crin Serein.
+
+[Historique des changements](CHANGELOG.md) · [Instructions agent et validation](AGENTS.md)
 
 ## Parcours prévus
 
@@ -10,6 +12,14 @@ Application web React de Crin Serein.
 - Affichage des prochaines échéances, notamment maréchal-ferrant et dentiste.
 
 L'application consommera l'API commune du dépôt backend.
+
+## Fonctionnement connecté retenu
+
+La première version nécessite une connexion à l'API. TanStack Query gérera le chargement
+et le cache des données pour accélérer leur affichage. L'interface présentera les états
+de chargement et les erreurs, et confirmera les enregistrements après réussite côté backend.
+
+Les décisions communes sont décrites dans le document `web-mobile.md` du dépôt documentaire.
 
 ## État initial
 
