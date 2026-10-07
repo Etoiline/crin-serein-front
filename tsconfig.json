@@ -1,0 +1,5 @@
+// Réunir les projets TypeScript du navigateur et de l'outillage, sans mélanger leurs globals.
+{
+  "files": [],
+  "references": [{ "path": "./tsconfig.app.json" }, { "path": "./tsconfig.node.json" }]
+}

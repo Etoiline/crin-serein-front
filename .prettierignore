@@ -1,0 +1,11 @@
+# Les dépendances, résultats de build, secrets locaux et données de verrou sont gérés séparément.
+node_modules/
+dist/
+coverage/
+.pnpm-store/
+.tmp/
+.cache/
+pnpm-lock.yaml
+.env
+.env.*
+!.env.example

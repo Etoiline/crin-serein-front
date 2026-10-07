@@ -1,13 +1,18 @@
+# Dépendances, caches et fichiers générés localement.
 node_modules/
 .pnpm-store/
 dist/
 build/
 coverage/
 *.tsbuildinfo
+.cache/
+.tmp/
+# La configuration réelle reste locale ; seul l'exemple public est versionné.
 .env
 .env.*
 !.env.example
 *.log
+# Fichiers propres à la machine et aux éditeurs.
 .idea/
 .DS_Store
 Thumbs.db

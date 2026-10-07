@@ -1,0 +1,6 @@
+<!-- Monogramme provisoire de Crin Serein, dessiné en SVG sans ressource distante. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="18" fill="#315949" />
+  <path d="M43 20a18 18 0 1 0 0 24" fill="none" stroke="#f8f5ed" stroke-width="5" stroke-linecap="round" />
+  <path d="m43 14 2 8 8 2-8 2-2 8-2-8-8-2 8-2Z" fill="#d5dcb3" />
+</svg>

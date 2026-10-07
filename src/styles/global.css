@@ -1,0 +1,220 @@
+/* Présentation provisoire du socle : couleurs locales, mise en page responsive et états accessibles. */
+:root {
+  font-family: "Segoe UI", system-ui, sans-serif;
+  color: #263c32;
+  background: #f8f5ed;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  min-width: 320px;
+}
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+a {
+  color: inherit;
+}
+button {
+  font: inherit;
+}
+
+/* Garder l'accueil lisible sur un grand écran sans étirer excessivement les textes. */
+.app-shell {
+  max-width: 1120px;
+  min-height: 100svh;
+  margin: auto;
+  padding: 0 48px;
+  display: flex;
+  flex-direction: column;
+}
+.site-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 34px 0;
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 13px;
+  text-decoration: none;
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.6px;
+}
+.brand img {
+  display: block;
+}
+.project-status {
+  padding: 8px 13px;
+  border: 1px solid #dddccf;
+  border-radius: 99px;
+  color: #626958;
+  font-size: 12px;
+}
+main {
+  flex: 1;
+}
+.welcome {
+  padding: clamp(64px, 10vh, 120px) 0 64px;
+}
+.eyebrow {
+  margin: 0 0 17px;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 1.8px;
+  text-transform: uppercase;
+}
+h1 {
+  margin: 0;
+  max-width: 850px;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(42px, 6.4vw, 76px);
+  font-weight: 400;
+  letter-spacing: -2.5px;
+  line-height: 1.1;
+}
+.welcome-description {
+  max-width: 510px;
+  margin: 26px 0 0;
+  color: #637064;
+  font-size: 18px;
+  line-height: 1.65;
+}
+.welcome-note {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 42px;
+  color: #687163;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.welcome-note p {
+  margin: 0;
+}
+.note-line {
+  flex-shrink: 0;
+  width: 28px;
+  height: 1px;
+  background: #83927a;
+}
+
+/* L'état est indiqué par un texte en plus de la couleur, et les changements sont annoncés. */
+.connection {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 28px;
+  padding: 25px 28px;
+  border: 1px solid #dfdfd3;
+  border-radius: 16px;
+  background: #ffffff9c;
+}
+.connection .eyebrow {
+  margin-bottom: 9px;
+  color: #637064;
+  font-size: 10px;
+  letter-spacing: 1.5px;
+}
+.connection-message {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.status-dot {
+  flex: 0 0 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #a79d72;
+}
+.connection[data-state="ready"] .status-dot {
+  background: #42745b;
+}
+.connection[data-state="error"] .status-dot,
+.connection[data-state="offline"] .status-dot {
+  background: #a66043;
+}
+.connection button {
+  min-height: 42px;
+  padding: 10px 17px;
+  border: 1px solid #ccd5c6;
+  border-radius: 9px;
+  background: #fff;
+  color: #315949;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.connection button:hover:not(:disabled) {
+  background: #eaf0e5;
+}
+.connection button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+:focus-visible {
+  outline: 3px solid #668269;
+  outline-offset: 4px;
+}
+.site-footer {
+  padding: 42px 0 28px;
+  color: #748071;
+  font-size: 12px;
+}
+
+/* Empiler le contrôle de connexion sur les écrans étroits et conserver des cibles tactiles confortables. */
+@media (max-width: 600px) {
+  .app-shell {
+    padding: 0 24px;
+  }
+  .site-header {
+    padding: 24px 0;
+  }
+  .brand {
+    font-size: 19px;
+    gap: 10px;
+  }
+  .brand img {
+    width: 36px;
+    height: 36px;
+  }
+  .project-status {
+    font-size: 10px;
+    padding: 7px 10px;
+  }
+  .welcome {
+    padding: 60px 0 44px;
+  }
+  h1 {
+    letter-spacing: -1.5px;
+  }
+  .welcome-description {
+    font-size: 16px;
+  }
+  .welcome-note {
+    margin-top: 28px;
+  }
+  .connection {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 18px;
+    padding: 22px;
+  }
+  .connection button {
+    align-self: flex-start;
+  }
+}

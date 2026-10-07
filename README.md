@@ -21,9 +21,57 @@ de chargement et les erreurs, et confirmera les enregistrements après réussite
 
 Les décisions communes sont décrites dans le document `web-mobile.md` du dépôt documentaire.
 
-## État initial
+## Socle disponible
 
-Dépôt initialisé. Le projet React, l'outillage et les dépendances restent à créer.
+- React 19 avec TypeScript strict et Vite pour le développement et le build.
+- TanStack Query installé avec un cache propre à l'application.
+- Accueil provisoire et vérification réelle de la disponibilité de l'API.
+- États de chargement et d'erreur, nouvelle tentative et annulation des requêtes réseau.
+- Dépendances figées dans `package.json` et verrouillées dans `pnpm-lock.yaml`.
+- Contrôles ESLint, Prettier, TypeScript et tests Vitest avec Testing Library.
+
+Les fonctionnalités métier, la navigation, l'authentification et la charte visuelle seront
+détaillées séparément. Le socle ne déclare pas de version applicative avant la première release.
+
+## Démarrage local
+
+Utiliser Node.js 24, à partir de `24.15.0`, et pnpm `12.4.1`.
+
+```powershell
+# Installer exactement les dépendances décrites par le verrou du dépôt.
+pnpm install --frozen-lockfile
+
+# Démarrer sur un port distinct de celui d'AionFit.
+pnpm dev
+```
+
+L'application est accessible à <http://127.0.0.1:5174>.
+Le backend doit fonctionner sur <http://127.0.0.1:8001> pour afficher le service disponible.
+Vite relaie `/api/health/ready` vers `/health/ready` de FastAPI, sur la même origine navigateur.
+Le frontend ne possède aucun identifiant PostgreSQL.
+
+Les valeurs par défaut fonctionnent sans `.env`. Pour les adapter, copier `.env.example`
+en `.env` et ajuster `VITE_API_BASE_URL` ou `API_PROXY_TARGET`.
+Les variables `VITE_*` sont publiques et intégrées au JavaScript envoyé au navigateur :
+ne jamais y placer de secret. Le relais Vite est un outil de développement ; le routage
+HTTPS de production reste à configurer avec l'hébergement.
+
+## Vérifications
+
+```powershell
+# Vérifier le style, le formatage, les scénarios réseau et le build TypeScript/Vite.
+pnpm validate
+
+# Prévisualiser le build local sur un port distinct de celui d'AionFit.
+pnpm preview
+```
+
+Le build produit `dist/`. La prévisualisation locale utilise <http://127.0.0.1:4174>.
+Les fichiers du socle sont commentés en français. Pour le manifeste JSON strict,
+`description` et `_comment` expliquent son rôle sans introduire de syntaxe invalide.
+Le verrou est généré par pnpm, avec son explication française après le premier marqueur YAML.
+
+Le guide détaillé se trouve dans `crin-serein-doc/guides/developper-le-frontend.md`.
 
 ## Dépôts associés
 

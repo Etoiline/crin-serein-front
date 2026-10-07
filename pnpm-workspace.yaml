@@ -1,0 +1,12 @@
+# Configurer ce dépôt indépendant avec pnpm 12 ; aucun autre dépôt n'est lié comme package.
+packages:
+  - .
+
+# Enregistrer les nouvelles dépendances avec une version exacte et contrôler les compatibilités.
+saveExact: true
+engineStrict: true
+strictPeerDependencies: true
+
+# Chaque script d'installation d'une dépendance doit être autorisé explicitement.
+allowBuilds:
+  esbuild: true

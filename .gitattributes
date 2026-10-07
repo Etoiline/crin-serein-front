@@ -1,3 +1,4 @@
+# Garder des fins de ligne LF pour le code partagé entre Windows et Linux.
 * text=auto eol=lf
 *.bat text eol=crlf
 *.cmd text eol=crlf

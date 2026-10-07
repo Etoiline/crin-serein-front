@@ -11,11 +11,16 @@ et distinguer les choix déjà actés des points encore ouverts.
 
 ## Documentation du code
 
-Pour chaque modification de code :
+Pour chaque fichier de code ou de configuration créé ou modifié :
 
-1. Ajouter ou mettre à jour les commentaires utiles en français.
+1. Commenter tous les fichiers en français, avec une explication de leur rôle puis des
+   commentaires utiles sur les intentions non évidentes.
 2. Ajouter ou mettre à jour la documentation pertinente en français.
 3. Éviter les commentaires redondants qui répètent simplement le code.
+4. Respecter les formats : les fichiers TypeScript JSONC acceptent les commentaires ;
+   le manifeste JSON utilise `description` et `_comment`. Le verrou pnpm reste généré
+   automatiquement : conserver le premier marqueur `---` en première ligne et placer
+   le commentaire français expliquant son rôle immédiatement après ce marqueur.
 
 ## Validation
 
