@@ -2,6 +2,8 @@
 
 Application web React avec TypeScript de Crin Serein.
 
+Version de l'application : `0.1.0`, déclarée dans `package.json`.
+
 [Historique des changements](CHANGELOG.md) · [Instructions agent et validation](AGENTS.md)
 
 ## Parcours prévus
@@ -31,7 +33,7 @@ Les décisions communes sont décrites dans le document `web-mobile.md` du dép�
 - Contrôles ESLint, Prettier, TypeScript et tests Vitest avec Testing Library.
 
 Les fonctionnalités métier, la navigation, l'authentification et la charte visuelle seront
-détaillées séparément. Le socle ne déclare pas de version applicative avant la première release.
+détaillées séparément. La version applicative évolue uniquement lors d'une release demandée.
 
 ## Démarrage local
 

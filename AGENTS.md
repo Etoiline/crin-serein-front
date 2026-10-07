@@ -64,3 +64,6 @@ demande effectivement de créer une release.
 5. Conserver les anciennes sections de release et leurs entrées sans les réécrire.
 
 La date est celle de la création de la release, dans le fuseau Europe/Paris.
+
+La version applicative est déclarée dans `package.json`. La synchroniser avec `README.md`
+lors d'une release, sans modifier les versions des dépendances pour ce seul changement.

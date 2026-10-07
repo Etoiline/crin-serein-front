@@ -1,7 +1,8 @@
 {
   "name": "crin-serein-front",
+  "version": "0.1.0",
   "description": "Application web Crin Serein : React, TypeScript, connexion à l’API et outils de développement.",
-  "_comment": "Manifeste JSON sans commentaires natifs : versions des dépendances figées, version applicative à définir lors de la première release.",
+  "_comment": "Manifeste JSON sans commentaires natifs : dépendances figées et version applicative mise à jour uniquement lors d’une release demandée.",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.4.1",
