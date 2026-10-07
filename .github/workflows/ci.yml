@@ -1,0 +1,52 @@
+# Vérifier le socle web à chaque push et pull request, sans publication ni déploiement.
+name: Vérifications frontend
+
+on:
+  push:
+  pull_request:
+
+# Le jeton sert uniquement à récupérer les sources, y compris pour les PR de forks.
+permissions:
+  contents: read
+
+concurrency:
+  group: frontend-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  validate:
+    name: ESLint, Prettier, Vitest et build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Récupérer les sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # Version 7.0.1 figée.
+        with:
+          persist-credentials: false
+
+      - name: Installer Node.js dans la contrainte du projet
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # Version 7.0.0 figée.
+        with:
+          node-version-file: package.json
+          # Le cache pnpm est géré par l'action suivante ; ne pas activer celui de npm.
+          package-manager-cache: false
+
+      - name: Installer pnpm déclaré dans package.json
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # Version 6.1.0 figée.
+        with:
+          # Lire pnpm 12.4.1 depuis packageManager, sans installer encore les dépendances.
+          run_install: false
+          cache: true
+          cache_dependency_path: pnpm-lock.yaml
+
+      - name: Installer les dépendances verrouillées
+        # Refuser un verrou désynchronisé plutôt que résoudre de nouvelles versions en CI.
+        run: pnpm install --frozen-lockfile
+
+      - name: Vérifier le frontend
+        # Les tests simulent l'API et ne nécessitent aucun backend ni secret PostgreSQL.
+        run: pnpm validate

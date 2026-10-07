@@ -75,6 +75,17 @@ Le verrou est généré par pnpm, avec son explication française après le prem
 
 Le guide détaillé se trouve dans `crin-serein-doc/guides/developper-le-frontend.md`.
 
+## Vérifications automatiques
+
+Le [workflow frontend](.github/workflows/ci.yml) exécute `pnpm validate` sur chaque push
+et pull request. Il lit la contrainte Node.js et pnpm `12.4.1` depuis `package.json`,
+restaure le cache du verrou puis installe avec `pnpm install --frozen-lockfile`.
+Les tests simulent l'API et ne nécessitent aucun secret ni backend en fonctionnement.
+Les permissions du jeton se limitent à la lecture des sources ; le workflow ne publie rien.
+
+Le [guide commun](https://github.com/Etoiline/crin-serein-doc/blob/dev/guides/verifications-github-actions.md)
+décrit les contrôles, leur reproduction locale et les vérifications à confirmer sur GitHub.
+
 ## Dépôts associés
 
 - [API FastAPI](https://github.com/Etoiline/crin-serein-back)

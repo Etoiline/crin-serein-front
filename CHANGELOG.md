@@ -1,5 +1,7 @@
 # Changelog
 
+- Automate linting, formatting, tests, and builds with GitHub Actions and locked pnpm installation.
+
 ## 0.1.0 - 2026-10-07
 
 - Initialize the React and TypeScript frontend with Vite, TanStack Query, locked pnpm dependencies, and strict type checking.
