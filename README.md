@@ -13,7 +13,8 @@ Version de l'application : `0.1.0`, déclarée dans `package.json`.
 - Saisie et consultation de l'historique des soins.
 - Affichage des prochaines échéances, notamment maréchal-ferrant et dentiste.
 
-L'application consommera l'API commune du dépôt backend.
+L'application consomme l'API commune du dépôt backend. Les parcours d'authentification
+sont implémentés et validés ; les fonctions chevaux et soins restent à développer.
 
 ## Fonctionnement connecté retenu
 
@@ -27,13 +28,19 @@ Les décisions communes sont décrites dans le document `web-mobile.md` du dép�
 
 - React 19 avec TypeScript strict et Vite pour le développement et le build.
 - TanStack Query installé avec un cache propre à l'application.
+- Parcours React Router : inscription, connexion, confirmation de l'email, récupération et compte.
+- Actions privées depuis Mon compte : changement de mot de passe et d'email avec suivi des deux boîtes.
+- Restauration de session depuis `/auth/me`, cookie HttpOnly et jeton CSRF pour les mutations.
+- Annulation des lectures et retrait du cache lors d'une déconnexion ou d'un changement de compte.
 - Accueil provisoire et vérification réelle de la disponibilité de l'API.
 - États de chargement et d'erreur, nouvelle tentative et annulation des requêtes réseau.
 - Dépendances figées dans `package.json` et verrouillées dans `pnpm-lock.yaml`.
 - Contrôles ESLint, Prettier, TypeScript et tests Vitest avec Testing Library.
 
-Les fonctionnalités métier, la navigation, l'authentification et la charte visuelle seront
-détaillées séparément. La version applicative évolue uniquement lors d'une release demandée.
+Les [choix fonctionnels et la mise en œuvre de l'authentification](../crin-serein-doc/authentification.md)
+ont été validés par l'utilisateur le 8 octobre 2026.
+La navigation métier et la charte visuelle complète seront détaillées séparément.
+La version applicative évolue uniquement lors d'une release demandée.
 
 ## Démarrage local
 
@@ -52,8 +59,18 @@ Le backend doit fonctionner sur <http://127.0.0.1:8001> pour afficher le service
 Vite relaie `/api/health/ready` vers `/health/ready` de FastAPI, sur la même origine navigateur.
 Le frontend ne possède aucun identifiant PostgreSQL.
 
+Pour les comptes, démarrer le backend avec `compose.mail-local.yaml` selon
+le [guide de test](../crin-serein-doc/guides/tester-authentification.md). Les emails
+sont alors interceptés dans Mailpit sur <http://127.0.0.1:8026>, sans fournisseur réel.
+L'email doit être vérifié avant connexion ; le lien demande une confirmation explicite.
+Les mots de passe et secrets de session ne sont pas persistés dans le stockage du navigateur.
+Le changement d'email conserve l'adresse actuelle jusqu'aux deux confirmations,
+avec des liens valables 30 minutes. Les changements réussis conservent ce navigateur
+et ferment les autres sessions, sans prolonger la durée absolue de connexion.
+
 Les valeurs par défaut fonctionnent sans `.env`. Pour les adapter, copier `.env.example`
-en `.env` et ajuster `VITE_API_BASE_URL` ou `API_PROXY_TARGET`.
+en `.env` et ajuster le préfixe `VITE_API_BASE_URL` ou `API_PROXY_TARGET`.
+L'API web doit rester sur l'origine de l'application ; une URL d'une autre origine est refusée.
 Les variables `VITE_*` sont publiques et intégrées au JavaScript envoyé au navigateur :
 ne jamais y placer de secret. Le relais Vite est un outil de développement ; le routage
 HTTPS de production reste à configurer avec l'hébergement.

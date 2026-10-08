@@ -1,0 +1,141 @@
+/**
+ * Adapter les contrats HTTP d'authentification aux composants React.
+ * Chaque identité reçue est validée à l'exécution puis reconstruite avec les seuls
+ * champs publics. Les formulaires gardent les secrets le temps de la demande ;
+ * cette couche ne les met ni dans le cache de lecture ni dans localStorage.
+ */
+import { ApiError, getApiJson, postApiJson } from "../../lib/api/client";
+
+// L'UUID identifie le compte de façon stable. La date de vérification est obligatoire
+// dans une session autorisée ; les empreintes et l'état interne restent côté API.
+export interface User {
+  id: string;
+  email: string;
+  display_name: string | null;
+  email_verified_at: string;
+  created_at: string;
+}
+
+// csrf_token sert aux écritures, sans remplacer le cookie de connexion HttpOnly.
+// Les deux échéances sont informatives : le serveur reste responsable de leur contrôle.
+export interface AuthSession {
+  user: User;
+  csrf_token: string;
+  expires_at: string;
+  idle_expires_at: string;
+}
+
+export interface Registration {
+  email: string;
+  // Le secret est choisi seulement depuis le lien reçu : la demande initiale ne
+  // transmet aucune valeur qui serait remplacée lors de la vérification de l'email.
+  display_name: string | null;
+}
+
+/** Garder la validation indépendante de TypeScript, qui ne contrôle pas un serveur distant. */
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+/** Accepter uniquement une chaîne interprétable comme date avant de créer la vue de session. */
+function isDate(value: unknown): value is string {
+  return typeof value === "string" && Number.isFinite(Date.parse(value));
+}
+
+/**
+ * Refuser une identité partielle ou une réponse dont la structure a changé.
+ * Le contrat unknown impose les contrôles avant tout accès aux propriétés. L'objet
+ * retourné est reconstruit pour ne pas propager d'éventuels champs supplémentaires
+ * du serveur dans le contexte React. Ce contrôle n'accorde aucun droit métier.
+ */
+export function parseSession(value: unknown): AuthSession {
+  if (
+    !isRecord(value) ||
+    !isRecord(value.user) ||
+    typeof value.user.id !== "string" ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value.user.id) ||
+    typeof value.user.email !== "string" ||
+    !(value.user.display_name === null || typeof value.user.display_name === "string") ||
+    !isDate(value.user.email_verified_at) ||
+    !isDate(value.user.created_at) ||
+    typeof value.csrf_token !== "string" ||
+    !/^[A-Za-z0-9_-]{43}$/.test(value.csrf_token) ||
+    !isDate(value.expires_at) ||
+    !isDate(value.idle_expires_at)
+  ) {
+    throw new ApiError("Le service Crin Serein a renvoyé une réponse inattendue.");
+  }
+  return {
+    user: {
+      id: value.user.id,
+      email: value.user.email,
+      display_name: value.user.display_name,
+      email_verified_at: value.user.email_verified_at,
+      created_at: value.user.created_at,
+    },
+    csrf_token: value.csrf_token,
+    expires_at: value.expires_at,
+    idle_expires_at: value.idle_expires_at,
+  };
+}
+
+/**
+ * Restaurer l'identité depuis /me, sans supposer qu'un cookie existe ou reste valable.
+ * Le seul refus 401 / unauthenticated devient null, état normal pour un visiteur.
+ * Une panne ou un contrat inattendu reste une erreur pour afficher « Réessayer »
+ * au lieu de présenter à tort l'utilisateur comme déconnecté.
+ */
+export async function getSession(signal?: AbortSignal): Promise<AuthSession | null> {
+  try {
+    return parseSession(await getApiJson("/auth/me", signal, false));
+  } catch (error: unknown) {
+    if (error instanceof ApiError && error.status === 401 && error.code === "unauthenticated") {
+      return null;
+    }
+    throw error;
+  }
+}
+
+/** Envoyer le choix de durée et valider la session avant de l'accepter dans le contexte. */
+export async function logIn(
+  email: string,
+  password: string,
+  rememberMe: boolean,
+): Promise<AuthSession> {
+  return parseSession(
+    await postApiJson("/auth/login", { email, password, remember_me: rememberMe }),
+  );
+}
+
+/** Attendre la révocation confirmée par le serveur avant de retirer l'identité locale. */
+export async function logOut(): Promise<void> {
+  await postApiJson("/auth/logout", {});
+}
+
+/**
+ * Partager inscription, renvoi et récupération avec leur confirmation générique.
+ * Le serveur confirme seulement l'acceptation, sans révéler si l'adresse existe.
+ * L'interface utilise son texte fixe ; elle ne reproduit pas un message arbitraire
+ * et ne prétend pas que le fournisseur a effectivement livré l'email.
+ */
+export async function requestEmail(
+  path: string,
+  body: Registration | { email: string },
+): Promise<void> {
+  const result = await postApiJson(path, body);
+  if (!isRecord(result) || typeof result.message !== "string") {
+    throw new ApiError("Le service Crin Serein a renvoyé une réponse inattendue.");
+  }
+}
+
+/**
+ * Consommer un lien uniquement sur soumission explicite avec le mot de passe choisi.
+ * Le secret passe dans le corps JSON et reste distinct d'une session de connexion.
+ * La réussite confirme le parcours ; elle ne connecte pas automatiquement le compte.
+ */
+export async function setPassword(path: string, token: string, password: string): Promise<void> {
+  const result = await postApiJson(path, { token, password });
+  if (!isRecord(result) || typeof result.message !== "string") {
+    throw new ApiError("Le service Crin Serein a renvoyé une réponse inattendue.");
+  }
+}

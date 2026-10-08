@@ -1,0 +1,135 @@
+/**
+ * Piloter une seule source d'identité, issue du serveur et portée par TanStack Query.
+ * Le cookie reste inaccessible à React. Toute transition de compte annule les lectures
+ * puis retire les caches privés avant de publier la nouvelle identité. Les onglets se
+ * signalent un changement sans échanger de compte ni de secret, puis relisent /me.
+ */
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef } from "react";
+import type { PropsWithChildren } from "react";
+
+import { SESSION_EXPIRED_EVENT } from "../../lib/api/client";
+import { getSession, logOut } from "./api";
+import type { AuthSession } from "./api";
+import { AuthContext, SESSION_QUERY_KEY } from "./context";
+
+/** Fournir la restauration initiale, les transitions et la synchronisation des onglets. */
+export function AuthProvider({ children }: PropsWithChildren) {
+  const client = useQueryClient();
+  // La ref mémorise l'identité dont les caches ont déjà été nettoyés, sans créer
+  // une deuxième session React ni provoquer un rendu avant la fin de la transition.
+  const identity = useRef<string | null>(null);
+  const channel = useRef<BroadcastChannel | null>(null);
+
+  /**
+   * Annuler avant suppression évite qu'une réponse de l'ancien compte repeuple le cache.
+   * Seule auth/me est conservée ; préserver tout le préfixe auth pourrait laisser des
+   * préférences privées. Les résultats et variables des mutations sont aussi retirés.
+   */
+  const clearPrivateData = useCallback(async () => {
+    const privateQuery = (query: { queryKey: readonly unknown[] }) =>
+      !(query.queryKey.length === 2 && query.queryKey[0] === "auth" && query.queryKey[1] === "me");
+    await client.cancelQueries({ predicate: privateQuery });
+    client.removeQueries({ predicate: privateQuery });
+    client.getMutationCache().clear();
+  }, [client]);
+
+  // Suspendre aussi la lecture /me en cours avant une connexion ou une déconnexion :
+  // sa réponse tardive ne doit pas remplacer la nouvelle session par l'ancien compte.
+  const replaceSession = useCallback(
+    async (session: AuthSession | null) => {
+      await client.cancelQueries({ queryKey: SESSION_QUERY_KEY });
+      await clearPrivateData();
+      identity.current = session?.user.id ?? null;
+      client.setQueryData(SESSION_QUERY_KEY, session);
+    },
+    [client, clearPrivateData],
+  );
+
+  const query = useQuery({
+    queryKey: SESSION_QUERY_KEY,
+    queryFn: async ({ signal }) => {
+      const session = await getSession(signal);
+      // Recontrôler l'annulation après réception et avant les effets de cache protège
+      // aussi des transports qui résolvent leur promesse malgré un signal abandonné.
+      // Une ancienne lecture annulée ne doit pas purger les données du nouveau compte.
+      signal.throwIfAborted();
+      // Attendre la purge avant de retourner l'identité empêche React d'afficher le
+      // nouveau compte avec des données encore associées au précédent.
+      if (identity.current !== (session?.user.id ?? null)) {
+        await clearPrivateData();
+        identity.current = session?.user.id ?? null;
+      }
+      return session;
+    },
+    // La restauration est recontrôlée au retour sur l'onglet et au retour du réseau.
+    // Un échec reste visible et relançable par l'utilisateur, sans boucle silencieuse.
+    retry: false,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
+  });
+
+  useEffect(() => {
+    const expired = () => {
+      void replaceSession(null);
+    };
+    const changed = () => {
+      // Les cookies sont partagés entre onglets. Un message « changed » n'indique
+      // jamais qui est connecté : retirer l'ancien contexte puis relire le serveur
+      // évite de faire confiance au contenu de ce canal pour établir une identité.
+      void replaceSession(null).then(() =>
+        client.invalidateQueries({ queryKey: SESSION_QUERY_KEY }),
+      );
+    };
+    window.addEventListener(SESSION_EXPIRED_EVENT, expired);
+    if (typeof BroadcastChannel !== "undefined") {
+      channel.current = new BroadcastChannel("crin-auth");
+      channel.current.onmessage = changed;
+    }
+    // Retirer écouteur et canal au démontage, y compris lors des cycles de vérification
+    // de StrictMode, évite des notifications multiples ou des ressources conservées.
+    return () => {
+      window.removeEventListener(SESSION_EXPIRED_EVENT, expired);
+      channel.current?.close();
+      channel.current = null;
+    };
+  }, [client, replaceSession]);
+
+  /** Accepter uniquement une session validée après le succès réel du POST de connexion. */
+  const acceptLogin = async (session: AuthSession) => {
+    await replaceSession(session);
+    // Ne transmettre aucune identité ni aucun secret aux autres onglets.
+    channel.current?.postMessage("changed");
+  };
+
+  /** Refléter une fermeture déjà confirmée et inviter les autres onglets à relire /me. */
+  const forgetSession = async () => {
+    await replaceSession(null);
+    channel.current?.postMessage("changed");
+  };
+
+  // Si le serveur refuse la déconnexion ou que le réseau échoue, l'identité n'est
+  // pas effacée et l'appelant affiche l'échec : le cookie pourrait encore fonctionner.
+  const logout = async () => {
+    await logOut();
+    await forgetSession();
+  };
+
+  return (
+    <AuthContext.Provider
+      value={{
+        session: query.data ?? null,
+        status: query.isPending ? "loading" : query.isError ? "error" : "ready",
+        refresh: () => {
+          void query.refetch();
+        },
+        acceptLogin,
+        logout,
+        forgetSession,
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
+}

@@ -1,7 +1,17 @@
 <!doctype html>
-<!-- Point d'entrée du navigateur : métadonnées françaises et racine de l'application React. -->
+<!--
+  Point d'entrée du navigateur : métadonnées françaises et racine de React.
+  Vite transforme l'entrée TypeScript en ressources de build. Les parcours sont
+  ensuite gérés par React Router, sans déposer d'identité ou de secret dans ce HTML.
+-->
 <html lang="fr">
   <head>
+    <!--
+      Définir la politique dès l'analyse du document limite le Referer des demandes
+      et liens sortants avant même le montage React. Le serveur local définit aussi
+      cet en-tête ; l'hébergement de production devra appliquer la même protection.
+    -->
+    <meta name="referrer" content="no-referrer" />
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#315949" />
@@ -11,6 +21,8 @@
   </head>
   <body>
     <noscript>Activez JavaScript pour utiliser Crin Serein.</noscript>
+    <!-- React monte l'application dans cette seule racine ; les messages et champs
+         sont construits par les composants, avec les repères d'accessibilité. -->
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

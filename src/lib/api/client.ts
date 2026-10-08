@@ -1,18 +1,74 @@
-/** Lire des réponses JSON de l'API sans exposer les détails techniques de ses erreurs. */
+/**
+ * Centraliser le transport HTTP, les cookies et les refus publics de l'API.
+ * Le navigateur utilise /api sur sa propre origine ; Vite ou le proxy de production
+ * relaie ensuite les demandes vers FastAPI. Les résultats restent unknown jusqu'à
+ * validation par chaque fonctionnalité, car TypeScript ne vérifie pas le JSON reçu.
+ * Aucun mot de passe ou secret de session n'est conservé dans un stockage navigateur.
+ */
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL?.trim() || "/api").replace(/\/+$/, "");
 export const REQUEST_TIMEOUT_MS = 10_000;
 
+/**
+ * Porter un message contrôlé et les seules métadonnées utiles à l'interface.
+ * Le statut distingue un refus d'une panne ; le code choisit un parcours adapté
+ * et retryAfter donne une attente indicative. Le corps brut du serveur est exclu.
+ */
 export class ApiError extends Error {
   readonly status: number | undefined;
+  readonly code: string | undefined;
+  readonly retryAfter: number | undefined;
 
-  constructor(message: string, status?: number) {
+  constructor(message: string, status?: number, code?: string, retryAfter?: number) {
     super(message);
     this.name = "ApiError";
     this.status = status;
+    this.code = code;
+    this.retryAfter = retryAfter;
   }
 }
 
-export async function getApiJson(path: string, signal?: AbortSignal): Promise<unknown> {
+/**
+ * Traduire les codes connus avec des textes appartenant à l'application.
+ * Un serveur, proxy ou middleware peut retourner du HTML ou une erreur interne :
+ * son message brut n'est jamais affiché. Object.hasOwn exclut aussi les propriétés
+ * héritées, qui ne font pas partie de ce contrat de messages publics.
+ */
+const publicMessages: Record<string, string> = {
+  invalid_credentials: "Adresse email ou mot de passe incorrect.",
+  unauthenticated: "Votre session a expiré. Connectez-vous à nouveau.",
+  csrf_failed: "La demande a expiré. Réessayez ; si nécessaire, actualisez la page.",
+  invalid_token: "Ce lien est invalide ou a expiré. Demandez un nouveau lien.",
+  rate_limited: "Trop de tentatives. Patientez avant de réessayer.",
+  weak_password: "Choisissez un mot de passe moins courant, sans votre adresse email.",
+  current_password_incorrect: "Le mot de passe actuel est incorrect.",
+  password_unchanged: "Choisissez un mot de passe différent du précédent.",
+  email_unchanged: "Choisissez une adresse différente de l’adresse actuelle.",
+  email_change_unavailable: "Le changement ne peut pas être appliqué. Demandez de nouveaux liens.",
+  // Les étapes demandent des champs différents : le formulaire initial ne possède
+  // pas de mot de passe. Le détail des règles reste associé aux champs affichés.
+  validation_error: "Vérifiez les informations saisies dans le formulaire.",
+  email_unavailable: "Le service email est momentanément indisponible. Réessayez plus tard.",
+};
+
+// Le transport signale une session refusée sans importer React ni son contexte.
+// AuthProvider écoute cet événement pour retirer l'identité et les caches privés.
+export const SESSION_EXPIRED_EVENT = "crin:session-expired";
+
+/**
+ * Exécuter une demande bornée et retourner uniquement un JSON encore non validé.
+ * Le signal externe annule une lecture devenue inutile ; un contrôleur distinct
+ * ajoute le délai maximal sans modifier le signal de TanStack Query. notifyExpired
+ * permet à /me de traiter son absence de session sans déclencher une seconde purge.
+ * Une erreur n'entraîne aucun nouvel essai automatique dans cette couche.
+ */
+export async function requestApiJson(
+  method: "GET" | "POST",
+  path: string,
+  body?: unknown,
+  signal?: AbortSignal,
+  headers?: Record<string, string>,
+  notifyExpired = true,
+): Promise<unknown> {
   // Relayer l'annulation de TanStack Query et borner l'attente, y compris si le réseau se bloque.
   const controller = new AbortController();
   const cancel = () => controller.abort();
@@ -21,22 +77,101 @@ export async function getApiJson(path: string, signal?: AbortSignal): Promise<un
   const timeout = setTimeout(cancel, REQUEST_TIMEOUT_MS);
 
   try {
+    // Vérifier l'URL finale avant fetch empêche une configuration VITE_API_BASE_URL
+    // externe d'envoyer un formulaire de connexion vers un autre hôte. Le même
+    // domaine doit servir le web et son relais /api, y compris en production.
+    if (new URL(`${apiBaseUrl}${path}`, window.location.href).origin !== window.location.origin) {
+      throw new ApiError("La connexion au service Crin Serein est mal configurée.");
+    }
     const response = await fetch(`${apiBaseUrl}${path}`, {
-      headers: { Accept: "application/json" },
+      method,
+      headers: {
+        Accept: "application/json",
+        ...(method === "POST" ? { "Content-Type": "application/json" } : {}),
+        ...headers,
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      // Le navigateur joint le cookie HttpOnly sans en révéler la valeur à React.
+      // no-store évite de réutiliser une identité depuis le cache HTTP après logout.
+      credentials: "same-origin",
       cache: "no-store",
       signal: controller.signal,
     });
     if (!response.ok) {
-      // Le corps d'erreur peut contenir des détails internes : ne pas le présenter à l'utilisateur.
-      throw new ApiError("Le service Crin Serein est indisponible.", response.status);
+      // Seule l'enveloppe d'authentification est interprétée. Un corps illisible
+      // conserve un refus générique ; aucune trace, saisie ou page HTML n'est rendue.
+      const data: unknown =
+        path.startsWith("/auth/") || response.status === 401
+          ? await response.json().catch(() => undefined)
+          : undefined;
+      const error =
+        typeof data === "object" && data !== null && "error" in data ? data.error : undefined;
+      const code =
+        typeof error === "object" &&
+        error !== null &&
+        "code" in error &&
+        typeof error.code === "string"
+          ? error.code
+          : undefined;
+      // Un mauvais mot de passe ne ferme pas une session déjà ouverte : seul le
+      // code unauthenticated d'un accès privé indique que son cookie est refusé.
+      if (response.status === 401 && code === "unauthenticated" && notifyExpired) {
+        window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+      }
+      const retryAfter = Number(response.headers.get("Retry-After"));
+      throw new ApiError(
+        (code && Object.hasOwn(publicMessages, code) && publicMessages[code]) ||
+          "Le service Crin Serein est indisponible.",
+        response.status,
+        code,
+        Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : undefined,
+      );
     }
+    // La déconnexion retourne 204 sans corps ; tenter response.json créerait une
+    // fausse erreur alors que le serveur vient de confirmer la fermeture.
+    if (response.status === 204) return undefined;
     return (await response.json()) as unknown;
   } catch (error: unknown) {
     if (error instanceof ApiError) throw error;
+    // Une annulation demandée par Query reste une annulation pour son cache.
+    // Un délai dépassé ou une panne réseau reçoit un message public homogène.
     if (signal?.aborted) throw error;
     throw new ApiError("La connexion au service Crin Serein a échoué.");
   } finally {
+    // Libérer ces ressources après succès, refus ou annulation évite qu'un ancien
+    // délai et son écouteur interviennent après la fin de la requête.
     clearTimeout(timeout);
     signal?.removeEventListener("abort", cancel);
   }
+}
+
+/** Conserver le contrat de lecture du socle et permettre à /me de traiter son propre 401. */
+export function getApiJson(
+  path: string,
+  signal?: AbortSignal,
+  notifyExpired = true,
+): Promise<unknown> {
+  return requestApiJson("GET", path, undefined, signal, undefined, notifyExpired);
+}
+
+/**
+ * Préparer puis envoyer une écriture dans le contexte du cookie actuel.
+ * /auth/csrf crée si besoin un contexte anonyme et renvoie son jeton synchronisé.
+ * Le relire à chaque mutation tient compte d'une rotation de session dans un autre
+ * onglet. Après validation du format, l'en-tête personnalisé accompagne le JSON.
+ * Un POST n'est jamais rejoué automatiquement, car son premier résultat peut être
+ * inconnu après une panne réseau alors que son effet a déjà été appliqué.
+ */
+export async function postApiJson(path: string, body: unknown): Promise<unknown> {
+  const csrf = await getApiJson("/auth/csrf");
+  if (
+    typeof csrf !== "object" ||
+    csrf === null ||
+    !("csrf_token" in csrf) ||
+    typeof csrf.csrf_token !== "string" ||
+    !/^[A-Za-z0-9_-]{43}$/.test(csrf.csrf_token)
+  ) {
+    throw new ApiError("Le service Crin Serein a renvoyé une réponse inattendue.");
+  }
+  return requestApiJson("POST", path, body, undefined, { "X-CSRF-Token": csrf.csrf_token });
 }

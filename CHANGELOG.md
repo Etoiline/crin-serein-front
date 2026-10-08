@@ -1,5 +1,8 @@
 # Changelog
 
+- Add registration, email verification, login, recovery, session restoration, and visitor-only public routes.
+- Add accessible password visibility controls and private password and email changes with confirmation states and cache cleanup.
+
 - Automate linting, formatting, tests, and builds with GitHub Actions and locked pnpm installation.
 
 ## 0.1.0 - 2026-10-07
