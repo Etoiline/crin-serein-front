@@ -1,5 +1,7 @@
 # Changelog
 
+## 0.2.0 - 2026-10-08
+
 - Show dismissible success toasts after password updates and fully confirmed email changes, with accessible announcements that persist across navigation.
 
 - Add registration, email verification, login, recovery, session restoration, and visitor-only public routes.
