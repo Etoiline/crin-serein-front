@@ -1,5 +1,7 @@
 # Changelog
 
+- Show dismissible success toasts after password updates and fully confirmed email changes, with accessible announcements that persist across navigation.
+
 - Add registration, email verification, login, recovery, session restoration, and visitor-only public routes.
 - Add accessible password visibility controls and private password and email changes with confirmation states and cache cleanup.
 

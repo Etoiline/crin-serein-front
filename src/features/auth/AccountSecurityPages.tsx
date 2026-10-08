@@ -9,6 +9,7 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { Link } from "react-router";
 
+import { useToast } from "../../components/toast-context";
 import {
   cancelEmailChange,
   changePassword,
@@ -33,6 +34,7 @@ const EMAIL_CHANGE_QUERY_KEY = ["account", "email-change"] as const;
  */
 export function PasswordChangePage() {
   const auth = useAuth();
+  const toast = useToast();
   const [currentPassword, setCurrentPassword] = useState("");
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
@@ -46,6 +48,9 @@ export function PasswordChangePage() {
       setCurrentPassword("");
       setPassword("");
       setConfirmation("");
+      // La session et ses caches sont déjà remplacés : annoncer seulement cette
+      // réussite effective, jamais la soumission ou une erreur de réauthentification.
+      toast.success("Votre mot de passe a été modifié avec succès.");
     },
   });
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -60,7 +65,7 @@ export function PasswordChangePage() {
       description="Choisissez un nouveau mot de passe. Les autres connexions seront fermées."
     >
       {mutation.isSuccess ? (
-        <div className="confirmation-card" role="status">
+        <div className="confirmation-card">
           <h2>Votre mot de passe est modifié.</h2>
           <p>Vous restez connecté sur ce navigateur. Les autres connexions ont été fermées.</p>
           <Link to="/mon-compte">Retour à mon compte</Link>
@@ -263,13 +268,19 @@ export function EmailChangeConfirmationPage() {
  */
 function EmailChangeConfirmationForm({ token }: { token: string }) {
   const auth = useAuth();
+  const toast = useToast();
   const valid = /^[A-Za-z0-9_-]{43}$/.test(token);
   const mutation = useMutation({
     mutationFn: () => confirmEmailChange(token),
     retry: false,
     gcTime: 0,
     onSuccess: async (result) => {
-      if (result.completed) await auth.acceptLogin(result.session);
+      if (result.completed) {
+        await auth.acceptLogin(result.session);
+        // La première boîte ne suffit pas à modifier l'adresse. Ce message est
+        // réservé au commit final, après les deux preuves et la session validée.
+        toast.success("Votre adresse email a été modifiée avec succès.");
+      }
     },
   });
   return (
@@ -278,7 +289,7 @@ function EmailChangeConfirmationForm({ token }: { token: string }) {
       description="Ce lien confirme l’une des deux boîtes du compte auquel vous êtes connecté."
     >
       {mutation.isSuccess ? (
-        <div className="confirmation-card" role="status">
+        <div className="confirmation-card" role={mutation.data.completed ? undefined : "status"}>
           <h2>
             {mutation.data.completed ? "Votre email est modifié." : "Cette boîte est confirmée."}
           </h2>

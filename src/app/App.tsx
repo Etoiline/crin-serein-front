@@ -9,6 +9,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { Link, Navigate, Outlet, Route, Routes, useLocation } from "react-router";
 
+import { ToastProvider } from "../components/ToastProvider";
 import {
   AccountPage,
   EmailRequestPage,
@@ -101,8 +102,17 @@ function WelcomePage() {
   );
 }
 
-/** Afficher les états de restauration, la navigation et la confirmation de déconnexion. */
+/** Garder les notifications montées au-dessus des pages, y compris après une navigation. */
 export default function App() {
+  return (
+    <ToastProvider>
+      <AppContent />
+    </ToastProvider>
+  );
+}
+
+/** Afficher les états de restauration, la navigation et la confirmation de déconnexion. */
+function AppContent() {
   const auth = useAuth();
   // AuthProvider attend la révocation serveur avant de retirer le compte. En cas
   // d'échec, cette mutation garde un message visible et permet une nouvelle tentative.

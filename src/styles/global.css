@@ -496,6 +496,61 @@ h1 {
   padding-left: 20px;
 }
 
+/* La réussite reste visible au-dessus de la page pendant un retour au compte.
+ * Le conteneur vide ne capture aucun clic ; seul le message affiché est interactif.
+ * La largeur suit le viewport et les marges tiennent compte des zones sûres mobiles. */
+.toast-viewport {
+  position: fixed;
+  z-index: 1000;
+  inset-inline-end: max(24px, env(safe-area-inset-right));
+  bottom: max(24px, env(safe-area-inset-bottom));
+  width: min(420px, calc(100vw - 48px));
+  pointer-events: none;
+}
+.success-toast {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 12px 12px 18px;
+  border: 1px solid #b8cdb9;
+  border-radius: 12px;
+  color: #244b38;
+  background: #eef5ea;
+  box-shadow: 0 8px 28px rgb(35 58 42 / 18%);
+  pointer-events: auto;
+}
+.success-toast p {
+  flex: 1;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.toast-success-icon {
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+}
+/* Le bouton natif conserve le focus-visible commun et une cible tactile de 40 px.
+ * Aucune animation ni prise de focus automatique n'interrompt le travail en cours. */
+.toast-close {
+  display: inline-flex;
+  flex: 0 0 40px;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+.toast-close:hover {
+  background: #deebd8;
+}
+
 /* Sur tablette, la même page devient une seule colonne. Seul le décor latéral est
  * masqué ; titres, champs, erreurs, confirmations et liens restent disponibles. */
 @media (max-width: 850px) {

@@ -3,6 +3,7 @@
  * Le faux serveur distingue demande en attente et changement appliqué ; aucun email
  * réel n'est envoyé. Les assertions portent sur les états visibles, les corps JSON,
  * le retrait du fragment et le nettoyage des caches après une identité confirmée.
+ * Le toast doit annoncer un changement appliqué, jamais une preuve partielle.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";
@@ -178,6 +179,9 @@ describe("Mot de passe depuis le compte", () => {
     ).toBeInTheDocument();
     expect(client.getQueryData(["private", "notes"])).toBeUndefined();
     expect(client.getQueryData(SESSION_QUERY_KEY)).toEqual(api.state.session);
+    expect(screen.getByRole("status", { name: "Modification réussie" })).toHaveTextContent(
+      "Votre mot de passe a été modifié avec succès.",
+    );
     const call = api.calls.find((item) => item.path.endsWith("/password/change"));
     expect(JSON.parse(String(call?.options?.body))).toEqual({
       current_password: CURRENT_PASSWORD,
@@ -188,6 +192,12 @@ describe("Mot de passe depuis le compte", () => {
         name: "Mon compte",
       }),
     ).toBeInTheDocument();
+    // Revenir au compte ne doit pas démonter l'annonce : elle appartient à App,
+    // et le bouton permet ensuite de la fermer sans changer le résultat enregistré.
+    await user.click(screen.getByRole("link", { name: "Retour à mon compte" }));
+    expect(screen.getByRole("status", { name: "Modification réussie" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Fermer la notification de réussite" }));
+    expect(screen.queryByRole("status", { name: "Modification réussie" })).not.toBeInTheDocument();
   });
 
   it("garde le compte et présente le refus du mot de passe actuel", async () => {
@@ -200,6 +210,7 @@ describe("Mot de passe depuis le compte", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("actuel est incorrect");
     expect(client.getQueryData(SESSION_QUERY_KEY)).toEqual(session());
     expect(screen.queryByText("Votre mot de passe est modifié.")).not.toBeInTheDocument();
+    expect(screen.queryByRole("status", { name: "Modification réussie" })).not.toBeInTheDocument();
   });
 
   it("refuse une confirmation différente avant le POST", async () => {
@@ -229,6 +240,7 @@ describe("Adresse email depuis le compte", () => {
     expect(screen.getByText("Ancienne boîte : à confirmer")).toBeInTheDocument();
     expect(screen.getByText("Nouvelle boîte : à confirmer")).toBeInTheDocument();
     expect(screen.getByLabelText("Mot de passe actuel")).toHaveValue("");
+    expect(screen.queryByRole("status", { name: "Modification réussie" })).not.toBeInTheDocument();
     const call = api.calls.find((item) => item.path.endsWith("/email-change/request"));
     expect(JSON.parse(String(call?.options?.body))).toEqual({
       email: "nouvelle@example.com",
@@ -288,6 +300,14 @@ describe("Adresse email depuis le compte", () => {
       const stored = client.getQueryData<AuthSession>(SESSION_QUERY_KEY);
       expect(stored?.user.email).toBe(complete ? "nouvelle@example.com" : "laura@example.com");
       expect(client.getQueryData(["private", "notes"])).toBe(complete ? undefined : "ancien cache");
+      if (complete)
+        expect(screen.getByRole("status", { name: "Modification réussie" })).toHaveTextContent(
+          "Votre adresse email a été modifiée avec succès.",
+        );
+      else
+        expect(
+          screen.queryByRole("status", { name: "Modification réussie" }),
+        ).not.toBeInTheDocument();
     },
   );
 
