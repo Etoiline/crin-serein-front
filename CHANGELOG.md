@@ -1,5 +1,7 @@
 # Changelog
 
+## 0.3.0 - 2026-10-11
+
 - Add private horse listing, creation, editing, and permanent deletion with accessible confirmation and server-confirmed cache updates.
 - Open My Horses after login, show age beside birth information, and simplify and align private pages and form fields.
 - Normalize changelog list spacing and require consecutive bullets in agent instructions.
