@@ -87,6 +87,7 @@ function server(initial: AuthSession | null = null) {
         { message: "Message public" },
         { status: path.endsWith("request") || path.endsWith("register") ? 202 : 200 },
       );
+    if (path === "/api/horses") return Response.json([]);
     return Response.json({ status: "ready", database: "ok" });
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -193,18 +194,20 @@ describe("Parcours web", () => {
     "/renvoyer-verification",
     `/verifier-email#token=${TOKEN}`,
     `/reinitialiser-mot-de-passe#token=${TOKEN}`,
-  ])("redirige le compte connecté depuis %s vers son espace", async (path) => {
+  ])("redirige le compte connecté depuis %s vers Mes chevaux", async (path) => {
     const api = server(session());
     renderApp(path);
-    expect(await screen.findByRole("heading", { name: "Bonjour, Laura." })).toBeInTheDocument();
-    expect(screen.getByTestId("current-route")).toHaveTextContent(/^\/mon-compte$/);
+    expect(await screen.findByRole("heading", { name: "Mes chevaux" })).toBeInTheDocument();
+    expect(screen.getByTestId("current-route")).toHaveTextContent(/^\/mes-chevaux$/);
     expect(screen.queryByLabelText("Adresse email")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Mot de passe", { exact: true })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Changer de compte" })).not.toBeInTheDocument();
     expect(
       screen.queryByRole("link", { name: "Réinitialiser mon mot de passe" }),
     ).not.toBeInTheDocument();
-    expect(api.calls.every((call) => call.path === "/api/auth/me")).toBe(true);
+    expect(api.calls.every((call) => ["/api/auth/me", "/api/horses"].includes(call.path))).toBe(
+      true,
+    );
   });
 
   it("attend la restauration avant de décider de l'accès à une page publique", async () => {
@@ -228,8 +231,8 @@ describe("Parcours web", () => {
     await act(async () => {
       restore?.(Response.json(session()));
     });
-    expect(await screen.findByRole("heading", { name: "Bonjour, Laura." })).toBeInTheDocument();
-    expect(screen.getByTestId("current-route")).toHaveTextContent(/^\/mon-compte$/);
+    expect(await screen.findByRole("heading", { name: "Mes chevaux" })).toBeInTheDocument();
+    expect(screen.getByTestId("current-route")).toHaveTextContent(/^\/mes-chevaux$/);
   });
 
   it("restaure le compte depuis /me lors de chaque chargement", async () => {
@@ -251,7 +254,7 @@ describe("Parcours web", () => {
     expect(screen.queryByText("Votre compte est prêt.")).not.toBeInTheDocument();
   });
 
-  it("attend une identité confirmée puis ouvre le compte avec l'option persistante", async () => {
+  it("attend une identité confirmée puis ouvre Mes chevaux avec l'option persistante", async () => {
     const api = server();
     renderApp();
     await screen.findByRole("heading", { name: "Bienvenue." });
@@ -260,7 +263,9 @@ describe("Parcours web", () => {
     await user.type(screen.getByLabelText("Mot de passe"), PASSWORD);
     await user.click(screen.getByLabelText("Rester connecté"));
     await user.click(screen.getByRole("button", { name: "Se connecter" }));
-    expect(await screen.findByRole("heading", { name: "Bonjour, Laura." })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Mes chevaux" })).toBeInTheDocument();
+    expect(screen.getByTestId("current-route")).toHaveTextContent(/^\/mes-chevaux$/);
+    expect(await screen.findByText("Votre carnet attend son premier cheval.")).toBeInTheDocument();
     const login = api.calls.find((item) => item.path.endsWith("/login"));
     expect(JSON.parse(String(login?.options?.body)).remember_me).toBe(true);
   });

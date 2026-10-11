@@ -1,11 +1,13 @@
 /*
  * Présenter l'accueil et les parcours de compte avec une palette locale commune.
  * Les groupes suivent la structure des composants : socle, disponibilité API,
- * navigation, formulaires puis compte. Les états d'attente et d'erreur restent
+ * navigation, formulaires puis pages privées. Les états d'attente et d'erreur restent
  * accompagnés de textes et de rôles accessibles définis dans React ; la couleur
  * seule ne porte aucune information. Les deux seuils finaux adaptent la disposition.
  */
 :root {
+  /* Les pages du compte et du carnet gardent le même départ sous la navigation. */
+  --private-page-padding-top: 42px;
   font-family: "Segoe UI", system-ui, sans-serif;
   color: #263c32;
   background: #f8f5ed;
@@ -430,10 +432,11 @@ h1 {
   line-height: 1.7;
 }
 .account-page {
-  padding: 64px 0;
+  padding: var(--private-page-padding-top) 0 64px;
 }
-.account-page h1 {
-  font-size: clamp(38px, 5vw, 62px);
+.account-page h1,
+.horse-page h1 {
+  font-size: clamp(36px, 5vw, 58px);
 }
 /* La fiche de compte ne contient que l'identité publique. Une longue adresse peut
  * se couper, puis le badge passe sous le texte sur mobile pour éviter le débordement. */
@@ -569,6 +572,9 @@ h1 {
  * Les cartes de compte et disponibilité API s'empilent ; les hauteurs des champs
  * et boutons restent confortables pour la saisie et les actions tactiles. */
 @media (max-width: 600px) {
+  :root {
+    --private-page-padding-top: 28px;
+  }
   .app-shell {
     padding: 0 24px;
   }

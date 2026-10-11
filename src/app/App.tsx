@@ -20,6 +20,12 @@ import {
 import { useAuth } from "../features/auth/context";
 import { ApiStatus } from "../features/connection/ApiStatus";
 import {
+  HorseCreatePage,
+  HorseDetailPage,
+  HorseEditPage,
+  HorseListPage,
+} from "../features/horses/HorsePages";
+import {
   EmailChangeConfirmationPage,
   EmailChangePage,
   PasswordChangePage,
@@ -44,7 +50,7 @@ function RouteFocus() {
 /**
  * Réserver toutes les pages publiques au visiteur sans session confirmée.
  * App attend d'abord le résultat de /me : les formulaires ne sont donc pas montés
- * pendant la restauration. Une session connue redirige vers le compte avant Outlet,
+ * pendant la restauration. Une session connue redirige vers Mes chevaux avant Outlet,
  * y compris pour une URL saisie directement ou un lien email avec fragment.
  * replace retire cette adresse de l'entrée courante de l'historique. Une page de
  * lien ainsi refusée n'exécute aucun formulaire et ne consomme aucun secret.
@@ -52,11 +58,11 @@ function RouteFocus() {
  */
 function VisitorPages() {
   const { session } = useAuth();
-  return session === null ? <Outlet /> : <Navigate to="/mon-compte" replace />;
+  return session === null ? <Outlet /> : <Navigate to="/mes-chevaux" replace />;
 }
 
 /**
- * Réserver les coordonnées et leur confirmation au compte identifié.
+ * Réserver le carnet, les coordonnées et leur confirmation au compte identifié.
  * Si le lien arrive sans session, la connexion explique de le rouvrir ensuite :
  * aucun secret n'est placé dans l'état de navigation ou dans un stockage persistant.
  * Le backend vérifiera également que la preuve appartient à ce même compte.
@@ -131,6 +137,7 @@ function AppContent() {
           {auth.status === "ready" &&
             (auth.session !== null ? (
               <>
+                <Link to="/mes-chevaux">Mes chevaux</Link>
                 <Link to="/mon-compte">Mon compte</Link>
                 <button
                   type="button"
@@ -195,6 +202,10 @@ function AppContent() {
             {/* replace évite de laisser une page privée inaccessible dans l'historique
                 après un refus de session. Le contenu utilise uniquement l'identité API. */}
             <Route element={<AccountPages />}>
+              <Route path="/mes-chevaux" element={<HorseListPage />} />
+              <Route path="/mes-chevaux/ajouter" element={<HorseCreatePage />} />
+              <Route path="/mes-chevaux/:horseId" element={<HorseDetailPage />} />
+              <Route path="/mes-chevaux/:horseId/modifier" element={<HorseEditPage />} />
               <Route path="/mon-compte" element={<AccountPage />} />
               <Route path="/mon-compte/mot-de-passe" element={<PasswordChangePage />} />
               <Route path="/mon-compte/email" element={<EmailChangePage />} />

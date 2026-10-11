@@ -14,7 +14,8 @@ Version de l'application : `0.2.0`, déclarée dans `package.json`.
 - Affichage des prochaines échéances, notamment maréchal-ferrant et dentiste.
 
 L'application consomme l'API commune du dépôt backend. Les parcours d'authentification
-sont implémentés et validés ; les fonctions chevaux et soins restent à développer.
+sont implémentés et validés ; le premier carnet chevaux est validé le 11 octobre 2026.
+Les soins restent à développer séparément.
 
 ## Fonctionnement connecté retenu
 
@@ -39,7 +40,27 @@ Les décisions communes sont décrites dans le document `web-mobile.md` du dép�
 
 Les [choix fonctionnels et la mise en œuvre de l'authentification](../crin-serein-doc/authentification.md)
 ont été validés par l'utilisateur le 8 octobre 2026.
-La navigation métier et la charte visuelle complète seront détaillées séparément.
+**Mes chevaux** propose une liste privée, l'ajout, la fiche, sa modification et sa suppression.
+Le bouton **Supprimer le cheval** ouvre une confirmation nommée avec **Annuler** au focus.
+La suppression est définitive ; son succès ramène au carnet avec une notification.
+Dans la liste, la naissance est accompagnée de l'âge en années révolues entre parenthèses,
+indiqué comme approximatif lorsque seule l'année de naissance est connue.
+La connexion ouvre directement **Mes chevaux** ; une session déjà ouverte redirige
+également les pages publiques vers ce carnet.
+Les en-têtes de **Mon compte** et des pages du carnet affichent leur titre principal
+sans les surtitres « Votre espace », « Votre carnet » et « Fiche cheval ».
+Les pages **Mon compte** et **Mes chevaux** présentent directement les informations
+et les actions, sans paragraphe introductif.
+Les actions de **Mon compte** regroupent le changement de mot de passe et d'email ;
+le carnet est accessible par **Mes chevaux** dans la navigation principale.
+Leur contenu commence à la même hauteur sous la navigation, avec des titres de même taille
+et un espacement supérieur commun, adapté aux petits écrans.
+Les formulaires d'ajout et de modification de cheval commencent directement par les champs de saisie.
+Les champs **Sexe** et **Race** sont alignés en haut de leur ligne, même avec une aide sous **Race**.
+Les champs sont confirmés ; la [mise en œuvre validée](../crin-serein-doc/chevaux.md)
+et son [guide de validation](../crin-serein-doc/guides/tester-chevaux.md) décrivent les
+contrats, le cache, les erreurs et les contrôles de propriété. Les autres parcours
+métier et la charte visuelle complète seront détaillés séparément.
 La version applicative évolue uniquement lors d'une release demandée.
 
 ## Démarrage local

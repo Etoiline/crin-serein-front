@@ -136,6 +136,7 @@ export function PasswordFields({
  * « Rester connecté » est un choix explicite, désactivé au montage. La mutation n'est
  * pas rejouée ; gcTime=0 retire son résultat lorsqu'elle n'est plus observée. Le mot
  * de passe est vidé après succès, tandis qu'un refus laisse le formulaire corrigeable.
+ * La connexion confirmée ouvre directement la liste Mes chevaux.
  */
 export function LoginPage() {
   const auth = useAuth();
@@ -159,7 +160,7 @@ export function LoginPage() {
       // La navigation attend cette transition pour ne pas mélanger les deux espaces.
       await auth.acceptLogin(session);
       setPasswordValue("");
-      navigate("/mon-compte", { replace: true });
+      navigate("/mes-chevaux", { replace: true });
     },
   });
   // preventDefault garde le formulaire dans React. La garde et le fieldset désactivé
@@ -479,8 +480,8 @@ function PasswordLinkForm({ token, verification }: { token: string; verification
 /**
  * Présenter les seuls champs publics d'une session confirmée par /me ou /login.
  * App protège la route ; la garde locale couvre aussi une disparition de session
- * pendant un rendu. React échappe le nom et l'adresse affichés. Le carnet métier
- * est annoncé comme une évolution, sans données fictives de chevaux ni soins.
+ * pendant un rendu. React échappe le nom et l'adresse affichés. Le carnet chevaux
+ * possède son entrée privée ; ses données sont chargées sur les pages dédiées.
  * Les coordonnées se modifient dans des pages privées dédiées. La déconnexion
  * du menu reste nécessaire pour changer de compte ou ouvrir une récupération publique.
  */
@@ -489,13 +490,9 @@ export function AccountPage() {
   if (session === null) return null;
   return (
     <section className="account-page" aria-labelledby="account-title">
-      <p className="eyebrow">Votre espace</p>
       <h1 id="account-title">
         Bonjour{session.user.display_name ? `, ${session.user.display_name}` : ""}.
       </h1>
-      <p className="welcome-description">
-        Votre compte est prêt. Le carnet de vos chevaux arrivera ici.
-      </p>
       <div className="account-card">
         <div>
           <p className="eyebrow">Votre compte</p>

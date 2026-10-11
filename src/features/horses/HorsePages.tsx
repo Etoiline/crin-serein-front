@@ -1,0 +1,231 @@
+/**
+ * Présenter les quatre pages privées du premier carnet chevaux.
+ * La garde commune attend la session ; chaque lecture dépend ensuite de l'API.
+ * Un refus de lecture masque la fiche même si une ancienne réponse reste en
+ * cache. Les champs non renseignés sont explicitement identifiés sans données fictives.
+ */
+import { Link, useParams } from "react-router";
+
+import { ApiError } from "../../lib/api/client";
+import { horseAgeLabel } from "./age";
+import { SEX_LABELS } from "./api";
+import type { Horse } from "./api";
+import { HorseDeleteAction } from "./HorseDeleteAction";
+import { HorseForm } from "./HorseForm";
+import { useHorse, useHorses } from "./queries";
+import "./horses.css";
+
+/** Afficher une date calendaire sans changement de jour lié au fuseau du navigateur. */
+function birthLabel(horse: Horse): string {
+  if (horse.birth_date !== null) {
+    return new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeZone: "UTC" }).format(
+      new Date(`${horse.birth_date}T00:00:00Z`),
+    );
+  }
+  return horse.birth_year === null ? "Non renseignée" : `${horse.birth_year} (année seule)`;
+}
+
+/** Distinguer un refus définitif d'une panne relançable sans afficher le corps brut. */
+function LoadError({ error, retry }: { error: Error; retry: () => void }) {
+  const inaccessible = error instanceof ApiError && [403, 404, 422].includes(error.status ?? 0);
+  return (
+    <div className="horse-load-error">
+      <p className="form-message form-error" role="alert">
+        {inaccessible
+          ? "Ce cheval est introuvable ou vous n’avez pas accès à sa fiche."
+          : error.message}
+      </p>
+      {!inaccessible && (
+        <button type="button" className="primary-button" onClick={retry}>
+          Réessayer
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Afficher une liste réelle, son état vide et une entrée d'ajout commune. */
+export function HorseListPage() {
+  const query = useHorses();
+  return (
+    <section className="horse-page" aria-labelledby="horses-title">
+      <div className="horse-page-heading">
+        <div>
+          <h1 id="horses-title">Mes chevaux</h1>
+        </div>
+        <Link className="primary-button" to="/mes-chevaux/ajouter">
+          Ajouter un cheval
+        </Link>
+      </div>
+      {query.isPending ? (
+        <p className="page-status" role="status">
+          Chargement de vos chevaux…
+        </p>
+      ) : query.isError ? (
+        <LoadError
+          error={query.error}
+          retry={() => {
+            void query.refetch();
+          }}
+        />
+      ) : query.data.length === 0 ? (
+        <div className="horse-empty">
+          <h2>Votre carnet attend son premier cheval.</h2>
+          <p>Ajoutez son nom ; vous pourrez compléter sa fiche à votre rythme.</p>
+        </div>
+      ) : (
+        <ul className="horse-list">
+          {query.data.map((horse) => {
+            const age = horseAgeLabel(horse);
+            return (
+              <li key={horse.id} className="horse-card">
+                <h2>
+                  <Link to={`/mes-chevaux/${horse.id}`}>{horse.name}</Link>
+                </h2>
+                <p>
+                  {horse.sex ? SEX_LABELS[horse.sex] : "Sexe non renseigné"} ·{" "}
+                  {horse.breed ?? "Race non renseignée"}
+                </p>
+                <p className="horse-birth">
+                  Naissance : {birthLabel(horse)}
+                  {age !== null && ` (${age})`}
+                </p>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {query.isFetching && !query.isPending && (
+        <p className="field-help" role="status">
+          Actualisation du carnet…
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** Commencer par une fiche vide ; le responsable ne fait pas partie du formulaire. */
+export function HorseCreatePage() {
+  return (
+    <section className="horse-page horse-editor" aria-labelledby="horse-create-title">
+      <Link className="horse-back" to="/mes-chevaux">
+        ← Mes chevaux
+      </Link>
+      <h1 id="horse-create-title">Ajouter un cheval</h1>
+      <p className="horse-description">
+        Commencez sa fiche avec les informations que vous connaissez.
+      </p>
+      <HorseForm />
+    </section>
+  );
+}
+
+/** Consulter la fiche autorisée et accéder à son formulaire dédié. */
+export function HorseDetailPage() {
+  const { horseId = "" } = useParams();
+  const query = useHorse(horseId);
+  return (
+    <section className="horse-page" aria-labelledby="horse-detail-title">
+      <Link className="horse-back" to="/mes-chevaux">
+        ← Mes chevaux
+      </Link>
+      {query.isPending ? (
+        <p className="page-status" role="status">
+          Chargement de la fiche…
+        </p>
+      ) : query.isError ? (
+        <>
+          <h1 id="horse-detail-title">Fiche indisponible</h1>
+          <LoadError
+            error={query.error}
+            retry={() => {
+              void query.refetch();
+            }}
+          />
+        </>
+      ) : (
+        <>
+          <div className="horse-page-heading">
+            <div>
+              <h1 id="horse-detail-title">{query.data.name}</h1>
+            </div>
+            <Link className="primary-button" to={`/mes-chevaux/${horseId}/modifier`}>
+              Modifier la fiche
+            </Link>
+          </div>
+          <dl className="horse-details">
+            <div>
+              <dt>Naissance</dt>
+              <dd>{birthLabel(query.data)}</dd>
+            </div>
+            <div>
+              <dt>Sexe</dt>
+              <dd>{query.data.sex ? SEX_LABELS[query.data.sex] : "Non renseigné"}</dd>
+            </div>
+            <div>
+              <dt>Race</dt>
+              <dd>{query.data.breed ?? "Non renseignée"}</dd>
+            </div>
+          </dl>
+          <div className="horse-notes">
+            <h2>Notes</h2>
+            <p>{query.data.notes ?? "Aucune note pour le moment."}</p>
+          </div>
+          <HorseDeleteAction key={query.data.id} horse={query.data} />
+        </>
+      )}
+      {query.isFetching && !query.isPending && (
+        <p className="field-help" role="status">
+          Actualisation de la fiche…
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** Attendre les données réelles avant de monter le brouillon, puis préserver sa saisie. */
+export function HorseEditPage() {
+  const { horseId = "" } = useParams();
+  const query = useHorse(horseId);
+  // Une panne de relecture ne doit pas démonter le brouillon déjà ouvert. Un refus
+  // d'accès reste distinct : la fiche et son formulaire doivent alors disparaître.
+  const inaccessible =
+    query.error instanceof ApiError && [401, 403, 404, 422].includes(query.error.status ?? 0);
+  return (
+    <section className="horse-page horse-editor" aria-labelledby="horse-edit-title">
+      <Link className="horse-back" to={`/mes-chevaux/${horseId}`}>
+        ← Retour à la fiche
+      </Link>
+      <h1 id="horse-edit-title">Modifier la fiche</h1>
+      {query.isPending ? (
+        <p className="page-status" role="status">
+          Chargement de la fiche…
+        </p>
+      ) : query.isError && (query.data === undefined || inaccessible) ? (
+        <LoadError
+          error={query.error}
+          retry={() => {
+            void query.refetch();
+          }}
+        />
+      ) : (
+        <>
+          {query.isError && (
+            <LoadError
+              error={query.error}
+              retry={() => {
+                void query.refetch();
+              }}
+            />
+          )}
+          {query.data !== undefined && (
+            <>
+              <p className="horse-description">Mettez à jour la fiche de {query.data.name}.</p>
+              <HorseForm key={horseId} horse={query.data} />
+            </>
+          )}
+        </>
+      )}
+    </section>
+  );
+}

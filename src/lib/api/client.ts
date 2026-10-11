@@ -17,13 +17,21 @@ export class ApiError extends Error {
   readonly status: number | undefined;
   readonly code: string | undefined;
   readonly retryAfter: number | undefined;
+  readonly fields: readonly string[];
 
-  constructor(message: string, status?: number, code?: string, retryAfter?: number) {
+  constructor(
+    message: string,
+    status?: number,
+    code?: string,
+    retryAfter?: number,
+    fields: readonly string[] = [],
+  ) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
     this.retryAfter = retryAfter;
+    this.fields = fields;
   }
 }
 
@@ -48,6 +56,7 @@ const publicMessages: Record<string, string> = {
   // pas de mot de passe. Le détail des règles reste associé aux champs affichés.
   validation_error: "Vérifiez les informations saisies dans le formulaire.",
   email_unavailable: "Le service email est momentanément indisponible. Réessayez plus tard.",
+  horse_not_found: "Ce cheval est introuvable ou vous n’avez pas accès à sa fiche.",
 };
 
 // Le transport signale une session refusée sans importer React ni son contexte.
@@ -62,7 +71,7 @@ export const SESSION_EXPIRED_EVENT = "crin:session-expired";
  * Une erreur n'entraîne aucun nouvel essai automatique dans cette couche.
  */
 export async function requestApiJson(
-  method: "GET" | "POST",
+  method: "GET" | "POST" | "PUT" | "DELETE",
   path: string,
   body?: unknown,
   signal?: AbortSignal,
@@ -87,7 +96,7 @@ export async function requestApiJson(
       method,
       headers: {
         Accept: "application/json",
-        ...(method === "POST" ? { "Content-Type": "application/json" } : {}),
+        ...(method !== "GET" ? { "Content-Type": "application/json" } : {}),
         ...headers,
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -98,10 +107,13 @@ export async function requestApiJson(
       signal: controller.signal,
     });
     if (!response.ok) {
-      // Seule l'enveloppe d'authentification est interprétée. Un corps illisible
+      // Seules les enveloppes des fonctionnalités connues sont interprétées. Un corps illisible
       // conserve un refus générique ; aucune trace, saisie ou page HTML n'est rendue.
       const data: unknown =
-        path.startsWith("/auth/") || response.status === 401
+        path.startsWith("/auth/") ||
+        path === "/horses" ||
+        path.startsWith("/horses/") ||
+        response.status === 401
           ? await response.json().catch(() => undefined)
           : undefined;
       const error =
@@ -119,12 +131,27 @@ export async function requestApiJson(
         window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
       }
       const retryAfter = Number(response.headers.get("Retry-After"));
+      // Les champs servent à guider la correction, jamais à reprendre une valeur
+      // du serveur. Une liste inconnue ou un autre code d'erreur est ignoré.
+      const fields =
+        code === "validation_error" &&
+        typeof error === "object" &&
+        error !== null &&
+        "fields" in error &&
+        Array.isArray(error.fields)
+          ? error.fields.filter(
+              (field): field is string =>
+                typeof field === "string" &&
+                ["name", "birth_date", "birth_year", "sex", "breed", "notes"].includes(field),
+            )
+          : [];
       throw new ApiError(
         (code && Object.hasOwn(publicMessages, code) && publicMessages[code]) ||
           "Le service Crin Serein est indisponible.",
         response.status,
         code,
         Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : undefined,
+        fields,
       );
     }
     // La déconnexion retourne 204 sans corps ; tenter response.json créerait une
@@ -159,10 +186,14 @@ export function getApiJson(
  * /auth/csrf crée si besoin un contexte anonyme et renvoie son jeton synchronisé.
  * Le relire à chaque mutation tient compte d'une rotation de session dans un autre
  * onglet. Après validation du format, l'en-tête personnalisé accompagne le JSON.
- * Un POST n'est jamais rejoué automatiquement, car son premier résultat peut être
+ * Une écriture n'est jamais rejouée automatiquement, car son premier résultat peut être
  * inconnu après une panne réseau alors que son effet a déjà été appliqué.
  */
-export async function postApiJson(path: string, body: unknown): Promise<unknown> {
+async function writeApiJson(
+  method: "POST" | "PUT" | "DELETE",
+  path: string,
+  body?: unknown,
+): Promise<unknown> {
   const csrf = await getApiJson("/auth/csrf");
   if (
     typeof csrf !== "object" ||
@@ -173,5 +204,20 @@ export async function postApiJson(path: string, body: unknown): Promise<unknown>
   ) {
     throw new ApiError("Le service Crin Serein a renvoyé une réponse inattendue.");
   }
-  return requestApiJson("POST", path, body, undefined, { "X-CSRF-Token": csrf.csrf_token });
+  return requestApiJson(method, path, body, undefined, { "X-CSRF-Token": csrf.csrf_token });
+}
+
+/** Conserver les POST existants avec leur préparation CSRF et sans reprise automatique. */
+export function postApiJson(path: string, body: unknown): Promise<unknown> {
+  return writeApiJson("POST", path, body);
+}
+
+/** Remplacer une fiche complète avec les mêmes protections que les POST existants. */
+export function putApiJson(path: string, body: unknown): Promise<unknown> {
+  return writeApiJson("PUT", path, body);
+}
+
+/** Supprimer une ressource avec le CSRF courant, sans corps ni reprise automatique. */
+export function deleteApiJson(path: string): Promise<unknown> {
+  return writeApiJson("DELETE", path);
 }
