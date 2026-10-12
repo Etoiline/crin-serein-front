@@ -43,6 +43,8 @@ ont été validés par l'utilisateur le 8 octobre 2026.
 **Mes chevaux** propose une liste privée, l'ajout, la fiche, sa modification et sa suppression.
 Le bouton **Supprimer le cheval** ouvre une confirmation nommée avec **Annuler** au focus.
 La suppression est définitive ; son succès ramène au carnet avec une notification.
+La confirmation précise également que tout l'historique de soins sera supprimé
+avec le cheval, selon les [règles des soins](../crin-serein-doc/soins.md).
 Dans la liste, la naissance est accompagnée de l'âge en années révolues entre parenthèses,
 indiqué comme approximatif lorsque seule l'année de naissance est connue.
 La connexion ouvre directement **Mes chevaux** ; une session déjà ouverte redirige

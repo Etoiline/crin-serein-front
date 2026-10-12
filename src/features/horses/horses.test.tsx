@@ -425,6 +425,7 @@ describe("Suppression des chevaux", () => {
     const trigger = await screen.findByRole("button", { name: "Supprimer le cheval" });
     await user.click(trigger);
     const dialog = screen.getByRole("dialog", { name: "Supprimer « Serein » ?" });
+    expect(dialog).toHaveTextContent("tout son historique de soins seront supprimés");
     expect(dialog).toHaveTextContent("Cette action est définitive.");
     expect(within(dialog).getByRole("button", { name: "Annuler" })).toHaveFocus();
     await user.tab({ shift: true });

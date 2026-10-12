@@ -1,5 +1,5 @@
 /**
- * Confirmer une suppression définitive depuis la fiche, puis attendre le serveur.
+ * Confirmer la suppression définitive de la fiche et de ses soins, puis attendre le serveur.
  * Le dialogue natif rend le reste de la page inactif et garde le clavier dans la
  * confirmation. Annuler reçoit le focus initial ; l'attente bloque toute fermeture.
  */
@@ -84,7 +84,8 @@ export function HorseDeleteAction({ horse }: { horse: Horse }) {
       >
         <h2 id="horse-delete-title">Supprimer « {horse.name} » ?</h2>
         <p id="horse-delete-description">
-          La fiche de {horse.name} sera supprimée. Cette action est définitive.
+          La fiche de {horse.name} et tout son historique de soins seront supprimés. Cette action
+          est définitive.
         </p>
         {mutation.isError && (
           <p className="form-message form-error" role="alert">

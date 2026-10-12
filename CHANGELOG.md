@@ -1,5 +1,7 @@
 # Changelog
 
+- Warn that permanently deleting a horse also deletes its entire care history.
+
 ## 0.3.0 - 2026-10-11
 
 - Add private horse listing, creation, editing, and permanent deletion with accessible confirmation and server-confirmed cache updates.
