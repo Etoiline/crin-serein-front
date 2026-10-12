@@ -45,6 +45,13 @@ Le bouton **Supprimer le cheval** ouvre une confirmation nommée avec **Annuler*
 La suppression est définitive ; son succès ramène au carnet avec une notification.
 La confirmation précise également que tout l'historique de soins sera supprimé
 avec le cheval, selon les [règles des soins](../crin-serein-doc/soins.md).
+La section **Soins** de la fiche propose l'ajout, l'historique trié, le filtre par
+type, la modification et une suppression avec confirmation. Le catalogue vient
+de l'API. Les cures gardent une fin facultative ; **Prix (€)** accepte une virgule
+ou un point et distingue un prix absent de 0 €. Les erreurs conservent la saisie,
+les écritures attendent le serveur et les réponses tardives ne recréent pas les
+caches d'un ancien compte. Le [guide des soins](../crin-serein-doc/guides/tester-soins.md)
+décrit les tests HTTP simulés et la relecture dans le navigateur.
 Dans la liste, la naissance est accompagnée de l'âge en années révolues entre parenthèses,
 indiqué comme approximatif lorsque seule l'année de naissance est connue.
 La connexion ouvre directement **Mes chevaux** ; une session déjà ouverte redirige

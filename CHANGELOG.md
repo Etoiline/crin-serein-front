@@ -1,5 +1,7 @@
 # Changelog
 
+- Add horse care forms, date-sorted history, type filters, editing, and confirmed deletion.
+- Support optional euro prices and cure end dates with accessible validation and account-scoped caches protected from late responses.
 - Warn that permanently deleting a horse also deletes its entire care history.
 
 ## 0.3.0 - 2026-10-11

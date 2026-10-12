@@ -7,6 +7,7 @@
 import { Link, useParams } from "react-router";
 
 import { ApiError } from "../../lib/api/client";
+import { CareSection } from "../care/CareSection";
 import { horseAgeLabel } from "./age";
 import { SEX_LABELS } from "./api";
 import type { Horse } from "./api";
@@ -171,6 +172,7 @@ export function HorseDetailPage() {
             <h2>Notes</h2>
             <p>{query.data.notes ?? "Aucune note pour le moment."}</p>
           </div>
+          <CareSection key={`care-${query.data.id}`} horseId={query.data.id} />
           <HorseDeleteAction key={query.data.id} horse={query.data} />
         </>
       )}

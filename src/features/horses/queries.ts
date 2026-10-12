@@ -19,6 +19,7 @@ export const horseKeys = {
   all: (ownerId: string) => ["horses", ownerId] as const,
   list: (ownerId: string) => ["horses", ownerId, "list"] as const,
   detail: (ownerId: string, id: string) => ["horses", ownerId, "detail", id] as const,
+  care: (ownerId: string, id: string) => ["horses", ownerId, "care", id] as const,
 };
 
 /** Relire à la navigation, au retour réseau et au focus sans masquer un refus par des reprises. */
@@ -125,6 +126,7 @@ export function useDeleteHorse(id: string) {
       await client.cancelQueries({ queryKey: horseKeys.all(ownerId) });
       if (!isCurrent()) return;
       client.removeQueries({ queryKey: horseKeys.detail(ownerId, id), exact: true });
+      client.removeQueries({ queryKey: horseKeys.care(ownerId, id) });
       client.setQueryData<Horse[]>(horseKeys.list(ownerId), (previous) =>
         previous?.filter((horse) => horse.id !== id),
       );

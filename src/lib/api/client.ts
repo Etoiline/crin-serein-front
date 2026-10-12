@@ -57,6 +57,7 @@ const publicMessages: Record<string, string> = {
   validation_error: "Vérifiez les informations saisies dans le formulaire.",
   email_unavailable: "Le service email est momentanément indisponible. Réessayez plus tard.",
   horse_not_found: "Ce cheval est introuvable ou vous n’avez pas accès à sa fiche.",
+  care_not_found: "Ce soin est introuvable ou vous n’avez pas accès à son historique.",
 };
 
 // Le transport signale une session refusée sans importer React ni son contexte.
@@ -112,6 +113,7 @@ export async function requestApiJson(
       const data: unknown =
         path.startsWith("/auth/") ||
         path === "/horses" ||
+        path === "/care-types" ||
         path.startsWith("/horses/") ||
         response.status === 401
           ? await response.json().catch(() => undefined)
@@ -142,7 +144,18 @@ export async function requestApiJson(
           ? error.fields.filter(
               (field): field is string =>
                 typeof field === "string" &&
-                ["name", "birth_date", "birth_year", "sex", "breed", "notes"].includes(field),
+                (path.startsWith("/horses/") && path.includes("/care-events")
+                  ? [
+                      "care_type_id",
+                      "care_date",
+                      "end_date",
+                      "professional",
+                      "product",
+                      "notes",
+                      "price",
+                    ]
+                  : ["name", "birth_date", "birth_year", "sex", "breed", "notes"]
+                ).includes(field),
             )
           : [];
       throw new ApiError(

@@ -1,0 +1,190 @@
+/**
+ * Valider les réponses de soins et réutiliser le transport privé avec cookie et CSRF.
+ * Les prix restent des chaînes décimales ; une réponse partielle ou associée à
+ * un autre cheval ne peut pas entrer dans l'historique ni confirmer une écriture.
+ */
+import { ApiError, deleteApiJson, getApiJson, postApiJson, putApiJson } from "../../lib/api/client";
+import { isCalendarDate, textLength } from "../horses/api";
+
+/** Décrire le catalogue reçu du serveur, sans dupliquer ses UUID dans le web. */
+export interface CareType {
+  id: string;
+  code: string;
+  label: string;
+}
+
+/** Remplacer les sept champs ; null efface une information facultative. */
+export interface CareInput {
+  care_type_id: string;
+  care_date: string;
+  end_date: string | null;
+  professional: string | null;
+  product: string | null;
+  notes: string | null;
+  price: string | null;
+}
+
+/** Conserver l'identité du soin et les horodatages confirmés par le backend. */
+export interface CareEvent extends CareInput {
+  id: string;
+  horse_id: string;
+  created_at: string;
+  updated_at: string;
+}
+
+const isUuid = (value: unknown): value is string =>
+  typeof value === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
+const unexpected = () => new ApiError("Le service Crin Serein a renvoyé une réponse inattendue.");
+
+/** Borner les libellés et notes sans accepter une information facultative manquante. */
+function isOptionalText(value: unknown, maximum: number): value is string | null {
+  return value === null || (typeof value === "string" && textLength(value) <= maximum);
+}
+
+/** Contrôler les références et les libellés du catalogue commun. */
+export function parseCareType(value: unknown): CareType {
+  if (typeof value !== "object" || value === null) throw unexpected();
+  const data = value as Record<string, unknown>;
+  if (
+    !isUuid(data.id) ||
+    typeof data.code !== "string" ||
+    !data.code.trim() ||
+    textLength(data.code) > 32 ||
+    typeof data.label !== "string" ||
+    !data.label.trim() ||
+    textLength(data.label) > 100
+  )
+    throw unexpected();
+  return { id: data.id, code: data.code, label: data.label };
+}
+
+/** Refuser un soin incohérent et reconstruire seulement ses champs publics. */
+export function parseCareEvent(value: unknown, horseId: string): CareEvent {
+  if (typeof value !== "object" || value === null) throw unexpected();
+  const data = value as Record<string, unknown>;
+  if (
+    !isUuid(data.id) ||
+    data.horse_id !== horseId ||
+    !isUuid(data.care_type_id) ||
+    !isCalendarDate(data.care_date) ||
+    !(
+      data.end_date === null ||
+      (isCalendarDate(data.end_date) && data.end_date >= data.care_date)
+    ) ||
+    !isOptionalText(data.professional, 100) ||
+    !isOptionalText(data.product, 100) ||
+    !isOptionalText(data.notes, 5000) ||
+    !(
+      data.price === null ||
+      (typeof data.price === "string" && /^(?:0|[1-9]\d{0,7})\.\d{2}$/.test(data.price))
+    ) ||
+    typeof data.created_at !== "string" ||
+    !Number.isFinite(Date.parse(data.created_at)) ||
+    typeof data.updated_at !== "string" ||
+    !Number.isFinite(Date.parse(data.updated_at)) ||
+    Date.parse(data.updated_at) < Date.parse(data.created_at)
+  )
+    throw unexpected();
+  return {
+    id: data.id,
+    horse_id: horseId,
+    care_type_id: data.care_type_id,
+    care_date: data.care_date,
+    end_date: data.end_date,
+    professional: data.professional,
+    product: data.product,
+    notes: data.notes,
+    price: data.price,
+    created_at: data.created_at,
+    updated_at: data.updated_at,
+  };
+}
+
+/** Afficher une date calendaire sans décalage du jour selon le fuseau du navigateur. */
+export function careDateLabel(value: string): string {
+  return new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeZone: "UTC" }).format(
+    new Date(`${value}T00:00:00Z`),
+  );
+}
+
+/** Grouper les euros tout en gardant les centimes exacts, y compris pour 0 €. */
+export function carePriceLabel(value: string): string {
+  const [euros = "0", cents = "00"] = value.split(".");
+  return `${new Intl.NumberFormat("fr-FR").format(BigInt(euros))},${cents}\u00a0€`;
+}
+
+/** Garder les microsecondes du serveur lorsque deux ajouts partagent la même milliseconde. */
+function creationInstant(value: string): bigint {
+  const fraction = (value.match(/\.(\d+)/)?.[1] ?? "").padEnd(6, "0");
+  return BigInt(Date.parse(value)) * 1000n + BigInt(fraction.slice(3, 6));
+}
+
+/** Reproduire l'ordre de l'API après une confirmation, avant sa relecture complète. */
+export function orderCareEvents(events: CareEvent[]): CareEvent[] {
+  return [...events].sort((left, right) => {
+    if (left.care_date !== right.care_date) return left.care_date > right.care_date ? -1 : 1;
+    const leftInstant = creationInstant(left.created_at);
+    const rightInstant = creationInstant(right.created_at);
+    if (leftInstant !== rightInstant) return leftInstant > rightInstant ? -1 : 1;
+    return left.id < right.id ? -1 : left.id > right.id ? 1 : 0;
+  });
+}
+
+/** Consulter le catalogue authentifié en relayant les lectures annulées. */
+export async function listCareTypes(signal?: AbortSignal): Promise<CareType[]> {
+  const result = await getApiJson("/care-types", signal);
+  signal?.throwIfAborted();
+  if (!Array.isArray(result)) throw unexpected();
+  const types = result.map(parseCareType);
+  if (new Set(types.map((type) => type.id)).size !== types.length) throw unexpected();
+  return types;
+}
+
+const collectionPath = (horseId: string) => `/horses/${encodeURIComponent(horseId)}/care-events`;
+
+/** Lire seulement le cheval et le filtre demandés, sans accepter une réponse croisée. */
+export async function listCareEvents(
+  horseId: string,
+  typeId: string,
+  signal?: AbortSignal,
+): Promise<CareEvent[]> {
+  const path =
+    collectionPath(horseId) + (typeId ? `?care_type_id=${encodeURIComponent(typeId)}` : "");
+  const result = await getApiJson(path, signal);
+  signal?.throwIfAborted();
+  if (!Array.isArray(result)) throw unexpected();
+  const events = result.map((value) => parseCareEvent(value, horseId));
+  if (
+    events.some((care) => typeId && care.care_type_id !== typeId) ||
+    new Set(events.map((care) => care.id)).size !== events.length
+  )
+    throw unexpected();
+  return orderCareEvents(events);
+}
+
+/** Accepter seulement le soin complet renvoyé après création par le serveur. */
+export async function createCareEvent(horseId: string, input: CareInput): Promise<CareEvent> {
+  return parseCareEvent(await postApiJson(collectionPath(horseId), input), horseId);
+}
+
+/** Vérifier aussi l'identifiant de la réponse de remplacement. */
+export async function updateCareEvent(
+  horseId: string,
+  careId: string,
+  input: CareInput,
+): Promise<CareEvent> {
+  const care = parseCareEvent(
+    await putApiJson(`${collectionPath(horseId)}/${encodeURIComponent(careId)}`, input),
+    horseId,
+  );
+  if (care.id !== careId) throw unexpected();
+  return care;
+}
+
+/** Attendre le 204 sans corps avant de retirer le soin de l'historique. */
+export async function deleteCareEvent(horseId: string, careId: string): Promise<void> {
+  if (
+    (await deleteApiJson(`${collectionPath(horseId)}/${encodeURIComponent(careId)}`)) !== undefined
+  )
+    throw unexpected();
+}
