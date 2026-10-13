@@ -15,7 +15,7 @@ Version de l'application : `0.3.0`, déclarée dans `package.json`.
 
 L'application consomme l'API commune du dépôt backend. Les parcours d'authentification
 sont implémentés et validés ; le premier carnet chevaux est validé le 11 octobre 2026.
-Les soins restent à développer séparément.
+Le parcours des soins est également implémenté et validé.
 
 ## Fonctionnement connecté retenu
 
@@ -112,6 +112,26 @@ et son [guide de validation](../crin-serein-doc/guides/tester-chevaux.md) décri
 contrats, le cache, les erreurs et les contrôles de propriété. Les autres parcours
 métier et la charte visuelle complète seront détaillés séparément.
 La version applicative évolue uniquement lors d'une release demandée.
+
+## Page des dépenses validée
+
+**Dépenses**, dans la navigation privée, ouvre `/depenses` avec un graphique des
+douze mois, le total annuel en euros et trois filtres combinables : cheval, type
+de soin et année. L'année courante est sélectionnée par défaut. `cheval`, `type`
+et `annee` conservent la sélection dans l'adresse ; réinitialiser rétablit tous
+les chevaux, tous les types et l'année courante.
+
+La page réutilise la lecture privée de tous les soins et son cache, actualisé
+après les écritures confirmées. Les sommes utilisent les centimes entiers exacts.
+Le prix d'une cure est affecté au mois de début. Un prix absent est exclu et signalé ;
+0 € reste compté. Les montants des mois sont consultables au clic, au clavier,
+au toucher et dans un tableau dépliable. **Voir les soins** conserve le cheval
+et le type dans la liste.
+
+La [documentation des dépenses](../crin-serein-doc/depenses.md) décrit les états
+vides, les protections, les paramètres d'adresse et les vérifications automatisées
+et manuelles. La page, ses filtres et le regroupement mensuel sont validés par
+l'utilisateur le 13 octobre 2026.
 
 ## Démarrage local
 

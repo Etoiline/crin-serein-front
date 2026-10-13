@@ -1,0 +1,393 @@
+/**
+ * Vérifier la page privée des dépenses avec l'authentification et le transport réels.
+ * Les réponses HTTP fictives couvrent les filtres, les prix absents, les pannes et logout.
+ */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, useLocation } from "react-router";
+import { describe, expect, it, vi } from "vitest";
+
+import App from "../../app/App";
+import { AuthProvider } from "../auth/AuthProvider";
+import type { AuthSession } from "../auth/api";
+import type { CareEvent, CareType } from "../care/api";
+import type { Horse } from "../horses/api";
+
+const YEAR = new Date().getUTCFullYear();
+const OWNER = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+const HORSE = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const SECOND_HORSE = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const TYPE = "00000000-0000-4000-8000-000000000001";
+const SECOND_TYPE = "00000000-0000-4000-8000-000000000002";
+const SESSION: AuthSession = {
+  user: {
+    id: OWNER,
+    email: "expenses@example.com",
+    display_name: "Test",
+    email_verified_at: "2020-01-01T10:00:00Z",
+    created_at: "2020-01-01T10:00:00Z",
+  },
+  csrf_token: "c".repeat(43),
+  expires_at: "2099-01-01T10:00:00Z",
+  idle_expires_at: "2099-01-01T10:00:00Z",
+};
+const HORSES: Horse[] = [
+  {
+    id: HORSE,
+    name: "Serein",
+    birth_date: null,
+    birth_year: 2015,
+    sex: null,
+    breed: null,
+    notes: null,
+    created_at: "2020-01-01T10:00:00Z",
+    updated_at: "2020-01-01T10:00:00Z",
+  },
+  {
+    id: SECOND_HORSE,
+    name: "Aurore",
+    birth_date: null,
+    birth_year: 2017,
+    sex: null,
+    breed: null,
+    notes: null,
+    created_at: "2020-01-01T10:00:00Z",
+    updated_at: "2020-01-01T10:00:00Z",
+  },
+];
+const TYPES: CareType[] = [
+  { id: TYPE, code: "marechal", label: "Maréchal" },
+  { id: SECOND_TYPE, code: "vaccin", label: "Vaccin" },
+];
+
+/** Garder des identités uniques pour les contrôles de réponse du client. */
+function care(
+  index: number,
+  date: string,
+  price: string | null,
+  horseId = HORSE,
+  typeId = TYPE,
+): CareEvent {
+  return {
+    id: `00000000-0000-4000-9000-${String(index).padStart(12, "0")}`,
+    horse_id: horseId,
+    care_type_id: typeId,
+    care_date: date,
+    price,
+    end_date: null,
+    professional: null,
+    product: null,
+    notes: null,
+    created_at: "2020-01-01T10:00:00Z",
+    updated_at: "2020-01-01T10:00:00Z",
+  };
+}
+const EVENTS = [
+  care(1, `${YEAR}-01-01`, "120.10"),
+  care(2, `${YEAR}-02-05`, "80.20"),
+  care(3, `${YEAR}-01-10`, "45.00", HORSE, SECOND_TYPE),
+  care(4, `${YEAR}-01-17`, "60.00", SECOND_HORSE),
+  care(5, `${YEAR}-02-19`, "0.00", SECOND_HORSE, SECOND_TYPE),
+  care(6, `${YEAR}-02-20`, null),
+  care(7, `${YEAR - 1}-12-28`, "90.50"),
+  care(8, `${YEAR - 1}-01-01`, "70.00", SECOND_HORSE, SECOND_TYPE),
+];
+
+/** Différer explicitement une lecture pour vérifier une réponse après déconnexion. */
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+/** Simuler uniquement les routes que les parcours consultent, sans remplacer les hooks. */
+function server(events = EVENTS) {
+  const state = {
+    session: SESSION as AuthSession | null,
+    events,
+    horses: HORSES,
+    failures: {} as Record<string, number>,
+    gate: null as Promise<void> | null,
+  };
+  const fetchMock = vi.fn<typeof fetch>(async (input, options) => {
+    const url = new URL(String(input), "http://localhost");
+    const path = url.pathname;
+    function failure(status: number) {
+      return Response.json(
+        {
+          error: {
+            code: status === 401 ? "unauthenticated" : "service_unavailable",
+            message: "Texte privé du serveur",
+          },
+        },
+        { status },
+      );
+    }
+    if (path === "/api/auth/me") return state.session ? Response.json(state.session) : failure(401);
+    if (path === "/api/auth/csrf") return Response.json({ csrf_token: SESSION.csrf_token });
+    if (path === "/api/auth/logout") {
+      state.session = null;
+      return new Response(null, { status: 204 });
+    }
+    if (path === "/api/care-events") await state.gate;
+    if (state.failures[path]) return failure(state.failures[path]!);
+    if (path === "/api/horses") return Response.json(state.horses);
+    if (path === "/api/care-types") return Response.json(TYPES);
+    if (path === "/api/care-events") return Response.json(state.events);
+    const horse = state.horses.find((item) => path === `/api/horses/${item.id}`);
+    if (horse) return Response.json(horse);
+    const detail = state.events.find(
+      (item) => path === `/api/horses/${item.horse_id}/care-events/${item.id}`,
+    );
+    if (detail) {
+      if (options?.method === "PUT") {
+        const saved = {
+          ...detail,
+          ...JSON.parse(String(options.body)),
+          updated_at: "2090-01-01T10:00:00Z",
+        } as CareEvent;
+        state.events = state.events.map((item) => (item.id === saved.id ? saved : item));
+        return Response.json(saved);
+      }
+      return Response.json(detail);
+    }
+    throw new Error(`Route de test inattendue : ${path}`);
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return { state, fetchMock };
+}
+
+/** Rendre l'adresse observable pour les combinaisons de filtres et leur réinitialisation. */
+function CurrentRoute() {
+  const location = useLocation();
+  return <span data-testid="expenses-route">{location.pathname + location.search}</span>;
+}
+function renderApp(path = "/depenses") {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false } },
+  });
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[path]}>
+        <CurrentRoute />
+        <AuthProvider>
+          <App />
+        </AuthProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  return client;
+}
+
+describe("Page des dépenses", () => {
+  it("ouvre l'année courante et donne les douze montants au clic, au clavier et dans le tableau", async () => {
+    server();
+    renderApp();
+    expect(await screen.findByLabelText("Total des dépenses")).toHaveTextContent("305,30 €");
+    expect(screen.getByRole("link", { name: "Dépenses" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByLabelText("Année")).toHaveValue(String(YEAR));
+    expect(
+      screen.getByText("1 soin sans prix n’est pas inclus dans ce total."),
+    ).toBeInTheDocument();
+    const chart = screen.getByRole("figure", { name: `Dépenses mensuelles de ${YEAR}` });
+    expect(within(chart).getAllByRole("button")).toHaveLength(12);
+    const january = within(chart).getByRole("button", { name: /^Janvier.*225,10/ });
+    const user = userEvent.setup();
+    await user.click(january);
+    expect(january).toHaveFocus();
+    expect(within(chart).getByText(`Janvier ${YEAR}`)).toBeInTheDocument();
+    await user.keyboard("{Tab}");
+    expect(within(chart).getByRole("button", { name: /^Février.*80,20/ })).toHaveFocus();
+    expect(within(chart).getByText(`Février ${YEAR}`)).toBeInTheDocument();
+    await user.click(screen.getByText("Voir les montants par mois"));
+    const table = screen.getByRole("table", { name: `Détail des dépenses de ${YEAR}` });
+    expect(within(table).getAllByRole("row")).toHaveLength(13);
+    expect(within(table).getByRole("row", { name: /^Février 2 80,20\s€$/ })).toBeInTheDocument();
+  });
+
+  it("combine les trois filtres, conserve les années et réinitialise l'année courante", async () => {
+    const api = server();
+    renderApp();
+    await screen.findByLabelText("Total des dépenses");
+    const user = userEvent.setup();
+    await user.selectOptions(screen.getByLabelText("Cheval"), HORSE);
+    expect(screen.getByLabelText("Total des dépenses")).toHaveTextContent("245,30 €");
+    await user.selectOptions(screen.getByLabelText("Type de soin"), TYPE);
+    expect(screen.getByLabelText("Total des dépenses")).toHaveTextContent("200,30 €");
+    await user.selectOptions(screen.getByLabelText("Année"), String(YEAR - 1));
+    expect(screen.getByLabelText("Total des dépenses")).toHaveTextContent("90,50 €");
+    expect(screen.getByTestId("expenses-route")).toHaveTextContent(`cheval=${HORSE}`);
+    expect(screen.getByTestId("expenses-route")).toHaveTextContent(`type=${TYPE}`);
+    expect(screen.getByTestId("expenses-route")).toHaveTextContent(`annee=${YEAR - 1}`);
+    expect(screen.getByRole("button", { name: /^Décembre.*90,50/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Voir les soins" })).toHaveAttribute(
+      "href",
+      `/soins/${HORSE}?type=${TYPE}`,
+    );
+    await user.selectOptions(screen.getByLabelText("Cheval"), "");
+    await user.selectOptions(screen.getByLabelText("Type de soin"), "");
+    expect(screen.getByLabelText("Total des dépenses")).toHaveTextContent("160,50 €");
+    await user.click(screen.getByRole("button", { name: "Réinitialiser les filtres" }));
+    expect(screen.getByLabelText("Total des dépenses")).toHaveTextContent("305,30 €");
+    expect(screen.getByTestId("expenses-route")).toHaveTextContent(/^\/depenses$/);
+    expect(api.fetchMock.mock.calls.filter(([path]) => path === "/api/care-events")).toHaveLength(
+      1,
+    );
+  });
+
+  it("restaure les filtres d'une adresse directe", async () => {
+    server();
+    renderApp(`/depenses?cheval=${HORSE}&type=${TYPE}&annee=${YEAR - 1}`);
+    expect(await screen.findByLabelText("Total des dépenses")).toHaveTextContent("90,50 €");
+    expect(screen.getByLabelText("Cheval")).toHaveValue(HORSE);
+    expect(screen.getByLabelText("Type de soin")).toHaveValue(TYPE);
+    expect(screen.getByLabelText("Année")).toHaveValue(String(YEAR - 1));
+  });
+
+  it.each(["annee=oops", "cheval=cheval-inconnu", "type=type-inconnu"])(
+    "ne présente pas un total pour un filtre invalide : %s",
+    async (params) => {
+      server();
+      renderApp(`/depenses?${params}`);
+      await waitFor(() => expect(screen.getByLabelText("Cheval")).toBeEnabled());
+      expect(await screen.findByRole("alert")).toBeInTheDocument();
+      expect(screen.queryByLabelText("Total des dépenses")).not.toBeInTheDocument();
+      await userEvent
+        .setup()
+        .click(screen.getByRole("button", { name: "Réinitialiser les filtres" }));
+      expect(await screen.findByLabelText("Total des dépenses")).toHaveTextContent("305,30 €");
+    },
+  );
+
+  it.each([null, "0.00"])("distingue un prix absent d'un soin gratuit : %s", async (price) => {
+    server([care(1, `${YEAR}-01-01`, price)]);
+    renderApp();
+    expect(await screen.findByLabelText("Total des dépenses")).toHaveTextContent("0,00 €");
+    if (price === null) {
+      expect(screen.queryByRole("figure")).not.toBeInTheDocument();
+      expect(
+        screen.getByText("Les soins de cette sélection n’ont pas encore de prix."),
+      ).toBeInTheDocument();
+    } else {
+      expect(screen.getByRole("figure")).toBeInTheDocument();
+      expect(screen.getByText("1 soin avec un prix")).toBeInTheDocument();
+      expect(screen.queryByText(/sans prix n’est pas inclus/)).not.toBeInTheDocument();
+    }
+  });
+
+  it("sépare l'absence de soins d'un carnet sans chevaux", async () => {
+    const api = server([]);
+    const client = renderApp();
+    expect(await screen.findByLabelText("Total des dépenses")).toHaveTextContent("0,00 €");
+    expect(screen.getByText(`Aucun soin pour cette sélection en ${YEAR}.`)).toBeInTheDocument();
+    api.state.horses = [];
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ["horses", OWNER, "list"] });
+    });
+    expect(await screen.findByRole("link", { name: "Ajouter un cheval" })).toHaveAttribute(
+      "href",
+      "/mes-chevaux/ajouter",
+    );
+    expect(screen.queryByLabelText("Total des dépenses")).not.toBeInTheDocument();
+  });
+
+  it.each(["/api/horses", "/api/care-types", "/api/care-events"])(
+    "masque aussi les montants et options en cache après un refus de %s",
+    async (path) => {
+      const api = server();
+      const client = renderApp();
+      await screen.findByLabelText("Total des dépenses");
+      api.state.failures[path] = 403;
+      await act(async () => {
+        await client.invalidateQueries();
+      });
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Vous n’avez pas accès à ces dépenses.",
+      );
+      expect(screen.queryByLabelText("Total des dépenses")).not.toBeInTheDocument();
+      expect(screen.queryByRole("figure")).not.toBeInTheDocument();
+      expect(screen.queryByRole("option", { name: "Serein" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Réessayer" })).not.toBeInTheDocument();
+      expect(screen.queryByText("Texte privé du serveur")).not.toBeInTheDocument();
+    },
+  );
+
+  it("préserve la sélection et la dernière lecture sur panne puis reprend", async () => {
+    const api = server();
+    const client = renderApp(`/depenses?cheval=${HORSE}&type=${TYPE}&annee=${YEAR - 1}`);
+    await screen.findByLabelText("Total des dépenses");
+    api.state.failures["/api/care-events"] = 503;
+    await act(async () => {
+      await client.invalidateQueries();
+    });
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.getByLabelText("Total des dépenses")).toHaveTextContent("90,50 €");
+    expect(
+      screen.getByText("Les montants affichés proviennent de la dernière lecture réussie."),
+    ).toBeInTheDocument();
+    api.state.failures["/api/care-events"] = 0;
+    await userEvent.setup().click(screen.getByRole("button", { name: "Réessayer" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+    expect(screen.getByLabelText("Année")).toHaveValue(String(YEAR - 1));
+  });
+
+  it("reprend un prix modifié dans la fiche du soin", async () => {
+    server([care(1, `${YEAR}-01-01`, "120.10")]);
+    renderApp();
+    await screen.findByLabelText("Total des dépenses");
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("link", { name: "Voir les soins" }));
+    await user.click(await screen.findByRole("link", { name: /Voir le soin Maréchal/ }));
+    await user.click(await screen.findByRole("button", { name: "Modifier le soin" }));
+    await user.clear(screen.getByLabelText(/^Prix \(€\)/));
+    await user.type(screen.getByLabelText(/^Prix \(€\)/), "135,25");
+    await user.click(screen.getByRole("button", { name: "Enregistrer les modifications" }));
+    await screen.findByText("Le soin a été modifié.");
+    await user.click(screen.getByRole("link", { name: "Dépenses" }));
+    expect(await screen.findByLabelText("Total des dépenses")).toHaveTextContent("135,25 €");
+    expect(screen.getByRole("button", { name: /^Janvier.*135,25/ })).toBeInTheDocument();
+  });
+
+  it("protège l'accès direct sans session", async () => {
+    const api = server();
+    api.state.session = null;
+    renderApp();
+    expect(await screen.findByRole("heading", { name: "Bienvenue." })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Total des dépenses")).not.toBeInTheDocument();
+    expect(api.fetchMock.mock.calls.every(([path]) => String(path).startsWith("/api/auth/"))).toBe(
+      true,
+    );
+  });
+
+  it("annule une lecture encore en cours lorsque le compte se déconnecte", async () => {
+    const gate = deferred();
+    const api = server();
+    api.state.gate = gate.promise;
+    const client = renderApp();
+    await waitFor(() =>
+      expect(api.fetchMock.mock.calls.some(([path]) => path === "/api/care-events")).toBe(true),
+    );
+    const requestSignal = api.fetchMock.mock.calls.find(
+      ([path]) => path === "/api/care-events",
+    )![1]!.signal;
+    await userEvent.setup().click(screen.getByRole("button", { name: "Se déconnecter" }));
+    await screen.findByRole("heading", { name: "Bienvenue." });
+    expect(requestSignal?.aborted).toBe(true);
+    await act(async () => {
+      gate.resolve();
+      await gate.promise;
+    });
+    expect(screen.queryByLabelText("Total des dépenses")).not.toBeInTheDocument();
+    await waitFor(() => {
+      const retainedKeys = client
+        .getQueryCache()
+        .getAll()
+        .filter((query) => query.queryKey.includes(OWNER) && query.state.data !== undefined)
+        .map((query) => query.queryKey);
+      expect(retainedKeys, JSON.stringify(retainedKeys)).toEqual([]);
+    });
+  });
+});

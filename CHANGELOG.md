@@ -1,5 +1,7 @@
 # Changelog
 
+- Add a private expenses page with monthly charts, exact euro totals, and combined horse, care type, and year filters.
+- Provide accessible monthly details, distinguish free care from missing prices, and clear stale account caches after logout.
 - Add care text search across notes, products, and professionals with combined filters, delayed reads, and preserved navigation.
 - Unify general and horse care rows, omit the horse column in its tab, and center navigation chevrons.
 - Add a dedicated care page with combined horse and type filters, horse care tabs, and complete care detail pages.

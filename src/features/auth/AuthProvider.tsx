@@ -19,6 +19,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
   // La ref mémorise l'identité dont les caches ont déjà été nettoyés, sans créer
   // une deuxième session React ni provoquer un rendu avant la fin de la transition.
   const identity = useRef<string | null>(null);
+  const renderedOwner = useRef<string | null>(null);
   const channel = useRef<BroadcastChannel | null>(null);
 
   /**
@@ -69,6 +70,22 @@ export function AuthProvider({ children }: PropsWithChildren) {
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
   });
+
+  useEffect(() => {
+    const nextOwner = query.data?.user.id ?? null;
+    const previousOwner = renderedOwner.current;
+    renderedOwner.current = nextOwner;
+    if (previousOwner === null || previousOwner === nextOwner) return;
+    // La purge initiale peut notifier un composant encore monté, dont l'observateur
+    // recrée alors sa clé. Après le changement rendu, les anciennes pages sont
+    // démontées : retirer ces restes sans toucher au cache d'un nouveau compte.
+    const previousQueries = {
+      predicate: (item: { queryKey: readonly unknown[] }) => item.queryKey.includes(previousOwner),
+    };
+    void client.cancelQueries(previousQueries).then(() => {
+      if (identity.current !== previousOwner) client.removeQueries(previousQueries);
+    });
+  }, [client, query.data?.user.id]);
 
   useEffect(() => {
     const expired = () => {
