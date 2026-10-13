@@ -7,7 +7,7 @@
  */
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
-import { Link, Navigate, Outlet, Route, Routes, useLocation } from "react-router";
+import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation } from "react-router";
 
 import { ToastProvider } from "../components/ToastProvider";
 import {
@@ -19,6 +19,8 @@ import {
 } from "../features/auth/AuthPages";
 import { useAuth } from "../features/auth/context";
 import { ApiStatus } from "../features/connection/ApiStatus";
+import { CarePage } from "../features/care/CarePage";
+import { CareDetailPage } from "../features/care/CareDetailPage";
 import {
   HorseCreatePage,
   HorseDetailPage,
@@ -137,8 +139,9 @@ function AppContent() {
           {auth.status === "ready" &&
             (auth.session !== null ? (
               <>
-                <Link to="/mes-chevaux">Mes chevaux</Link>
-                <Link to="/mon-compte">Mon compte</Link>
+                <NavLink to="/mes-chevaux">Mes chevaux</NavLink>
+                <NavLink to="/soins">Soins</NavLink>
+                <NavLink to="/mon-compte">Mon compte</NavLink>
                 <button
                   type="button"
                   className="text-button"
@@ -202,6 +205,9 @@ function AppContent() {
             {/* replace évite de laisser une page privée inaccessible dans l'historique
                 après un refus de session. Le contenu utilise uniquement l'identité API. */}
             <Route element={<AccountPages />}>
+              <Route path="/soins" element={<CarePage />} />
+              <Route path="/soins/:horseId" element={<CarePage />} />
+              <Route path="/soins/:horseId/:careId" element={<CareDetailPage />} />
               <Route path="/mes-chevaux" element={<HorseListPage />} />
               <Route path="/mes-chevaux/ajouter" element={<HorseCreatePage />} />
               <Route path="/mes-chevaux/:horseId" element={<HorseDetailPage />} />

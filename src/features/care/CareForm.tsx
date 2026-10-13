@@ -8,13 +8,15 @@ import type { FormEvent } from "react";
 
 import { ApiError } from "../../lib/api/client";
 import { isCalendarDate, textLength } from "../horses/api";
+import type { Horse } from "../horses/api";
 import type { CareEvent, CareInput, CareType } from "./api";
 import { useSaveCareEvent } from "./queries";
 
-type Field = keyof CareInput;
-type Draft = Record<Field, string>;
-type FieldErrors = Partial<Record<Field, string>>;
+type Field = keyof CareInput | "horse_id";
+type Draft = Record<keyof CareInput, string>;
+type FieldErrors = Partial<Record<Field, string | undefined>>;
 const FIELD_NAMES: readonly string[] = [
+  "horse_id",
   "care_type_id",
   "care_date",
   "end_date",
@@ -88,22 +90,30 @@ function validateDraft(draft: Draft, types: CareType[]): FieldErrors {
 /** Monter un seul éditeur par fiche et revenir à son déclencheur après annulation ou succès. */
 export function CareForm({
   horseId,
+  horses,
   types,
   care,
   onCancel,
   onSaved,
+  fixedHorse = false,
 }: {
   horseId: string;
+  horses: Horse[];
   types: CareType[];
   care?: CareEvent | undefined;
   onCancel: () => void;
-  onSaved: () => void;
+  onSaved: (care: CareEvent) => void;
+  fixedHorse?: boolean;
 }) {
   const [draft, setDraft] = useState(() => initialDraft(care));
+  const [selectedHorseId, setSelectedHorseId] = useState(
+    care?.horse_id ?? (horseId || (horses.length === 1 ? (horses[0]?.id ?? "") : "")),
+  );
   const [validation, setValidation] = useState<FieldErrors>({});
   const prefix = `care-${useId()}`;
   const typeInput = useRef<HTMLSelectElement>(null);
-  const mutation = useSaveCareEvent(horseId, care?.id, onSaved);
+  const horseInput = useRef<HTMLSelectElement>(null);
+  const mutation = useSaveCareEvent(selectedHorseId, care?.id, onSaved);
   const serverError = mutation.error instanceof ApiError ? mutation.error : null;
   const isCure = types.find((type) => type.id === draft.care_type_id)?.code === "cure";
   const fieldError = (field: Field) =>
@@ -118,7 +128,7 @@ export function CareForm({
         {fieldError(field)}
       </p>
     ) : null;
-  const update = (field: Field, value: string) => {
+  const update = (field: keyof CareInput, value: string) => {
     setDraft((previous) => ({
       ...previous,
       [field]: value,
@@ -131,7 +141,8 @@ export function CareForm({
   };
 
   useEffect(() => {
-    typeInput.current?.focus();
+    if (!horseInput.current?.value) horseInput.current?.focus();
+    else typeInput.current?.focus();
   }, []);
   useEffect(() => {
     if (mutation.error instanceof ApiError) {
@@ -145,9 +156,11 @@ export function CareForm({
     event.preventDefault();
     if (mutation.isPending) return;
     const errors = validateDraft(draft, types);
+    if (!horses.some((horse) => horse.id === selectedHorseId))
+      errors.horse_id = "Choisissez le cheval concerné.";
     setValidation(errors);
     mutation.reset();
-    const first = Object.keys(errors)[0];
+    const first = errors.horse_id ? "horse_id" : Object.keys(errors)[0];
     if (first) {
       document.getElementById(`${prefix}-${first}`)?.focus();
       return;
@@ -173,6 +186,31 @@ export function CareForm({
     >
       <h3 id={`${prefix}-title`}>{care ? "Modifier le soin" : "Ajouter un soin"}</h3>
       <fieldset disabled={mutation.isPending}>
+        <div className="form-field">
+          <label htmlFor={prefix + "-horse_id"}>Cheval du soin</label>
+          <select
+            ref={horseInput}
+            id={prefix + "-horse_id"}
+            required
+            disabled={care !== undefined || fixedHorse}
+            value={selectedHorseId}
+            aria-invalid={!!fieldError("horse_id")}
+            aria-describedby={description("horse_id")}
+            onChange={(event) => {
+              setSelectedHorseId(event.target.value);
+              setValidation((previous) => ({ ...previous, horse_id: undefined }));
+              mutation.reset();
+            }}
+          >
+            <option value="">Choisir un cheval</option>
+            {horses.map((horse) => (
+              <option key={horse.id} value={horse.id}>
+                {horse.name}
+              </option>
+            ))}
+          </select>
+          {errorText("horse_id")}
+        </div>
         <div className="care-form-columns">
           <div className="form-field">
             <label htmlFor={`${prefix}-care_type_id`}>Type de soin</label>

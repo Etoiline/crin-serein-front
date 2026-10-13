@@ -9,16 +9,6 @@
 .horse-page h1 {
   overflow-wrap: anywhere;
 }
-.horse-page-heading {
-  display: flex;
-  /* Le bouton d'ajout ne doit pas abaisser le titre quand il dépasse sa hauteur. */
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 24px;
-}
-.horse-page-heading .primary-button {
-  flex-shrink: 0;
-}
 .horse-description {
   color: #637064;
   line-height: 1.7;
@@ -98,6 +88,40 @@
 .horse-notes p {
   white-space: pre-wrap;
   margin-bottom: 0;
+}
+.horse-care-link {
+  margin-top: 24px;
+}
+/* L'onglet actif conserve un repère visuel et un panneau distinct pour le clavier. */
+.horse-tabs {
+  display: flex;
+  gap: 8px;
+  margin-top: 32px;
+  border-bottom: 1px solid #dfdfd3;
+}
+.horse-tab {
+  min-height: 52px;
+  padding: 12px 22px;
+  margin-bottom: -1px;
+  border: 1px solid transparent;
+  border-bottom: 3px solid transparent;
+  border-radius: 9px 9px 0 0;
+  background: transparent;
+  color: #637064;
+  font: inherit;
+  cursor: pointer;
+}
+.horse-tab[aria-selected="true"] {
+  border-bottom-color: #315949;
+  background: #edf0e6;
+  color: #263c32;
+  font-weight: 600;
+}
+.horse-tab:hover {
+  background: #edf0e6;
+}
+.horse-tab-panel {
+  padding-top: 8px;
 }
 .horse-editor {
   max-width: 760px;
@@ -214,11 +238,6 @@
 
 /* Les colonnes deviennent une pile lisible sans réduire les cibles des actions. */
 @media (max-width: 600px) {
-  .horse-page-heading {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 20px;
-  }
   .horse-list,
   .horse-form-columns,
   .horse-details {

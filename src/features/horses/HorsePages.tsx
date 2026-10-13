@@ -7,11 +7,11 @@
 import { Link, useParams } from "react-router";
 
 import { ApiError } from "../../lib/api/client";
-import { CareSection } from "../care/CareSection";
 import { horseAgeLabel } from "./age";
 import { SEX_LABELS } from "./api";
 import type { Horse } from "./api";
 import { HorseDeleteAction } from "./HorseDeleteAction";
+import { HorseDetailTabs } from "./HorseDetailTabs";
 import { HorseForm } from "./HorseForm";
 import { useHorse, useHorses } from "./queries";
 import "./horses.css";
@@ -50,7 +50,7 @@ export function HorseListPage() {
   const query = useHorses();
   return (
     <section className="horse-page" aria-labelledby="horses-title">
-      <div className="horse-page-heading">
+      <div className="page-heading">
         <div>
           <h1 id="horses-title">Mes chevaux</h1>
         </div>
@@ -121,10 +121,14 @@ export function HorseCreatePage() {
   );
 }
 
-/** Consulter la fiche autorisée et accéder à son formulaire dédié. */
+/** Consulter les informations et les soins du cheval autorisé dans leurs onglets. */
 export function HorseDetailPage() {
   const { horseId = "" } = useParams();
   const query = useHorse(horseId);
+  // Une panne temporaire conserve les panneaux et leur brouillon ; un refus
+  // d'accès masque toujours la fiche et les soins déjà présents en cache.
+  const inaccessible =
+    query.error instanceof ApiError && [401, 403, 404, 422].includes(query.error.status ?? 0);
   return (
     <section className="horse-page" aria-labelledby="horse-detail-title">
       <Link className="horse-back" to="/mes-chevaux">
@@ -134,7 +138,7 @@ export function HorseDetailPage() {
         <p className="page-status" role="status">
           Chargement de la fiche…
         </p>
-      ) : query.isError ? (
+      ) : query.isError && (query.data === undefined || inaccessible) ? (
         <>
           <h1 id="horse-detail-title">Fiche indisponible</h1>
           <LoadError
@@ -146,34 +150,39 @@ export function HorseDetailPage() {
         </>
       ) : (
         <>
-          <div className="horse-page-heading">
-            <div>
-              <h1 id="horse-detail-title">{query.data.name}</h1>
-            </div>
-            <Link className="primary-button" to={`/mes-chevaux/${horseId}/modifier`}>
-              Modifier la fiche
-            </Link>
-          </div>
-          <dl className="horse-details">
-            <div>
-              <dt>Naissance</dt>
-              <dd>{birthLabel(query.data)}</dd>
-            </div>
-            <div>
-              <dt>Sexe</dt>
-              <dd>{query.data.sex ? SEX_LABELS[query.data.sex] : "Non renseigné"}</dd>
-            </div>
-            <div>
-              <dt>Race</dt>
-              <dd>{query.data.breed ?? "Non renseignée"}</dd>
-            </div>
-          </dl>
-          <div className="horse-notes">
-            <h2>Notes</h2>
-            <p>{query.data.notes ?? "Aucune note pour le moment."}</p>
-          </div>
-          <CareSection key={`care-${query.data.id}`} horseId={query.data.id} />
-          <HorseDeleteAction key={query.data.id} horse={query.data} />
+          {query.isError && (
+            <LoadError
+              error={query.error}
+              retry={() => {
+                void query.refetch();
+              }}
+            />
+          )}
+          {query.data !== undefined && (
+            <>
+              <HorseDetailTabs key={query.data.id} horse={query.data}>
+                <dl className="horse-details">
+                  <div>
+                    <dt>Naissance</dt>
+                    <dd>{birthLabel(query.data)}</dd>
+                  </div>
+                  <div>
+                    <dt>Sexe</dt>
+                    <dd>{query.data.sex ? SEX_LABELS[query.data.sex] : "Non renseigné"}</dd>
+                  </div>
+                  <div>
+                    <dt>Race</dt>
+                    <dd>{query.data.breed ?? "Non renseignée"}</dd>
+                  </div>
+                </dl>
+                <div className="horse-notes">
+                  <h2>Notes</h2>
+                  <p>{query.data.notes ?? "Aucune note pour le moment."}</p>
+                </div>
+                <HorseDeleteAction key={query.data.id} horse={query.data} />
+              </HorseDetailTabs>
+            </>
+          )}
         </>
       )}
       {query.isFetching && !query.isPending && (

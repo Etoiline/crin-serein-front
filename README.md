@@ -45,8 +45,41 @@ Le bouton **Supprimer le cheval** ouvre une confirmation nommée avec **Annuler*
 La suppression est définitive ; son succès ramène au carnet avec une notification.
 La confirmation précise également que tout l'historique de soins sera supprimé
 avec le cheval, selon les [règles des soins](../crin-serein-doc/soins.md).
-La section **Soins** de la fiche propose l'ajout, l'historique trié, le filtre par
-type, la modification et une suppression avec confirmation. Le catalogue vient
+La page privée **Soins**, accessible depuis la navigation principale, propose
+l'ajout, l'historique trié de tous les chevaux, deux filtres combinables et une
+fiche détaillée pour consulter, modifier ou supprimer chaque soin. **Tous les chevaux**
+et **Tous les types** sont affichés par défaut ; chaque soin nomme son cheval.
+Le choix du cheval ouvre `/soins/{horseId}` et le type figure dans `?type={typeId}`.
+Chaque fiche possède les onglets **Informations** et **Soins**. Ce dernier affiche
+et gère uniquement les soins de ce cheval, avec un filtre par type et le cheval
+fixé dans le formulaire. `?onglet=soins&type={typeId}` permet de rouvrir ce panneau.
+L'en-tête propose **Modifier la fiche** dans **Informations** et un unique bouton
+**Ajouter un soin** dans **Soins**, centré à droite du nom du cheval.
+La liste du cheval propose un lien sur le type de chaque soin vers sa fiche
+détaillée. Les boutons de modification et de suppression figurent dans cette fiche.
+Changer d'onglet conserve un brouillon ouvert ; une panne temporaire de la fiche
+le garde également, tandis qu'un refus d'accès masque les deux panneaux.
+Le lien **Voir tous les soins de mes chevaux** rejoint la vue générale.
+La vue générale place **Ajouter un soin** à droite du titre **Soins**, puis affiche
+les filtres et la liste. Sur petit écran, le bouton passe sous le titre.
+Les titres des pages privées partagent la même typographie et la même taille
+adaptative. Les boutons à leur droite sont centrés verticalement dans un en-tête commun.
+Les sections gardent un nom accessible pour les lecteurs d'écran.
+La liste générale affiche uniquement le type, le cheval, la date du soin et le prix,
+dans quatre colonnes alignées avec des séparations fines. Chaque ligne entière est
+un lien vers `/soins/{horseId}/{careId}` ; le clavier permet aussi de l'ouvrir.
+Sur petit écran, les valeurs se répartissent sur deux colonnes avec leurs libellés.
+Chaque type possède une teinte pastel discrète, commune à la liste générale et
+à celle du cheval ; la fiche détaillée la rappelle par un petit point près du titre.
+Le libellé reste visible et contrasté pour identifier le soin sans dépendre de la couleur.
+La fiche détaillée contient la fin de cure, le professionnel,
+le produit, les notes, les actions **Modifier le soin** et **Supprimer**, avec
+confirmation. Le retour conserve les filtres ou l'onglet du cheval d'origine.
+Une suppression confirmée ramène à cette vue et retire le soin des caches.
+Dans cette vue, le formulaire demande le cheval du soin et le présélectionne
+lorsque le contexte le permet.
+Un carnet vide propose d'ajouter un cheval. Les filtres
+restent bloqués tant qu'un formulaire est ouvert. Le catalogue vient
 de l'API. Les cures gardent une fin facultative ; **Prix (€)** accepte une virgule
 ou un point et distingue un prix absent de 0 €. Les erreurs conservent la saisie,
 les écritures attendent le serveur et les réponses tardives ne recréent pas les

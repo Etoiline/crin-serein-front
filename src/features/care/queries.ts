@@ -13,6 +13,7 @@ import { horseKeys } from "../horses/queries";
 import {
   createCareEvent,
   deleteCareEvent,
+  getCareEvent,
   listCareEvents,
   listCareTypes,
   orderCareEvents,
@@ -22,11 +23,23 @@ import type { CareEvent, CareInput } from "./api";
 
 /** La suppression du cheval peut retirer tous ses soins sous un seul préfixe. */
 export const careKeys = {
+  all: (ownerId: string) => [...horseKeys.all(ownerId), "care"] as const,
   types: (ownerId: string) => ["care-types", ownerId] as const,
   horse: horseKeys.care,
+  detail: (ownerId: string, horseId: string, careId: string) =>
+    [...horseKeys.care(ownerId, horseId), "detail", careId] as const,
   history: (ownerId: string, horseId: string, typeId = "") =>
-    [...horseKeys.care(ownerId, horseId), "list", typeId] as const,
+    [...horseKeys.care(ownerId, horseId || "all"), "list", typeId] as const,
 };
+
+/** Une écriture affecte ses historiques et toutes les vues regroupées de ce compte. */
+function historiesForHorse(ownerId: string, horseId: string) {
+  return {
+    queryKey: careKeys.all(ownerId),
+    predicate: ({ queryKey }: { queryKey: readonly unknown[] }) =>
+      queryKey[4] === "list" && (queryKey[3] === "all" || queryKey[3] === horseId),
+  };
+}
 
 /** Recharger le catalogue privé avec les mêmes garanties que le carnet. */
 export function useCareTypes() {
@@ -47,6 +60,18 @@ export function useCareEvents(horseId: string, typeId: string) {
     queryKey: careKeys.history(session?.user.id ?? "", horseId, typeId),
     queryFn: ({ signal }) => listCareEvents(horseId, typeId, signal),
     enabled: session !== null,
+    retry: false,
+    staleTime: 0,
+  });
+}
+
+/** Attendre la fiche cheval autorisée avant de charger le soin demandé par l'adresse. */
+export function useCareEvent(horseId: string, careId: string, enabled: boolean) {
+  const { session } = useAuth();
+  return useQuery({
+    queryKey: careKeys.detail(session?.user.id ?? "", horseId, careId),
+    queryFn: ({ signal }) => getCareEvent(horseId, careId, signal),
+    enabled: session !== null && enabled,
     retry: false,
     staleTime: 0,
   });
@@ -74,7 +99,11 @@ function useCurrentCareOwner() {
 }
 
 /** Actualiser les listes connues et notifier seulement la réponse confirmée. */
-export function useSaveCareEvent(horseId: string, careId: string | undefined, done: () => void) {
+export function useSaveCareEvent(
+  horseId: string,
+  careId: string | undefined,
+  done: (care: CareEvent) => void,
+) {
   const { client, ownerId, isCurrent } = useCurrentCareOwner();
   const toast = useToast();
   return useMutation({
@@ -85,12 +114,19 @@ export function useSaveCareEvent(horseId: string, careId: string | undefined, do
     retry: false,
     onSuccess: async (care) => {
       if (!isCurrent()) return;
-      await client.cancelQueries({ queryKey: careKeys.horse(ownerId, horseId) });
+      const affected = historiesForHorse(ownerId, horseId);
+      const detailKey = careKeys.detail(ownerId, horseId, care.id);
+      await Promise.all([
+        client.cancelQueries(affected),
+        client.cancelQueries({ queryKey: detailKey, exact: true }),
+      ]);
       if (!isCurrent()) return;
+      client.setQueryData(detailKey, care);
       // Une réponse de lecture lancée avant l'écriture ne doit plus remplacer
       // le soin confirmé. Chaque filtre garde uniquement les types correspondants.
       for (const [key, previous] of client.getQueriesData<CareEvent[]>({
-        queryKey: careKeys.horse(ownerId, horseId),
+        queryKey: affected.queryKey,
+        predicate: affected.predicate,
       })) {
         if (previous === undefined) continue;
         const typeId = key[key.length - 1];
@@ -98,15 +134,16 @@ export function useSaveCareEvent(horseId: string, careId: string | undefined, do
         if (!typeId || typeId === care.care_type_id) events.push(care);
         client.setQueryData(key, orderCareEvents(events));
       }
-      void client.invalidateQueries({ queryKey: careKeys.horse(ownerId, horseId) });
+      void client.invalidateQueries(affected);
+      void client.invalidateQueries({ queryKey: detailKey, exact: true });
       toast.success(careId === undefined ? "Le soin a été ajouté." : "Le soin a été modifié.");
-      done();
+      done(care);
     },
   });
 }
 
 /** Retirer seulement le soin après le 204 et garder le cheval et le catalogue. */
-export function useDeleteCareEvent(horseId: string, careId: string) {
+export function useDeleteCareEvent(horseId: string, careId: string, done?: () => void) {
   const { client, ownerId, isCurrent } = useCurrentCareOwner();
   const toast = useToast();
   return useMutation({
@@ -114,14 +151,20 @@ export function useDeleteCareEvent(horseId: string, careId: string) {
     retry: false,
     onSuccess: async () => {
       if (!isCurrent()) return;
-      await client.cancelQueries({ queryKey: careKeys.horse(ownerId, horseId) });
+      const affected = historiesForHorse(ownerId, horseId);
+      const detailKey = careKeys.detail(ownerId, horseId, careId);
+      await Promise.all([
+        client.cancelQueries(affected),
+        client.cancelQueries({ queryKey: detailKey, exact: true }),
+      ]);
       if (!isCurrent()) return;
-      client.setQueriesData<CareEvent[]>(
-        { queryKey: careKeys.horse(ownerId, horseId) },
-        (previous) => previous?.filter((care) => care.id !== careId),
+      client.removeQueries({ queryKey: detailKey, exact: true });
+      client.setQueriesData<CareEvent[]>(affected, (previous) =>
+        previous?.filter((care) => care.id !== careId),
       );
-      void client.invalidateQueries({ queryKey: careKeys.horse(ownerId, horseId) });
+      void client.invalidateQueries(affected);
       toast.success("Le soin a été supprimé.");
+      done?.();
     },
   });
 }

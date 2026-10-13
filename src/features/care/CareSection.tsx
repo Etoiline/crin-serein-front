@@ -1,15 +1,18 @@
 /**
- * Relier l'historique et son éditeur à la fiche du cheval autorisé.
+ * Partager l'historique entre la page des soins et l'onglet d'un cheval.
  * Un filtre possède sa propre lecture. Les pannes conservent le brouillon,
  * tandis qu'un refus d'accès masque aussi les anciennes réponses en cache.
  */
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import type { ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { Link, useLocation } from "react-router";
 
 import { ApiError } from "../../lib/api/client";
+import type { Horse } from "../horses/api";
 import { careDateLabel, carePriceLabel } from "./api";
-import type { CareEvent } from "./api";
-import { CareDeleteAction } from "./CareDeleteAction";
 import { CareForm } from "./CareForm";
+import { CareOverviewList } from "./CareOverviewList";
 import { useCareEvents, useCareTypes } from "./queries";
 import "./care.css";
 
@@ -18,51 +21,124 @@ function isInaccessible(error: Error | null): boolean {
   return error instanceof ApiError && [401, 403, 404, 422].includes(error.status ?? 0);
 }
 
-type Editor = { care?: CareEvent } | null;
-
-/** Afficher les soins réels et un seul formulaire, sans navigation hors de la fiche. */
-export function CareSection({ horseId }: { horseId: string }) {
-  const [filter, setFilter] = useState("");
-  const [editor, setEditor] = useState<Editor>(null);
+/** Afficher les soins réels et un seul formulaire pour le cheval autorisé. */
+export function CareSection({
+  horseId,
+  horses,
+  typeId: filter,
+  onFiltersChange,
+  fixedHorse = false,
+  heading,
+  compact = false,
+  addActionContainer,
+}: {
+  horseId: string;
+  horses: Horse[];
+  typeId: string;
+  onFiltersChange: (horseId: string, typeId: string) => void;
+  fixedHorse?: boolean;
+  heading?: ReactNode;
+  compact?: boolean;
+  addActionContainer?: HTMLElement | null;
+}) {
+  const location = useLocation();
+  const [adding, setAdding] = useState(false);
   const types = useCareTypes();
   const history = useCareEvents(horseId, filter);
   const prefix = `care-section-${useId()}`;
   const addButton = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef<HTMLButtonElement | null>(null);
-  const wasEditing = useRef(false);
+  const wasAdding = useRef(false);
   const focusAdd = useCallback(() => {
     addButton.current?.focus();
   }, []);
   useEffect(() => {
-    if (editor === null && wasEditing.current) {
+    if (!adding && wasAdding.current) {
       if (returnFocus.current?.isConnected) returnFocus.current.focus();
       else focusAdd();
     }
-    wasEditing.current = editor !== null;
-  }, [editor, focusAdd]);
+    wasAdding.current = adding;
+  }, [adding, focusAdd]);
   const denied = isInaccessible(types.error) || isInaccessible(history.error);
   const readyTypes = types.data ?? [];
   const records = history.data ?? [];
+  // Une cible fournie place le déclencheur dans l'en-tête du cheval ; null le
+  // retire lorsque l'onglet est masqué. L'absence de cible garde l'affichage local.
+  const externalAddAction = addActionContainer !== undefined;
+  // Le même déclencheur garde ses protections et son focus dans l'en-tête de la
+  // page générale ou de la fiche cheval.
+  const addAction = !denied && (
+    <button
+      ref={addButton}
+      className="primary-button"
+      type="button"
+      disabled={adding || readyTypes.length === 0}
+      onClick={(event) => {
+        returnFocus.current = event.currentTarget;
+        setAdding(true);
+      }}
+    >
+      Ajouter un soin
+    </button>
+  );
 
   return (
-    <section className="care-section" aria-labelledby={`${prefix}-title`}>
-      <div className="care-heading">
-        <h2 id={`${prefix}-title`}>Soins</h2>
-        {!denied && (
-          <button
-            ref={addButton}
-            className="primary-button"
-            type="button"
-            disabled={editor !== null || readyTypes.length === 0}
-            onClick={(event) => {
-              returnFocus.current = event.currentTarget;
-              setEditor({});
-            }}
-          >
-            Ajouter un soin
-          </button>
+    <section
+      className={`care-section${heading ? " care-section-with-heading" : ""}`}
+      aria-label="Soins"
+    >
+      {heading && (
+        <div className="page-heading care-page-heading">
+          {heading}
+          {!externalAddAction && addAction}
+        </div>
+      )}
+      <div className={`care-filter-toolbar${fixedHorse ? " care-filter-fixed-horse" : ""}`}>
+        {!fixedHorse && (
+          <div className="form-field">
+            <label htmlFor={prefix + "-horse-filter"}>Filtrer les soins par cheval</label>
+            <select
+              id={prefix + "-horse-filter"}
+              value={horseId}
+              disabled={adding && !denied}
+              onChange={(event) => onFiltersChange(event.target.value, filter)}
+            >
+              <option value="">Tous les chevaux</option>
+              {horses.map((horse) => (
+                <option key={horse.id} value={horse.id}>
+                  {horse.name}
+                </option>
+              ))}
+            </select>
+          </div>
         )}
+        <div className="form-field">
+          <label htmlFor={prefix + "-filter"}>Filtrer les soins par type</label>
+          <select
+            id={prefix + "-filter"}
+            value={filter}
+            disabled={(adding && !denied) || readyTypes.length === 0}
+            onChange={(event) => onFiltersChange(horseId, event.target.value)}
+          >
+            <option value="">Tous les types</option>
+            {readyTypes.map((type) => (
+              <option key={type.id} value={type.id}>
+                {type.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <button
+          className="care-secondary-button"
+          type="button"
+          disabled={(adding && !denied) || (fixedHorse ? !filter : !horseId && !filter)}
+          onClick={() => onFiltersChange(fixedHorse ? horseId : "", "")}
+        >
+          {fixedHorse ? "Réinitialiser le filtre" : "Réinitialiser les filtres"}
+        </button>
       </div>
+      {externalAddAction && addActionContainer && createPortal(addAction, addActionContainer)}
+      {!heading && !externalAddAction && <div className="care-add-action">{addAction}</div>}
       {types.isError && (
         <div className="care-load-error">
           <p className="form-message form-error" role="alert">
@@ -101,35 +177,19 @@ export function CareSection({ horseId }: { horseId: string }) {
       )}
       {!denied && (
         <>
-          {editor !== null && readyTypes.length > 0 && (
+          {adding && readyTypes.length > 0 && (
             <CareForm
-              key={editor.care?.id ?? "create"}
               horseId={horseId}
+              horses={horses}
+              fixedHorse={fixedHorse}
               types={readyTypes}
-              care={editor.care}
-              onCancel={() => setEditor(null)}
-              onSaved={() => {
-                if (!editor.care) setFilter("");
-                setEditor(null);
+              onCancel={() => setAdding(false)}
+              onSaved={(saved) => {
+                setAdding(false);
+                onFiltersChange(horseId ? saved.horse_id : "", "");
               }}
             />
           )}
-          <div className="care-filter form-field">
-            <label htmlFor={`${prefix}-filter`}>Filtrer les soins par type</label>
-            <select
-              id={`${prefix}-filter`}
-              value={filter}
-              disabled={editor !== null || readyTypes.length === 0}
-              onChange={(event) => setFilter(event.target.value)}
-            >
-              <option value="">Tous les types</option>
-              {readyTypes.map((type) => (
-                <option key={type.id} value={type.id}>
-                  {type.label}
-                </option>
-              ))}
-            </select>
-          </div>
           {types.isPending || history.isPending ? (
             <p className="page-status" role="status">
               Chargement des soins…
@@ -140,21 +200,49 @@ export function CareSection({ horseId }: { horseId: string }) {
             (records.length === 0 ? (
               <div className="care-empty">
                 <p>
-                  {filter ? "Aucun soin pour ce type." : "Aucun soin enregistré pour ce cheval."}
+                  {filter
+                    ? "Aucun soin pour ce type."
+                    : horseId
+                      ? "Aucun soin enregistré pour ce cheval."
+                      : "Aucun soin enregistré pour le moment."}
                 </p>
               </div>
+            ) : compact ? (
+              <CareOverviewList
+                records={records}
+                types={readyTypes}
+                horses={horses}
+                returnTo={location.pathname + location.search}
+              />
             ) : (
               <ul className="care-list" aria-label="Historique des soins">
                 {records.map((care) => {
                   const type = readyTypes.find((item) => item.id === care.care_type_id);
                   const label = type?.label ?? "Soin";
+                  const horseName =
+                    horses.find((horse) => horse.id === care.horse_id)?.name ?? "Cheval";
                   return (
                     <li className="care-card" key={care.id}>
                       <div className="care-card-heading">
                         <div>
-                          <h3>{label}</h3>
+                          <h3>
+                            <Link
+                              className="care-detail-link care-type-tone"
+                              data-care-type={type?.code}
+                              to={`/soins/${care.horse_id}/${care.id}`}
+                              state={{ returnTo: location.pathname + location.search }}
+                              aria-label={`Voir le soin ${label} du ${careDateLabel(care.care_date)} pour ${horseName}`}
+                            >
+                              {label}
+                            </Link>
+                          </h3>
+                          {!fixedHorse && (
+                            <p className="care-horse-name">
+                              <Link to={"/mes-chevaux/" + care.horse_id}>{horseName}</Link>
+                            </p>
+                          )}
                           <p className="care-date">
-                            {type?.code === "cure" && "Début : "}
+                            {!compact && type?.code === "cure" && "Début : "}
                             <time dateTime={care.care_date}>{careDateLabel(care.care_date)}</time>
                           </p>
                         </div>
@@ -162,53 +250,38 @@ export function CareSection({ horseId }: { horseId: string }) {
                           {care.price === null ? "Prix non renseigné" : carePriceLabel(care.price)}
                         </p>
                       </div>
-                      {(care.end_date !== null ||
-                        care.professional !== null ||
-                        care.product !== null) && (
-                        <dl className="care-details">
-                          {care.end_date !== null && (
-                            <div>
-                              <dt>Fin de cure</dt>
-                              <dd>
-                                <time dateTime={care.end_date}>{careDateLabel(care.end_date)}</time>
-                              </dd>
-                            </div>
-                          )}
-                          {care.professional !== null && (
-                            <div>
-                              <dt>Professionnel</dt>
-                              <dd>{care.professional}</dd>
-                            </div>
-                          )}
-                          {care.product !== null && (
-                            <div>
-                              <dt>Produit utilisé</dt>
-                              <dd>{care.product}</dd>
-                            </div>
-                          )}
-                        </dl>
+                      {!compact &&
+                        (care.end_date !== null ||
+                          care.professional !== null ||
+                          care.product !== null) && (
+                          <dl className="care-details">
+                            {care.end_date !== null && (
+                              <div>
+                                <dt>Fin de cure</dt>
+                                <dd>
+                                  <time dateTime={care.end_date}>
+                                    {careDateLabel(care.end_date)}
+                                  </time>
+                                </dd>
+                              </div>
+                            )}
+                            {!compact && care.professional !== null && (
+                              <div>
+                                <dt>Professionnel</dt>
+                                <dd>{care.professional}</dd>
+                              </div>
+                            )}
+                            {!compact && care.product !== null && (
+                              <div>
+                                <dt>Produit utilisé</dt>
+                                <dd>{care.product}</dd>
+                              </div>
+                            )}
+                          </dl>
+                        )}
+                      {!compact && care.notes !== null && (
+                        <p className="care-notes">{care.notes}</p>
                       )}
-                      {care.notes !== null && <p className="care-notes">{care.notes}</p>}
-                      <div className="care-actions">
-                        <button
-                          className="care-secondary-button"
-                          type="button"
-                          aria-label={`Modifier le soin ${label} du ${careDateLabel(care.care_date)}`}
-                          disabled={editor !== null || type === undefined}
-                          onClick={(event) => {
-                            returnFocus.current = event.currentTarget;
-                            setEditor({ care });
-                          }}
-                        >
-                          Modifier
-                        </button>
-                        <CareDeleteAction
-                          care={care}
-                          label={label}
-                          disabled={editor !== null}
-                          fallbackFocus={focusAdd}
-                        />
-                      </div>
                     </li>
                   );
                 })}

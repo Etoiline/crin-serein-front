@@ -127,6 +127,8 @@ export function useDeleteHorse(id: string) {
       if (!isCurrent()) return;
       client.removeQueries({ queryKey: horseKeys.detail(ownerId, id), exact: true });
       client.removeQueries({ queryKey: horseKeys.care(ownerId, id) });
+      // Les vues de tous les chevaux contiennent aussi ses soins supprimés en cascade.
+      client.removeQueries({ queryKey: horseKeys.care(ownerId, "all") });
       client.setQueryData<Horse[]>(horseKeys.list(ownerId), (previous) =>
         previous?.filter((horse) => horse.id !== id),
       );

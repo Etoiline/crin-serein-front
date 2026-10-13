@@ -114,6 +114,7 @@ export async function requestApiJson(
         path.startsWith("/auth/") ||
         path === "/horses" ||
         path === "/care-types" ||
+        path.startsWith("/care-events") ||
         path.startsWith("/horses/") ||
         response.status === 401
           ? await response.json().catch(() => undefined)
@@ -144,8 +145,10 @@ export async function requestApiJson(
           ? error.fields.filter(
               (field): field is string =>
                 typeof field === "string" &&
-                (path.startsWith("/horses/") && path.includes("/care-events")
+                ((path.startsWith("/horses/") && path.includes("/care-events")) ||
+                path.startsWith("/care-events")
                   ? [
+                      "horse_id",
                       "care_type_id",
                       "care_date",
                       "end_date",

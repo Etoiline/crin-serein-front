@@ -59,12 +59,13 @@ export function parseCareType(value: unknown): CareType {
 }
 
 /** Refuser un soin incohérent et reconstruire seulement ses champs publics. */
-export function parseCareEvent(value: unknown, horseId: string): CareEvent {
+export function parseCareEvent(value: unknown, horseId?: string): CareEvent {
   if (typeof value !== "object" || value === null) throw unexpected();
   const data = value as Record<string, unknown>;
   if (
     !isUuid(data.id) ||
-    data.horse_id !== horseId ||
+    !isUuid(data.horse_id) ||
+    (horseId !== undefined && data.horse_id !== horseId) ||
     !isUuid(data.care_type_id) ||
     !isCalendarDate(data.care_date) ||
     !(
@@ -87,7 +88,7 @@ export function parseCareEvent(value: unknown, horseId: string): CareEvent {
     throw unexpected();
   return {
     id: data.id,
-    horse_id: horseId,
+    horse_id: data.horse_id,
     care_type_id: data.care_type_id,
     care_date: data.care_date,
     end_date: data.end_date,
@@ -142,18 +143,35 @@ export async function listCareTypes(signal?: AbortSignal): Promise<CareType[]> {
 
 const collectionPath = (horseId: string) => `/horses/${encodeURIComponent(horseId)}/care-events`;
 
-/** Lire seulement le cheval et le filtre demandés, sans accepter une réponse croisée. */
+/** Lire un soin précis et contrôler ses deux identifiants avant d'afficher sa fiche. */
+export async function getCareEvent(
+  horseId: string,
+  careId: string,
+  signal?: AbortSignal,
+): Promise<CareEvent> {
+  const result = await getApiJson(
+    `${collectionPath(horseId)}/${encodeURIComponent(careId)}`,
+    signal,
+  );
+  signal?.throwIfAborted();
+  const care = parseCareEvent(result, horseId);
+  if (care.id !== careId) throw unexpected();
+  return care;
+}
+
+/** Lire tous les chevaux ou un cheval précis, avec le filtre de type facultatif. */
 export async function listCareEvents(
   horseId: string,
   typeId: string,
   signal?: AbortSignal,
 ): Promise<CareEvent[]> {
   const path =
-    collectionPath(horseId) + (typeId ? `?care_type_id=${encodeURIComponent(typeId)}` : "");
+    (horseId ? collectionPath(horseId) : "/care-events") +
+    (typeId ? `?care_type_id=${encodeURIComponent(typeId)}` : "");
   const result = await getApiJson(path, signal);
   signal?.throwIfAborted();
   if (!Array.isArray(result)) throw unexpected();
-  const events = result.map((value) => parseCareEvent(value, horseId));
+  const events = result.map((value) => parseCareEvent(value, horseId || undefined));
   if (
     events.some((care) => typeId && care.care_type_id !== typeId) ||
     new Set(events.map((care) => care.id)).size !== events.length

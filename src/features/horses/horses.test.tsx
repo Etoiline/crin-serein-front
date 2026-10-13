@@ -99,8 +99,8 @@ function server(initial: Horse[] = [], signedIn = true) {
         ? Response.json(state.session)
         : Response.json({ error: { code: "unauthenticated" } }, { status: 401 });
     if (path === "/api/auth/csrf") return Response.json({ csrf_token: CSRF });
-    // La fiche charge désormais les soins ; ces scénarios restent centrés sur
-    // les chevaux, avec un catalogue minimal et un historique vide contrôlés.
+    // Le lien de la fiche ouvre la page des soins, sans charger ses données
+    // avant la navigation. Ces scénarios restent centrés sur les chevaux.
     if (path === "/api/care-types") return Response.json([{ id: ID, code: "cure", label: "Cure" }]);
     if (path.endsWith("/care-events") && options?.method === "GET") return Response.json([]);
     if (path === "/api/auth/logout") {
@@ -459,6 +459,8 @@ describe("Suppression des chevaux", () => {
     const keptCare = [...horseKeys.care(OWNER, other.id), "list", ""];
     client.setQueryData(deletedCare, []);
     client.setQueryData(keptCare, []);
+    const allCare = [...horseKeys.care(OWNER, "all"), "list", ""];
+    client.setQueryData(allCare, []);
     const gate = deferred<void>();
     api.state.writeGate = gate.promise;
     await user.click(screen.getByRole("button", { name: "Supprimer définitivement" }));
@@ -480,6 +482,7 @@ describe("Suppression des chevaux", () => {
     expect(client.getQueryData(horseKeys.detail(OWNER, other.id))).toEqual(other);
     expect(client.getQueryData(deletedCare)).toBeUndefined();
     expect(client.getQueryData(keptCare)).toEqual([]);
+    expect(client.getQueryData(allCare)).toBeUndefined();
     expect(client.getQueryData(horseKeys.list(OWNER))).toEqual([other]);
     const request = api.calls.find((call) => call.options?.method === "DELETE");
     expect(request?.path).toBe(`/api/horses/${ID}`);

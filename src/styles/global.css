@@ -51,6 +51,7 @@ input {
 }
 .site-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 20px;
@@ -205,12 +206,19 @@ h1 {
 }
 .site-navigation {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 22px;
   font-size: 14px;
 }
 .site-navigation a {
   text-decoration: none;
+}
+.site-navigation a[aria-current="page"] {
+  color: #315949;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 6px;
 }
 .nav-signup {
   border: 1px solid #ccd5c6;
@@ -435,8 +443,19 @@ h1 {
   padding: var(--private-page-padding-top) 0 64px;
 }
 .account-page h1,
-.horse-page h1 {
+.horse-page h1,
+.care-page h1 {
   font-size: clamp(36px, 5vw, 58px);
+}
+/* Les actions à droite se centrent sur le titre, même lorsqu'il occupe plusieurs lignes. */
+.page-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+.page-heading .primary-button {
+  flex-shrink: 0;
 }
 /* La fiche de compte ne contient que l'identité publique. Une longue adresse peut
  * se couper, puis le badge passe sous le texte sur mobile pour éviter le débordement. */
@@ -589,9 +608,6 @@ h1 {
     width: 36px;
     height: 36px;
   }
-  .site-header {
-    flex-wrap: wrap;
-  }
   .site-navigation {
     gap: 16px;
     font-size: 13px;
@@ -608,6 +624,11 @@ h1 {
   .account-card {
     align-items: flex-start;
     flex-direction: column;
+  }
+  .page-heading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 20px;
   }
   .project-status {
     font-size: 10px;

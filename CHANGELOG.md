@@ -1,5 +1,7 @@
 # Changelog
 
+- Add a dedicated care page with combined horse and type filters, horse care tabs, and complete care detail pages.
+- Simplify care lists, add subtle colors for all eight care types, and align private page headings and actions.
 - Add horse care forms, date-sorted history, type filters, editing, and confirmed deletion.
 - Support optional euro prices and cure end dates with accessible validation and account-scoped caches protected from late responses.
 - Warn that permanently deleting a horse also deletes its entire care history.

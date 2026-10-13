@@ -1,0 +1,108 @@
+/*
+ * Donner aux soins un écran autonome dans la palette des autres pages privées.
+ * Le titre et l'ajout partagent l'en-tête, qui se replie sur petit écran.
+ * Les filtres et les cartes sont présentés dans care.css.
+ */
+.care-page {
+  padding: var(--private-page-padding-top) 0 60px;
+}
+.care-page h1 {
+  overflow-wrap: anywhere;
+}
+.care-section-with-heading {
+  margin-top: 0;
+}
+.care-page-heading {
+  margin-bottom: 32px;
+}
+/* Un petit repère rappelle la teinte du type sans modifier la typographie du titre. */
+.care-detail-type-title {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.care-type-dot {
+  flex-shrink: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--care-type-dot);
+  box-shadow: 0 0 0 5px var(--care-type-background);
+}
+/* La fiche complète garde les champs lisibles et les paragraphes des notes. */
+.care-detail-back {
+  display: inline-block;
+  margin-bottom: 30px;
+  font-size: 14px;
+}
+.care-detail-card {
+  margin-top: 32px;
+  padding: 28px;
+  border: 1px solid #dfdfd3;
+  border-radius: 16px;
+  background: #fffdfa;
+  overflow-wrap: anywhere;
+}
+.care-detail-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 28px;
+  margin: 0;
+}
+.care-detail-facts dt {
+  margin-bottom: 10px;
+  color: #637064;
+  font-size: 13px;
+}
+.care-detail-facts dd {
+  margin: 0;
+  line-height: 1.7;
+}
+.care-detail-notes {
+  margin-top: 28px;
+}
+.care-detail-notes h2 {
+  margin: 0;
+  font:
+    400 27px Georgia,
+    serif;
+}
+.care-detail-notes p {
+  margin-bottom: 0;
+  white-space: pre-wrap;
+  line-height: 1.7;
+}
+.care-detail-delete {
+  margin-top: 32px;
+  padding-top: 24px;
+  border-top: 1px solid #dfdfd3;
+}
+.care-page-empty {
+  margin-top: 32px;
+  padding: 32px;
+  border: 1px solid #dfdfd3;
+  border-radius: 16px;
+  background: #fffdfa;
+}
+.care-page-empty h2 {
+  margin: 0;
+  font:
+    400 27px Georgia,
+    serif;
+}
+.care-page-empty p {
+  margin: 18px 0 24px;
+  color: #637064;
+  line-height: 1.7;
+}
+@media (max-width: 600px) {
+  .care-detail-facts {
+    grid-template-columns: 1fr;
+  }
+  .care-detail-card {
+    padding: 22px;
+  }
+  .care-page-empty {
+    padding: 22px;
+  }
+}

@@ -14,13 +14,17 @@ import { useDeleteCareEvent } from "./queries";
 export function CareDeleteAction({
   care,
   label,
+  horseName,
   disabled = false,
   fallbackFocus,
+  onDeleted,
 }: {
   care: CareEvent;
   label: string;
+  horseName: string;
   disabled?: boolean;
   fallbackFocus: () => void;
+  onDeleted?: (() => void) | undefined;
 }) {
   const [open, setOpen] = useState(false);
   const prefix = `care-delete-${useId()}`;
@@ -28,7 +32,7 @@ export function CareDeleteAction({
   const trigger = useRef<HTMLButtonElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const confirm = useRef<HTMLButtonElement>(null);
-  const mutation = useDeleteCareEvent(care.horse_id, care.id);
+  const mutation = useDeleteCareEvent(care.horse_id, care.id, onDeleted);
   useEffect(() => {
     if (!open) return;
     const element = dialog.current;
@@ -87,8 +91,8 @@ export function CareDeleteAction({
       >
         <h2 id={`${prefix}-title`}>Supprimer ce soin ?</h2>
         <p id={`${prefix}-description`}>
-          Le soin {label} du {careDateLabel(care.care_date)} sera supprimé. Cette action est
-          définitive.
+          Le soin {label} du {careDateLabel(care.care_date)} pour {horseName} sera supprimé. Cette
+          action est définitive.
         </p>
         {mutation.isError && (
           <p className="form-message form-error" role="alert">
