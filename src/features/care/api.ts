@@ -159,15 +159,19 @@ export async function getCareEvent(
   return care;
 }
 
-/** Lire tous les chevaux ou un cheval précis, avec le filtre de type facultatif. */
+/** Lire les soins autorisés avec le type et la recherche textuelle facultatifs. */
 export async function listCareEvents(
   horseId: string,
   typeId: string,
   signal?: AbortSignal,
+  search = "",
 ): Promise<CareEvent[]> {
+  const params = new URLSearchParams();
+  if (typeId) params.set("care_type_id", typeId);
+  if (search) params.set("q", search);
   const path =
     (horseId ? collectionPath(horseId) : "/care-events") +
-    (typeId ? `?care_type_id=${encodeURIComponent(typeId)}` : "");
+    (params.size ? "?" + params.toString() : "");
   const result = await getApiJson(path, signal);
   signal?.throwIfAborted();
   if (!Array.isArray(result)) throw unexpected();

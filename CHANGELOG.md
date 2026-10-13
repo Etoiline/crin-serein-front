@@ -1,5 +1,7 @@
 # Changelog
 
+- Add care text search across notes, products, and professionals with combined filters, delayed reads, and preserved navigation.
+- Unify general and horse care rows, omit the horse column in its tab, and center navigation chevrons.
 - Add a dedicated care page with combined horse and type filters, horse care tabs, and complete care detail pages.
 - Simplify care lists, add subtle colors for all eight care types, and align private page headings and actions.
 - Add horse care forms, date-sorted history, type filters, editing, and confirmed deletion.

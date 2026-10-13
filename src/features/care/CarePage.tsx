@@ -1,5 +1,5 @@
 /**
- * Regrouper les soins dans une page privée avec filtres de cheval et de type.
+ * Regrouper les soins avec les filtres de cheval et de type et une recherche textuelle.
  * Les filtres figurent dans l'adresse ; une panne conserve le brouillon, tandis
  * qu'un refus du carnet masque ses données. Les écritures gardent leur cheval réel.
  */
@@ -15,6 +15,7 @@ export function CarePage() {
   const { horseId = "" } = useParams();
   const [search] = useSearchParams();
   const typeId = search.get("type") ?? "";
+  const text = search.get("q") ?? "";
   const navigate = useNavigate();
   const query = useHorses();
   const denied =
@@ -26,13 +27,20 @@ export function CarePage() {
     query.data !== undefined &&
     query.data.length > 0 &&
     !missingHorse;
-  function changeFilters(nextHorse: string, nextType: string) {
+  function changeFilters(
+    nextHorse: string,
+    nextType: string,
+    nextSearch: string,
+    options?: { replace?: boolean },
+  ) {
     const params = new URLSearchParams();
     if (nextType) params.set("type", nextType);
+    if (nextSearch) params.set("q", nextSearch);
     navigate(
       "/soins" +
         (nextHorse ? "/" + encodeURIComponent(nextHorse) : "") +
         (params.size ? "?" + params.toString() : ""),
+      options,
     );
   }
   return (
@@ -81,8 +89,8 @@ export function CarePage() {
           horseId={horseId}
           horses={query.data}
           typeId={typeId}
+          search={text}
           onFiltersChange={changeFilters}
-          compact
           heading={<h1 id="care-page-title">Soins</h1>}
         />
       )}

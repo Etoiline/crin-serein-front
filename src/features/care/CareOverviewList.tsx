@@ -1,7 +1,8 @@
 /**
- * Présenter les soins dans quatre colonnes alignées, sans cartes individuelles.
- * Chaque ligne est un lien natif vers le détail ; ses quatre informations
- * restent lisibles sur petit écran avec leurs libellés et sans défilement horizontal.
+ * Présenter les soins dans des colonnes alignées, sans cartes individuelles.
+ * L'onglet du cheval retire seulement la colonne Cheval. Chaque ligne ouvre le détail
+ * et garde ses valeurs lisibles sur petit écran, avec leurs libellés et sans débordement.
+ * Le chevron vectoriel occupe une colonne fixe, centrée sur chaque ligne.
  */
 import { Link } from "react-router";
 
@@ -9,23 +10,25 @@ import type { Horse } from "../horses/api";
 import { careDateLabel, carePriceLabel } from "./api";
 import type { CareEvent, CareType } from "./api";
 
-/** Conserver seulement le type, le cheval, la date du soin et le prix dans la liste. */
+/** Partager les lignes entre les vues, avec le cheval seulement dans la liste générale. */
 export function CareOverviewList({
   records,
   types,
   horses,
   returnTo,
+  showHorse = true,
 }: {
   records: CareEvent[];
   types: CareType[];
   horses: Horse[];
   returnTo: string;
+  showHorse?: boolean;
 }) {
   return (
-    <div className="care-overview">
+    <div className={`care-overview${showHorse ? "" : " care-overview-single-horse"}`}>
       <div className="care-overview-head" aria-hidden="true">
         <span>Type</span>
-        <span>Cheval</span>
+        {showHorse && <span>Cheval</span>}
         <span>Date</span>
         <span>Prix</span>
       </div>
@@ -56,10 +59,12 @@ export function CareOverviewList({
                       </span>
                     </dd>
                   </div>
-                  <div>
-                    <dt>Cheval</dt>
-                    <dd className="care-overview-horse">{horseName}</dd>
-                  </div>
+                  {showHorse && (
+                    <div>
+                      <dt>Cheval</dt>
+                      <dd className="care-overview-horse">{horseName}</dd>
+                    </div>
+                  )}
                   <div>
                     <dt>Date</dt>
                     <dd className="care-overview-date">
@@ -73,9 +78,19 @@ export function CareOverviewList({
                     </dd>
                   </div>
                 </dl>
-                <span className="care-overview-arrow" aria-hidden="true">
-                  ›
-                </span>
+                <svg
+                  className="care-overview-arrow"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <path d="m9 5 7 7-7 7" />
+                </svg>
               </Link>
             </li>
           );

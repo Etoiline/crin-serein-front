@@ -134,11 +134,17 @@ function server(initial: CareEvent[] = []) {
     writeGate: null as Promise<void> | null,
     readGate: null as Promise<void> | null,
     detailGate: null as Promise<void> | null,
+    // Chaque recherche du scénario décrit la réponse attendue de l'API.
+    // Le double ne réimplémente pas le pliage Unicode et le filtre SQL du backend.
+    searchResults: {} as Record<string, string[]>,
   };
   const calls: Array<{ path: string; search: string; options: RequestInit | undefined }> = [];
   const fetchMock = vi.fn<typeof fetch>(async (input, options) => {
     const url = new URL(String(input), "http://localhost");
     const path = url.pathname;
+    const query = url.searchParams.get("q");
+    const matchesSearch = (event: CareEvent) =>
+      !query || state.searchResults[query]?.includes(event.id);
     calls.push({ path, search: url.search, options });
     const failure = (status: number, fields: string[] = []) =>
       Response.json(
@@ -173,7 +179,9 @@ function server(initial: CareEvent[] = []) {
       return state.horsesFailure ? failure(state.horsesFailure) : Response.json(state.horses);
     if (path === "/api/care-events") {
       const selected = url.searchParams.get("care_type_id");
-      const snapshot = state.events.filter((event) => !selected || event.care_type_id === selected);
+      const snapshot = state.events.filter(
+        (event) => (!selected || event.care_type_id === selected) && matchesSearch(event),
+      );
       await state.readGate;
       return state.readFailure ? failure(state.readFailure) : Response.json(snapshot);
     }
@@ -196,7 +204,9 @@ function server(initial: CareEvent[] = []) {
         const selected = url.searchParams.get("care_type_id");
         const snapshot = state.events.filter(
           (event) =>
-            event.horse_id === requestedHorse.id && (!selected || event.care_type_id === selected),
+            event.horse_id === requestedHorse.id &&
+            (!selected || event.care_type_id === selected) &&
+            matchesSearch(event),
         );
         await state.readGate;
         return state.readFailure ? failure(state.readFailure) : Response.json(snapshot);
@@ -287,8 +297,19 @@ describe("Onglet soins de la fiche cheval", () => {
     expect(screen.getByRole("tabpanel", { name: "Soins" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Modifier la fiche" })).not.toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Ajouter un soin" })).toHaveLength(1);
-    expect(screen.getByText("Soin de Serein")).toBeInTheDocument();
-    expect(screen.queryByText("Soin d’Aurore")).not.toBeInTheDocument();
+    const list = screen.getByRole("list", { name: "Historique des soins" });
+    expect(
+      within(list).getByRole("link", { name: /Voir le soin Maréchal.*pour Serein/ }),
+    ).toBeInTheDocument();
+    expect(
+      within(list).queryByRole("link", { name: /Voir le soin.*pour Aurore/ }),
+    ).not.toBeInTheDocument();
+    expect(within(list).queryByText("Cheval")).not.toBeInTheDocument();
+    expect(within(list).queryByText("Serein")).not.toBeInTheDocument();
+    expect(within(list).getByText("Type")).toBeInTheDocument();
+    expect(within(list).getByText("Date")).toBeInTheDocument();
+    expect(within(list).getByText("Prix")).toBeInTheDocument();
+    expect(screen.queryByText("Soin de Serein")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Filtrer les soins par cheval")).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Notes" })).not.toBeInTheDocument();
     expect(screen.getByTestId("care-route")).toHaveTextContent(
@@ -311,11 +332,11 @@ describe("Onglet soins de la fiche cheval", () => {
     ]);
     renderApp(`/mes-chevaux/${HORSE}?onglet=soins&type=${typeId("cure")}`);
     const user = userEvent.setup();
-    expect(await screen.findByText("Cure de Serein")).toBeInTheDocument();
-    expect(screen.queryByText("Ferrure")).not.toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: /Voir le soin Cure/ })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Voir le soin Maréchal/ })).not.toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Soins" })).toHaveAttribute("aria-selected", "true");
     await user.click(screen.getByRole("button", { name: "Réinitialiser le filtre" }));
-    expect(await screen.findByText("Ferrure")).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: /Voir le soin Maréchal/ })).toBeInTheDocument();
     expect(screen.getByText(/72,50/)).toBeInTheDocument();
     expect(screen.getByTestId("care-route")).toHaveTextContent(
       `/mes-chevaux/${HORSE}?onglet=soins`,
@@ -995,13 +1016,13 @@ describe("Ajout et historique web", () => {
   it("masque les réponses en cache si l'historique devient inaccessible", async () => {
     const api = server([care({ notes: "Note privée" })]);
     const client = renderApp();
-    await screen.findByText("Note privée");
+    await screen.findByRole("link", { name: /Voir le soin Maréchal/ });
     api.state.readFailure = 404;
     await act(async () => {
       await client.invalidateQueries({ queryKey: careKeys.history(OWNER, HORSE) });
     });
     expect(await screen.findByRole("alert")).toHaveTextContent("Ce soin est introuvable");
-    expect(screen.queryByText("Note privée")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Voir le soin Maréchal/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Ajouter un soin" })).not.toBeInTheDocument();
   });
 
@@ -1025,6 +1046,177 @@ describe("Ajout et historique web", () => {
       0,
     );
     expect(screen.queryByText("Le soin a été ajouté.")).not.toBeInTheDocument();
+  });
+});
+
+describe("Recherche des soins", () => {
+  it("attend la pause de saisie puis cumule recherche, type et cheval", async () => {
+    const api = server([
+      care({ professional: "Camille", product: "Argile" }),
+      care({ id: OWNER, horse_id: SECOND_HORSE, care_type_id: typeId("cure") }),
+    ]);
+    api.state.horses.push({ ...horse, id: SECOND_HORSE, name: "Rivage" });
+    api.state.searchResults["Camille argile"] = [CARE, OWNER];
+    renderApp("/soins");
+    const user = userEvent.setup();
+    await screen.findByRole("list", { name: "Historique des soins" });
+    const input = screen.getByRole("searchbox", { name: "Rechercher un soin" });
+    fireEvent.change(input, { target: { value: "Cam" } });
+    fireEvent.change(input, { target: { value: "Camille" } });
+    fireEvent.change(input, { target: { value: "Camille argile" } });
+    expect(screen.getByText("Recherche des soins…")).toBeInTheDocument();
+    expect(api.calls.some((call) => call.search.includes("q="))).toBe(false);
+    await screen.findByRole("list", { name: "Historique des soins" });
+    expect(api.calls.filter((call) => call.search.includes("q="))).toHaveLength(1);
+    expect(new URLSearchParams(api.calls.at(-1)?.search).get("q")).toBe("Camille argile");
+    await user.selectOptions(
+      screen.getByLabelText("Filtrer les soins par type"),
+      typeId("marechal"),
+    );
+    expect(await screen.findByRole("link", { name: /Voir le soin Maréchal/ })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Voir le soin Cure/ })).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Filtrer les soins par cheval"), SECOND_HORSE);
+    expect(
+      await screen.findByText("Aucun soin ne correspond à votre recherche."),
+    ).toBeInTheDocument();
+    expect(input).toHaveValue("Camille argile");
+    expect(api.calls.at(-1)?.path).toBe(`/api/horses/${SECOND_HORSE}/care-events`);
+    expect(new URLSearchParams(api.calls.at(-1)?.search).get("care_type_id")).toBe(
+      typeId("marechal"),
+    );
+    await user.click(screen.getByRole("button", { name: "Réinitialiser les filtres" }));
+    expect(await screen.findByRole("link", { name: /Voir le soin Cure/ })).toBeInTheDocument();
+    expect(screen.getByRole("searchbox")).toHaveValue("");
+    expect(screen.getByTestId("care-route")).toHaveTextContent(/^\/soins$/);
+  });
+
+  it("rouvre une recherche par URL et la garde au retour du détail", async () => {
+    const api = server([
+      care({ professional: "Camille", product: "Argile", notes: "Note privée" }),
+    ]);
+    api.state.searchResults["Camille argile"] = [CARE];
+    const path = `/soins/${HORSE}?type=${typeId("marechal")}&q=Camille+argile`;
+    renderApp(path);
+    const user = userEvent.setup();
+    const link = await screen.findByRole("link", { name: /Voir le soin Maréchal/ });
+    expect(screen.getByRole("searchbox")).toHaveValue("Camille argile");
+    expect(screen.queryByText("Note privée")).not.toBeInTheDocument();
+    await user.click(link);
+    expect(await screen.findByText("Note privée")).toBeInTheDocument();
+    await user.click(screen.getByRole("link", { name: "← Retour aux soins" }));
+    expect(await screen.findByRole("searchbox")).toHaveValue("Camille argile");
+    expect(screen.getByLabelText("Filtrer les soins par type")).toHaveValue(typeId("marechal"));
+    expect(screen.getByLabelText("Filtrer les soins par cheval")).toHaveValue(HORSE);
+    expect(screen.getByTestId("care-route")).toHaveTextContent(path);
+  });
+
+  it("conserve la recherche entre onglets et réinitialise sans changer de cheval", async () => {
+    const api = server([
+      care({ professional: "Camille" }),
+      care({ id: OWNER, horse_id: SECOND_HORSE, professional: "Camille" }),
+    ]);
+    api.state.horses.push({ ...horse, id: SECOND_HORSE, name: "Rivage" });
+    api.state.searchResults.camille = [CARE, OWNER];
+    renderApp(`/mes-chevaux/${HORSE}?onglet=soins&q=camille`);
+    const user = userEvent.setup();
+    expect(
+      await screen.findByRole("link", { name: /Voir le soin Maréchal.*pour Serein/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /Voir le soin.*pour Rivage/ }),
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Informations" }));
+    await user.click(screen.getByRole("tab", { name: "Soins" }));
+    expect(screen.getByRole("searchbox")).toHaveValue("camille");
+    await user.click(screen.getByRole("button", { name: "Réinitialiser le filtre" }));
+    expect(screen.getByRole("searchbox")).toHaveValue("");
+    expect(screen.getByTestId("care-route")).toHaveTextContent(
+      `/mes-chevaux/${HORSE}?onglet=soins`,
+    );
+    expect(api.calls.some((call) => call.path === "/api/care-events")).toBe(false);
+  });
+
+  it("distingue une panne d'un résultat vide et efface seulement la recherche avec le focus", async () => {
+    const api = server([care()]);
+    api.state.searchResults.absent = [];
+    renderApp(`/soins?type=${typeId("marechal")}`);
+    const user = userEvent.setup();
+    await screen.findByRole("list", { name: "Historique des soins" });
+    api.state.readFailure = 503;
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "absent" } });
+    expect(await screen.findByRole("alert")).toHaveTextContent("indisponible");
+    expect(screen.getByRole("searchbox")).toHaveValue("absent");
+    expect(
+      screen.queryByText("Aucun soin ne correspond à votre recherche."),
+    ).not.toBeInTheDocument();
+    api.state.readFailure = 0;
+    await user.click(screen.getByRole("button", { name: "Réessayer l’historique" }));
+    expect(
+      await screen.findByText("Aucun soin ne correspond à votre recherche."),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Effacer la recherche" }));
+    expect(screen.getByRole("searchbox")).toHaveFocus();
+    expect(screen.getByRole("searchbox")).toHaveValue("");
+    expect(screen.getByLabelText("Filtrer les soins par type")).toHaveValue(typeId("marechal"));
+    expect(await screen.findByRole("link", { name: /Voir le soin Maréchal/ })).toBeInTheDocument();
+  });
+
+  it("ignore une réponse de recherche ancienne après une nouvelle saisie", async () => {
+    const api = server([
+      care({ professional: "Camille" }),
+      care({ id: OWNER, care_type_id: typeId("cure"), product: "Argile" }),
+    ]);
+    api.state.searchResults.camille = [CARE];
+    api.state.searchResults.argile = [OWNER];
+    const client = renderApp();
+    await screen.findByRole("list", { name: "Historique des soins" });
+    const gate = deferred();
+    api.state.readGate = gate.promise;
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "camille" } });
+    await waitFor(() => expect(api.calls.some((call) => call.search === "?q=camille")).toBe(true));
+    api.state.readGate = null;
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "argile" } });
+    expect(await screen.findByRole("link", { name: /Voir le soin Cure/ })).toBeInTheDocument();
+    await act(async () => {
+      gate.resolve();
+    });
+    expect(screen.queryByRole("link", { name: /Voir le soin Maréchal/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("searchbox")).toHaveValue("argile");
+    expect(
+      client
+        .getQueryData<CareEvent[]>(careKeys.history(OWNER, HORSE, "", "argile"))
+        ?.map((item) => item.id),
+    ).toEqual([OWNER]);
+  });
+
+  it("actualise les recherches en cache lorsqu'une modification change le professionnel", async () => {
+    const api = server([care({ professional: "Camille", product: "Argile" })]);
+    api.state.searchResults.camille = [CARE];
+    api.state.searchResults.elodie = [CARE];
+    const client = renderApp(`/mes-chevaux/${HORSE}?onglet=soins&q=camille`);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("link", { name: /Voir le soin Maréchal/ }));
+    client.setQueryData(careKeys.history(OWNER, "", "", "elodie"), []);
+    client.setQueryData(careKeys.history(OWNER, "", "", "absent"), []);
+    client.setQueryData(careKeys.history(OWNER, "", typeId("cure"), "elodie"), []);
+    await user.click(await screen.findByRole("button", { name: "Modifier le soin" }));
+    await user.clear(screen.getByLabelText(/Professionnel/));
+    await user.type(screen.getByLabelText(/Professionnel/), "Élodie");
+    api.state.searchResults.camille = [];
+    await user.click(screen.getByRole("button", { name: "Enregistrer les modifications" }));
+    await screen.findByText("Le soin a été modifié.");
+    expect(client.getQueryData(careKeys.history(OWNER, HORSE, "", "camille"))).toEqual([]);
+    expect(
+      client.getQueryData<CareEvent[]>(careKeys.history(OWNER, "", "", "elodie"))?.[0]
+        ?.professional,
+    ).toBe("Élodie");
+    expect(client.getQueryData(careKeys.history(OWNER, "", "", "absent"))).toEqual([]);
+    expect(client.getQueryData(careKeys.history(OWNER, "", typeId("cure"), "elodie"))).toEqual([]);
+    await user.click(screen.getByRole("link", { name: "← Retour aux soins" }));
+    expect(
+      await screen.findByText("Aucun soin ne correspond à votre recherche."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("searchbox")).toHaveValue("camille");
   });
 });
 

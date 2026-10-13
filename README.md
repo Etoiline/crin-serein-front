@@ -50,13 +50,20 @@ l'ajout, l'historique trié de tous les chevaux, deux filtres combinables et une
 fiche détaillée pour consulter, modifier ou supprimer chaque soin. **Tous les chevaux**
 et **Tous les types** sont affichés par défaut ; chaque soin nomme son cheval.
 Le choix du cheval ouvre `/soins/{horseId}` et le type figure dans `?type={typeId}`.
+**Rechercher un soin** filtre côté API les notes, le produit et le professionnel,
+sans distinction de casse ou d'accents. Chaque mot doit apparaître dans un des
+trois champs ; la recherche se combine avec le cheval et le type. La saisie
+attend une pause de 300 ms avant la lecture, et `q` conserve le texte dans l'adresse.
+La croix efface seulement la recherche ; la réinitialisation efface aussi le type
+et le cheval dans la vue générale. Dans l'onglet, le cheval reste fixe.
 Chaque fiche possède les onglets **Informations** et **Soins**. Ce dernier affiche
 et gère uniquement les soins de ce cheval, avec un filtre par type et le cheval
 fixé dans le formulaire. `?onglet=soins&type={typeId}` permet de rouvrir ce panneau.
 L'en-tête propose **Modifier la fiche** dans **Informations** et un unique bouton
 **Ajouter un soin** dans **Soins**, centré à droite du nom du cheval.
-La liste du cheval propose un lien sur le type de chaque soin vers sa fiche
-détaillée. Les boutons de modification et de suppression figurent dans cette fiche.
+La liste du cheval reprend les mêmes lignes que la vue générale, avec seulement
+**Type**, **Date** et **Prix**. Toute la ligne ouvre la fiche détaillée ; les informations
+complémentaires et les boutons de modification et de suppression figurent dans cette fiche.
 Changer d'onglet conserve un brouillon ouvert ; une panne temporaire de la fiche
 le garde également, tandis qu'un refus d'accès masque les deux panneaux.
 Le lien **Voir tous les soins de mes chevaux** rejoint la vue générale.
@@ -68,6 +75,7 @@ Les sections gardent un nom accessible pour les lecteurs d'écran.
 La liste générale affiche uniquement le type, le cheval, la date du soin et le prix,
 dans quatre colonnes alignées avec des séparations fines. Chaque ligne entière est
 un lien vers `/soins/{horseId}/{careId}` ; le clavier permet aussi de l'ouvrir.
+Son chevron occupe une colonne fixe et reste centré verticalement sur chaque ligne.
 Sur petit écran, les valeurs se répartissent sur deux colonnes avec leurs libellés.
 Chaque type possède une teinte pastel discrète, commune à la liste générale et
 à celle du cheval ; la fiche détaillée la rappelle par un petit point près du titre.

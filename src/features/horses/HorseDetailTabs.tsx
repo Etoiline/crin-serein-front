@@ -1,6 +1,6 @@
 /**
  * Organiser la fiche en informations et soins du cheval consulté.
- * L'adresse conserve l'onglet et le filtre. Après sa première ouverture,
+ * L'adresse conserve l'onglet, le filtre et la recherche. Après sa première ouverture,
  * l'historique reste monté pour préserver un brouillon en changeant d'onglet.
  */
 import { useId, useRef, useState } from "react";
@@ -110,14 +110,17 @@ export function HorseDetailTabs({ horse, children }: { horse: Horse; children: R
               fixedHorse
               addActionContainer={active === "soins" ? actionContainer : null}
               typeId={params.get("type") ?? ""}
-              onFiltersChange={(_horseId, typeId) => {
+              search={params.get("q") ?? ""}
+              onFiltersChange={(_horseId, typeId, search, options) => {
                 // Une confirmation tardive ne doit pas rouvrir un onglet quitté.
                 setParams((previous) => {
                   const next = new URLSearchParams(previous);
                   if (typeId) next.set("type", typeId);
                   else next.delete("type");
+                  if (search) next.set("q", search);
+                  else next.delete("q");
                   return next;
-                });
+                }, options);
               }}
             />
             <p className="horse-care-link">

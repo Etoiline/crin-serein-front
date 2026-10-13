@@ -1,19 +1,19 @@
 /**
- * Partager l'historique entre la page des soins et l'onglet d'un cheval.
+ * Partager l'historique et ses lignes entre la page des soins et l'onglet d'un cheval.
  * Un filtre possède sa propre lecture. Les pannes conservent le brouillon,
  * tandis qu'un refus d'accès masque aussi les anciennes réponses en cache.
  */
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Link, useLocation } from "react-router";
+import { useLocation } from "react-router";
 
 import { ApiError } from "../../lib/api/client";
 import type { Horse } from "../horses/api";
-import { careDateLabel, carePriceLabel } from "./api";
 import { CareForm } from "./CareForm";
 import { CareOverviewList } from "./CareOverviewList";
 import { useCareEvents, useCareTypes } from "./queries";
+import { useSettledCareSearch } from "./search";
 import "./care.css";
 
 /** Distinguer un refus privé d'une panne temporaire relançable. */
@@ -26,27 +26,34 @@ export function CareSection({
   horseId,
   horses,
   typeId: filter,
+  search,
   onFiltersChange,
   fixedHorse = false,
   heading,
-  compact = false,
   addActionContainer,
 }: {
   horseId: string;
   horses: Horse[];
   typeId: string;
-  onFiltersChange: (horseId: string, typeId: string) => void;
+  search: string;
+  onFiltersChange: (
+    horseId: string,
+    typeId: string,
+    search: string,
+    options?: { replace?: boolean },
+  ) => void;
   fixedHorse?: boolean;
   heading?: ReactNode;
-  compact?: boolean;
   addActionContainer?: HTMLElement | null;
 }) {
   const location = useLocation();
   const [adding, setAdding] = useState(false);
   const types = useCareTypes();
-  const history = useCareEvents(horseId, filter);
+  const settledSearch = useSettledCareSearch(search);
+  const history = useCareEvents(horseId, filter, settledSearch.search);
   const prefix = `care-section-${useId()}`;
   const addButton = useRef<HTMLButtonElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
   const returnFocus = useRef<HTMLButtonElement | null>(null);
   const wasAdding = useRef(false);
   const focusAdd = useCallback(() => {
@@ -72,7 +79,7 @@ export function CareSection({
       ref={addButton}
       className="primary-button"
       type="button"
-      disabled={adding || readyTypes.length === 0}
+      disabled={adding || readyTypes.length === 0 || settledSearch.pending}
       onClick={(event) => {
         returnFocus.current = event.currentTarget;
         setAdding(true);
@@ -94,6 +101,37 @@ export function CareSection({
         </div>
       )}
       <div className={`care-filter-toolbar${fixedHorse ? " care-filter-fixed-horse" : ""}`}>
+        <div className="form-field care-search-field">
+          <label htmlFor={prefix + "-search"}>Rechercher un soin</label>
+          <div className="care-search-control">
+            <input
+              ref={searchInput}
+              id={prefix + "-search"}
+              type="search"
+              value={search}
+              maxLength={200}
+              placeholder="Notes, produit ou professionnel"
+              disabled={adding && !denied}
+              onChange={(event) =>
+                onFiltersChange(horseId, filter, event.target.value, { replace: true })
+              }
+            />
+            {search && (
+              <button
+                className="care-search-clear"
+                type="button"
+                aria-label="Effacer la recherche"
+                disabled={adding && !denied}
+                onClick={() => {
+                  onFiltersChange(horseId, filter, "", { replace: true });
+                  searchInput.current?.focus();
+                }}
+              >
+                <span aria-hidden="true">×</span>
+              </button>
+            )}
+          </div>
+        </div>
         {!fixedHorse && (
           <div className="form-field">
             <label htmlFor={prefix + "-horse-filter"}>Filtrer les soins par cheval</label>
@@ -101,7 +139,7 @@ export function CareSection({
               id={prefix + "-horse-filter"}
               value={horseId}
               disabled={adding && !denied}
-              onChange={(event) => onFiltersChange(event.target.value, filter)}
+              onChange={(event) => onFiltersChange(event.target.value, filter, search)}
             >
               <option value="">Tous les chevaux</option>
               {horses.map((horse) => (
@@ -118,7 +156,7 @@ export function CareSection({
             id={prefix + "-filter"}
             value={filter}
             disabled={(adding && !denied) || readyTypes.length === 0}
-            onChange={(event) => onFiltersChange(horseId, event.target.value)}
+            onChange={(event) => onFiltersChange(horseId, event.target.value, search)}
           >
             <option value="">Tous les types</option>
             {readyTypes.map((type) => (
@@ -131,8 +169,10 @@ export function CareSection({
         <button
           className="care-secondary-button"
           type="button"
-          disabled={(adding && !denied) || (fixedHorse ? !filter : !horseId && !filter)}
-          onClick={() => onFiltersChange(fixedHorse ? horseId : "", "")}
+          disabled={
+            (adding && !denied) || (!search && (fixedHorse ? !filter : !horseId && !filter))
+          }
+          onClick={() => onFiltersChange(fixedHorse ? horseId : "", "", "")}
         >
           {fixedHorse ? "Réinitialiser le filtre" : "Réinitialiser les filtres"}
         </button>
@@ -186,13 +226,13 @@ export function CareSection({
               onCancel={() => setAdding(false)}
               onSaved={(saved) => {
                 setAdding(false);
-                onFiltersChange(horseId ? saved.horse_id : "", "");
+                onFiltersChange(horseId ? saved.horse_id : "", "", "");
               }}
             />
           )}
-          {types.isPending || history.isPending ? (
+          {settledSearch.pending || types.isPending || history.isPending ? (
             <p className="page-status" role="status">
-              Chargement des soins…
+              {settledSearch.pending ? "Recherche des soins…" : "Chargement des soins…"}
             </p>
           ) : (
             types.data !== undefined &&
@@ -200,92 +240,23 @@ export function CareSection({
             (records.length === 0 ? (
               <div className="care-empty">
                 <p>
-                  {filter
-                    ? "Aucun soin pour ce type."
-                    : horseId
-                      ? "Aucun soin enregistré pour ce cheval."
-                      : "Aucun soin enregistré pour le moment."}
+                  {settledSearch.search
+                    ? "Aucun soin ne correspond à votre recherche."
+                    : filter
+                      ? "Aucun soin pour ce type."
+                      : horseId
+                        ? "Aucun soin enregistré pour ce cheval."
+                        : "Aucun soin enregistré pour le moment."}
                 </p>
               </div>
-            ) : compact ? (
+            ) : (
               <CareOverviewList
                 records={records}
                 types={readyTypes}
                 horses={horses}
                 returnTo={location.pathname + location.search}
+                showHorse={!fixedHorse}
               />
-            ) : (
-              <ul className="care-list" aria-label="Historique des soins">
-                {records.map((care) => {
-                  const type = readyTypes.find((item) => item.id === care.care_type_id);
-                  const label = type?.label ?? "Soin";
-                  const horseName =
-                    horses.find((horse) => horse.id === care.horse_id)?.name ?? "Cheval";
-                  return (
-                    <li className="care-card" key={care.id}>
-                      <div className="care-card-heading">
-                        <div>
-                          <h3>
-                            <Link
-                              className="care-detail-link care-type-tone"
-                              data-care-type={type?.code}
-                              to={`/soins/${care.horse_id}/${care.id}`}
-                              state={{ returnTo: location.pathname + location.search }}
-                              aria-label={`Voir le soin ${label} du ${careDateLabel(care.care_date)} pour ${horseName}`}
-                            >
-                              {label}
-                            </Link>
-                          </h3>
-                          {!fixedHorse && (
-                            <p className="care-horse-name">
-                              <Link to={"/mes-chevaux/" + care.horse_id}>{horseName}</Link>
-                            </p>
-                          )}
-                          <p className="care-date">
-                            {!compact && type?.code === "cure" && "Début : "}
-                            <time dateTime={care.care_date}>{careDateLabel(care.care_date)}</time>
-                          </p>
-                        </div>
-                        <p className={care.price === null ? "care-price-missing" : "care-price"}>
-                          {care.price === null ? "Prix non renseigné" : carePriceLabel(care.price)}
-                        </p>
-                      </div>
-                      {!compact &&
-                        (care.end_date !== null ||
-                          care.professional !== null ||
-                          care.product !== null) && (
-                          <dl className="care-details">
-                            {care.end_date !== null && (
-                              <div>
-                                <dt>Fin de cure</dt>
-                                <dd>
-                                  <time dateTime={care.end_date}>
-                                    {careDateLabel(care.end_date)}
-                                  </time>
-                                </dd>
-                              </div>
-                            )}
-                            {!compact && care.professional !== null && (
-                              <div>
-                                <dt>Professionnel</dt>
-                                <dd>{care.professional}</dd>
-                              </div>
-                            )}
-                            {!compact && care.product !== null && (
-                              <div>
-                                <dt>Produit utilisé</dt>
-                                <dd>{care.product}</dd>
-                              </div>
-                            )}
-                          </dl>
-                        )}
-                      {!compact && care.notes !== null && (
-                        <p className="care-notes">{care.notes}</p>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
             ))
           )}
           {(history.isFetching || types.isFetching) && !history.isPending && !types.isPending && (

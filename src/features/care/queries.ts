@@ -1,5 +1,5 @@
 /**
- * Isoler les historiques par compte, cheval et filtre et confirmer les écritures.
+ * Isoler les historiques par compte, cheval, type et recherche et confirmer les écritures.
  * Les réponses tardives ne doivent pas recréer de cache après déconnexion ou
  * navigation ; une mutation n'est jamais rejouée automatiquement.
  */
@@ -20,6 +20,7 @@ import {
   updateCareEvent,
 } from "./api";
 import type { CareEvent, CareInput } from "./api";
+import { canonicalCareSearch, careMatchesSearch } from "./search";
 
 /** La suppression du cheval peut retirer tous ses soins sous un seul préfixe. */
 export const careKeys = {
@@ -28,8 +29,13 @@ export const careKeys = {
   horse: horseKeys.care,
   detail: (ownerId: string, horseId: string, careId: string) =>
     [...horseKeys.care(ownerId, horseId), "detail", careId] as const,
-  history: (ownerId: string, horseId: string, typeId = "") =>
-    [...horseKeys.care(ownerId, horseId || "all"), "list", typeId] as const,
+  history: (ownerId: string, horseId: string, typeId = "", search = "") =>
+    [
+      ...horseKeys.care(ownerId, horseId || "all"),
+      "list",
+      typeId,
+      canonicalCareSearch(search),
+    ] as const,
 };
 
 /** Une écriture affecte ses historiques et toutes les vues regroupées de ce compte. */
@@ -54,11 +60,11 @@ export function useCareTypes() {
 }
 
 /** Laisser l'API appliquer le filtre et distinguer son état vide d'un échec. */
-export function useCareEvents(horseId: string, typeId: string) {
+export function useCareEvents(horseId: string, typeId: string, search = "") {
   const { session } = useAuth();
   return useQuery({
-    queryKey: careKeys.history(session?.user.id ?? "", horseId, typeId),
-    queryFn: ({ signal }) => listCareEvents(horseId, typeId, signal),
+    queryKey: careKeys.history(session?.user.id ?? "", horseId, typeId, search),
+    queryFn: ({ signal }) => listCareEvents(horseId, typeId, signal, search),
     enabled: session !== null,
     retry: false,
     staleTime: 0,
@@ -123,15 +129,17 @@ export function useSaveCareEvent(
       if (!isCurrent()) return;
       client.setQueryData(detailKey, care);
       // Une réponse de lecture lancée avant l'écriture ne doit plus remplacer
-      // le soin confirmé. Chaque filtre garde uniquement les types correspondants.
+      // le soin confirmé. Le type et le texte recherché restent appliqués ensemble.
       for (const [key, previous] of client.getQueriesData<CareEvent[]>({
         queryKey: affected.queryKey,
         predicate: affected.predicate,
       })) {
         if (previous === undefined) continue;
-        const typeId = key[key.length - 1];
+        const typeId = key[5];
+        const search = typeof key[6] === "string" ? key[6] : "";
         const events = previous.filter((item) => item.id !== care.id);
-        if (!typeId || typeId === care.care_type_id) events.push(care);
+        if ((!typeId || typeId === care.care_type_id) && careMatchesSearch(care, search))
+          events.push(care);
         client.setQueryData(key, orderCareEvents(events));
       }
       void client.invalidateQueries(affected);
