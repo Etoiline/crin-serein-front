@@ -1,0 +1,1229 @@
+/**
+ * Vérifier les formulaires et listes des rappels avec session, HTTP et cache réels.
+ * Des réponses fictives différables exercent aussi les pannes et courses de navigation.
+ */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, useLocation } from "react-router";
+import { describe, expect, it, vi } from "vitest";
+
+import App from "../../app/App";
+import { AuthProvider } from "../auth/AuthProvider";
+import type { AuthSession } from "../auth/api";
+import type { Horse } from "../horses/api";
+import type { CareReminder, ReminderInput, ReminderSchedule, GeneralReminder } from "./api";
+import { ALL_HORSES } from "./api";
+import { reminderKeys } from "./queries";
+
+const OWNER = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+const HORSE = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const OTHER_HORSE = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const TYPE = "00000000-0000-4000-8000-000000000001";
+const OTHER_TYPE = "00000000-0000-4000-8000-000000000002";
+const SESSION: AuthSession = {
+  user: {
+    id: OWNER,
+    email: "reminders@example.com",
+    display_name: "Test",
+    created_at: "2020-01-01T10:00:00Z",
+    email_verified_at: "2020-01-01T10:00:00Z",
+  },
+  csrf_token: "c".repeat(43),
+  expires_at: "2099-01-01T10:00:00Z",
+  idle_expires_at: "2099-01-01T10:00:00Z",
+};
+const horse: Horse = {
+  id: HORSE,
+  name: "Serein",
+  birth_date: null,
+  birth_year: 2015,
+  sex: null,
+  breed: null,
+  notes: null,
+  created_at: "2020-01-01T10:00:00Z",
+  updated_at: "2020-01-01T10:00:00Z",
+};
+const TYPES = [
+  { id: TYPE, code: "marechal", label: "Maréchal" },
+  { id: OTHER_TYPE, code: "vaccin", label: "Vaccin" },
+];
+
+function reminder(index = 1, changes: Partial<CareReminder> = {}): CareReminder {
+  return {
+    id: `00000000-0000-4000-9000-${String(index).padStart(12, "0")}`,
+    horse_id: HORSE,
+    care_type_id: TYPE,
+    due_date: "2099-12-31",
+    automatic: false,
+    last_care_date: null,
+    calculation_error: null,
+    frequency_interval: null,
+    frequency_unit: null,
+    created_at: "2020-01-01T10:00:00.000001Z",
+    updated_at: "2020-01-01T10:00:00.000001Z",
+    ...changes,
+    source: changes.source ?? (changes.automatic ? "specific" : "punctual"),
+    general_reminder_id: changes.general_reminder_id ?? null,
+  };
+}
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+/** Garder les échanges réels et ne simuler que les réponses HTTP du service. */
+function server(initial: CareReminder[] = []) {
+  const state = {
+    session: SESSION as AuthSession | null,
+    records: initial,
+    horses: [horse, { ...horse, id: OTHER_HORSE, name: "Aurore" }],
+    failures: {} as Record<string, number>,
+    writeFailure: 0,
+    writeFields: ["frequency_interval", "private-field"],
+    malformedWrite: false,
+    wrongHorse: false,
+    writeGate: null as Promise<void> | null,
+    readGate: null as Promise<void> | null,
+    schedules: {} as Record<string, ReminderSchedule>,
+    previewGate: null as Promise<void> | null,
+    partialBatch: false,
+    general: [] as GeneralReminder[],
+  };
+  const calls: Array<{ path: string; search: string; options: RequestInit | undefined }> = [];
+  function effectiveRecords() {
+    const specific = state.records
+      .filter((item) => item.source !== "general")
+      .map((item) => ({
+        ...item,
+        general_reminder_id: item.automatic
+          ? (state.general.find((rule) => rule.care_type_id === item.care_type_id)?.id ?? null)
+          : null,
+      }));
+    const inherited = state.general.flatMap((rule, ruleIndex) =>
+      state.horses.flatMap((horse, index) =>
+        specific.some(
+          (item) =>
+            item.automatic && item.horse_id === horse.id && item.care_type_id === rule.care_type_id,
+        )
+          ? []
+          : [
+              reminder(1000 + ruleIndex * 100 + index, {
+                ...rule,
+                id: `00000000-0000-4000-9000-${String(1000 + ruleIndex * 100 + index).padStart(12, "0")}`,
+                horse_id: horse.id,
+                automatic: true,
+                source: "general",
+                general_reminder_id: rule.id,
+                ...(state.schedules[
+                  `${horse.id}|${rule.care_type_id}|${rule.frequency_interval}|${rule.frequency_unit}`
+                ] ?? { last_care_date: null, due_date: null, calculation_error: null }),
+              }),
+            ],
+      ),
+    );
+    return [...specific, ...inherited];
+  }
+  const fetchMock = vi.fn<typeof fetch>(async (input, options) => {
+    const url = new URL(String(input), "http://localhost"),
+      path = url.pathname;
+    calls.push({ path, search: url.search, options });
+    const failure = (status: number, fields: string[] = []) =>
+      Response.json(
+        {
+          error: {
+            code:
+              status === 401
+                ? "unauthenticated"
+                : status === 422
+                  ? "validation_error"
+                  : status === 409
+                    ? "reminder_already_configured"
+                    : "service_unavailable",
+            message: "Texte privé du serveur",
+            fields,
+          },
+        },
+        { status },
+      );
+    if (path === "/api/auth/me") return state.session ? Response.json(state.session) : failure(401);
+    if (path === "/api/auth/csrf") return Response.json({ csrf_token: SESSION.csrf_token });
+    if (path === "/api/auth/logout") {
+      state.session = null;
+      return new Response(null, { status: 204 });
+    }
+    if (state.failures[path]) return failure(state.failures[path]!);
+    if (path === "/api/horses") return Response.json(state.horses);
+    const horseDetail = state.horses.find((horse) => path === `/api/horses/${horse.id}`);
+    if (horseDetail) return Response.json(horseDetail);
+    if (path === "/api/care-reminders/general") return Response.json(state.general);
+    const generalToDelete = state.general.find(
+      (rule) => path === `/api/care-reminders/general/${rule.id}`,
+    );
+    if (generalToDelete && options?.method === "DELETE") {
+      await state.writeGate;
+      if (state.writeFailure) return failure(state.writeFailure);
+      state.general = state.general.filter((rule) => rule.id !== generalToDelete.id);
+      state.records = state.records.filter(
+        (item) => item.source !== "general" || item.general_reminder_id !== generalToDelete.id,
+      );
+      return new Response(null, { status: 204 });
+    }
+    if (path === "/api/care-types") return Response.json(TYPES);
+    if (path === "/api/care-reminders/preview") {
+      const snapshots = state.horses.map((horse) => {
+        const override = state.records.find(
+          (item) =>
+            item.source === "specific" &&
+            item.automatic &&
+            item.horse_id === horse.id &&
+            item.care_type_id === url.searchParams.get("care_type_id"),
+        );
+        return {
+          horse_id: horse.id,
+          horse_name: horse.name,
+          source: override ? "specific" : "general",
+          ...(override
+            ? {
+                last_care_date: override.last_care_date,
+                due_date: override.due_date,
+                calculation_error: override.calculation_error,
+              }
+            : (state.schedules[
+                `${horse.id}|${url.searchParams.get("care_type_id")}|${url.searchParams.get("frequency_interval")}|${url.searchParams.get("frequency_unit")}`
+              ] ?? { last_care_date: null, due_date: null, calculation_error: null })),
+        };
+      });
+      await state.previewGate;
+      return Response.json(snapshots);
+    }
+    if (path === "/api/care-reminders/automatic" && options?.method === "POST") {
+      const input = JSON.parse(String(options.body)) as Pick<
+        ReminderInput,
+        "care_type_id" | "frequency_interval" | "frequency_unit"
+      >;
+      await state.writeGate;
+      if (state.writeFailure) return failure(state.writeFailure, state.writeFields);
+      const generalRule: GeneralReminder = {
+        ...input,
+        id:
+          state.general.find((item) => item.care_type_id === input.care_type_id)?.id ??
+          "11111111-1111-4111-8111-111111111111",
+        frequency_interval: input.frequency_interval!,
+        frequency_unit: input.frequency_unit!,
+        created_at: "2020-01-01T10:00:00Z",
+        updated_at: "2020-01-01T10:00:00Z",
+      };
+      state.general = [
+        ...state.general.filter((rule) => rule.care_type_id !== input.care_type_id),
+        generalRule,
+      ];
+      const saved = state.horses.map((horse, index) => {
+        const existing = state.records.find(
+          (item) =>
+            item.automatic &&
+            item.source !== "general" &&
+            item.horse_id === horse.id &&
+            item.care_type_id === input.care_type_id,
+        );
+        return {
+          ...(existing ?? reminder(1000 + index)),
+          ...(existing ? {} : input),
+          horse_id: horse.id,
+          automatic: true,
+          source: existing ? ("specific" as const) : ("general" as const),
+          general_reminder_id: generalRule.id,
+          ...(existing
+            ? {
+                last_care_date: existing.last_care_date,
+                due_date: existing.due_date,
+                calculation_error: existing.calculation_error,
+              }
+            : (state.schedules[
+                `${horse.id}|${input.care_type_id}|${input.frequency_interval}|${input.frequency_unit}`
+              ] ?? { last_care_date: null, due_date: null, calculation_error: null })),
+        };
+      });
+      state.records = [
+        ...state.records.filter(
+          (item) => !(item.automatic && item.care_type_id === input.care_type_id),
+        ),
+        ...saved,
+      ];
+      return Response.json({
+        rule: generalRule,
+        reminders: state.partialBatch ? saved.slice(0, 1) : saved,
+      });
+    }
+    const previewHorse = state.horses.find(
+      (item) => path === `/api/horses/${item.id}/care-reminders/preview`,
+    );
+    if (previewHorse) {
+      const key = `${previewHorse.id}|${url.searchParams.get("care_type_id")}|${url.searchParams.get("frequency_interval")}|${url.searchParams.get("frequency_unit")}`;
+      const snapshot = state.schedules[key] ?? {
+        last_care_date: null,
+        due_date: null,
+        calculation_error: null,
+      };
+      await state.previewGate;
+      return Response.json(snapshot);
+    }
+    if (path === "/api/care-reminders") {
+      const selectedHorse = url.searchParams.get("horse_id"),
+        selectedType = url.searchParams.get("care_type_id");
+      const snapshot = effectiveRecords().filter(
+        (item) =>
+          (!selectedHorse || item.horse_id === selectedHorse) &&
+          (!selectedType || item.care_type_id === selectedType),
+      );
+      await state.readGate;
+      return state.failures[path] ? failure(state.failures[path]!) : Response.json(snapshot);
+    }
+    const target = state.horses.find((item) => path === `/api/horses/${item.id}/care-reminders`);
+    const existing = state.records.find(
+      (item) => path === `/api/horses/${item.horse_id}/care-reminders/${item.id}`,
+    );
+    if (existing && options?.method === "DELETE") {
+      await state.writeGate;
+      if (state.writeFailure) return failure(state.writeFailure);
+      state.records = state.records.filter((item) => item.id !== existing.id);
+      return new Response(null, { status: 204 });
+    }
+    if (existing && options?.method === "PUT") {
+      const payload = JSON.parse(String(options.body)) as ReminderInput;
+      await state.writeGate;
+      if (state.writeFailure) return failure(state.writeFailure, state.writeFields);
+      const schedule = payload.automatic
+        ? (state.schedules[
+            `${existing.horse_id}|${payload.care_type_id}|${payload.frequency_interval}|${payload.frequency_unit}`
+          ] ?? { last_care_date: null, due_date: null, calculation_error: null })
+        : { last_care_date: null, calculation_error: null };
+      const saved = {
+        ...existing,
+        ...payload,
+        ...schedule,
+        source: payload.automatic ? ("specific" as const) : ("punctual" as const),
+      };
+      state.records = state.records.map((item) => (item.id === existing.id ? saved : item));
+      return Response.json(saved);
+    }
+    if (target && options?.method === "POST") {
+      const payload = JSON.parse(String(options.body)) as ReminderInput;
+      await state.writeGate;
+      if (state.writeFailure) return failure(state.writeFailure, state.writeFields);
+      if (state.malformedWrite) return Response.json({ id: reminder().id }, { status: 201 });
+      const saved = reminder(state.records.length + 100, {
+        ...payload,
+        ...(payload.automatic
+          ? (state.schedules[
+              `${target.id}|${payload.care_type_id}|${payload.frequency_interval}|${payload.frequency_unit}`
+            ] ?? { last_care_date: null, due_date: null, calculation_error: null })
+          : {}),
+        horse_id: state.wrongHorse ? OTHER_HORSE : target.id,
+        general_reminder_id: payload.automatic
+          ? (state.general.find((rule) => rule.care_type_id === payload.care_type_id)?.id ?? null)
+          : null,
+      });
+      state.records = [
+        ...state.records.filter(
+          (item) =>
+            !(
+              payload.automatic &&
+              item.source === "general" &&
+              item.horse_id === target.id &&
+              item.care_type_id === payload.care_type_id
+            ),
+        ),
+        saved,
+      ];
+      return Response.json(saved, { status: 201 });
+    }
+    throw new Error(`Route de test inattendue : ${path}`);
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return { state, calls, fetchMock };
+}
+function CurrentRoute() {
+  const location = useLocation();
+  return <span data-testid="reminder-route">{location.pathname + location.search}</span>;
+}
+function renderApp(path = "/rappels") {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false } },
+  });
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[path]}>
+        <CurrentRoute />
+        <AuthProvider>
+          <App />
+        </AuthProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  return client;
+}
+async function openForm(automatic = false) {
+  const action = automatic ? "Ajouter un rappel automatique" : "Ajouter un rappel ponctuel";
+  const user = userEvent.setup();
+  await waitFor(() => expect(screen.getByRole("button", { name: action })).toBeEnabled());
+  await user.click(screen.getByRole("button", { name: action }));
+  return user;
+}
+async function fillForm(user: ReturnType<typeof userEvent.setup>) {
+  await user.selectOptions(screen.getByLabelText("Cheval concerné"), HORSE);
+  await user.selectOptions(screen.getByLabelText("Type de soin"), TYPE);
+  if (screen.queryByLabelText("Date du prochain soin"))
+    fireEvent.change(screen.getByLabelText("Date du prochain soin"), {
+      target: { value: "2099-12-31" },
+    });
+}
+const writes = (api: ReturnType<typeof server>) =>
+  api.calls.filter(
+    (call) => call.path.endsWith("/care-reminders") && call.options?.method === "POST",
+  );
+
+describe("Rappels de soins séparés", () => {
+  it("personnalise le rappel depuis l’onglet du cheval puis retrouve le réglage général après suppression", async () => {
+    const api = server();
+    const rule: GeneralReminder = {
+      id: "11111111-1111-4111-8111-111111111111",
+      care_type_id: OTHER_TYPE,
+      frequency_interval: 1,
+      frequency_unit: "years",
+      created_at: "2020-01-01T10:00:00Z",
+      updated_at: "2020-01-01T10:00:00Z",
+    };
+    api.state.general = [rule];
+    api.state.schedules[`${HORSE}|${OTHER_TYPE}|1|years`] = {
+      last_care_date: "2026-03-01",
+      due_date: "2027-03-01",
+      calculation_error: null,
+    };
+    api.state.schedules[`${HORSE}|${OTHER_TYPE}|6|months`] = {
+      last_care_date: "2026-03-01",
+      due_date: "2026-09-01",
+      calculation_error: null,
+    };
+    renderApp(
+      `/mes-chevaux/${HORSE}?onglet=rappels&q=brouillon&type=${TYPE}&rappel_type=${OTHER_TYPE}`,
+    );
+    const user = userEvent.setup();
+    expect(await screen.findByRole("tab", { name: "Rappels" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    const list = await screen.findByRole("list", { name: "Rappels automatiques" });
+    expect(list).toHaveTextContent("Rappel général");
+    expect(list).toHaveTextContent("1 mars 2027");
+    expect(within(list).queryByText("Cheval", { exact: true })).not.toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", { name: "Personnaliser le rappel Vaccin de Serein" }),
+    );
+    expect(screen.getByLabelText("Cheval concerné")).toHaveValue(HORSE);
+    expect(screen.getByLabelText("Cheval concerné")).toBeDisabled();
+    expect(
+      within(screen.getByLabelText("Cheval concerné")).queryByRole("option", {
+        name: "Tous les chevaux",
+      }),
+    ).not.toBeInTheDocument();
+    await user.clear(screen.getByLabelText("Rappel après"));
+    await user.type(screen.getByLabelText("Rappel après"), "6");
+    await user.selectOptions(screen.getByLabelText("Unité de fréquence"), "months");
+    await user.click(screen.getByRole("button", { name: "Enregistrer le rappel" }));
+    await screen.findByText("Le rappel a été ajouté.");
+    expect(writes(api)).toHaveLength(1);
+    expect(api.state.general).toEqual([rule]);
+    expect(screen.getByTestId("reminder-route")).toHaveTextContent(
+      `onglet=rappels&q=brouillon&type=${TYPE}`,
+    );
+    const specificList = await screen.findByRole("list", { name: "Rappels automatiques" });
+    expect(specificList).toHaveTextContent("Rappel spécifique");
+    expect(specificList).toHaveTextContent("1 septembre 2026");
+    await user.click(screen.getByRole("button", { name: "Configurer le rappel Vaccin de Serein" }));
+    await user.click(screen.getByRole("button", { name: "Désactiver le rappel" }));
+    expect(
+      screen.getByText(/Le rappel spécifique sera retiré et le rappel général s’appliquera/),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Confirmer la désactivation" }));
+    await screen.findByText("Le rappel a été désactivé.");
+    await waitFor(() =>
+      expect(screen.getByRole("list", { name: "Rappels automatiques" })).toHaveTextContent(
+        "Rappel général",
+      ),
+    );
+    expect(screen.getByRole("list", { name: "Rappels automatiques" })).toHaveTextContent(
+      "1 mars 2027",
+    );
+    expect(
+      within(screen.getByRole("list", { name: "Rappels automatiques" })).getAllByRole("listitem"),
+    ).toHaveLength(1);
+    expect(
+      api.calls
+        .filter((call) => call.path === "/api/care-reminders")
+        .every((call) => new URLSearchParams(call.search).get("horse_id") === HORSE),
+    ).toBe(true);
+  });
+
+  it("permet de modifier et désactiver un réglage général sans retirer les rappels spécifiques", async () => {
+    const specific = reminder(1, {
+      automatic: true,
+      due_date: null,
+      frequency_interval: 6,
+      frequency_unit: "months",
+      care_type_id: OTHER_TYPE,
+    });
+    const api = server([specific]);
+    api.state.general = [
+      {
+        id: "11111111-1111-4111-8111-111111111111",
+        care_type_id: OTHER_TYPE,
+        frequency_interval: 1,
+        frequency_unit: "years",
+        created_at: "2020-01-01T10:00:00Z",
+        updated_at: "2020-01-01T10:00:00Z",
+      },
+    ];
+    renderApp();
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("button", { name: "Configurer le rappel général Vaccin" }),
+    );
+    expect(screen.getByLabelText("Cheval concerné")).toHaveValue(ALL_HORSES);
+    expect(screen.getByLabelText("Type de soin")).toBeDisabled();
+    await user.clear(screen.getByLabelText("Rappel après"));
+    await user.type(screen.getByLabelText("Rappel après"), "2");
+    await user.click(screen.getByRole("button", { name: "Enregistrer le rappel" }));
+    await screen.findByText(
+      "Le rappel général a été enregistré. Les rappels spécifiques sont conservés.",
+    );
+    expect(api.state.general[0]!.frequency_interval).toBe(2);
+    expect(api.state.records.find((item) => item.id === specific.id)!.frequency_interval).toBe(6);
+    await user.click(screen.getByRole("button", { name: "Configurer le rappel général Vaccin" }));
+    await user.click(screen.getByRole("button", { name: "Désactiver le rappel général" }));
+    await user.click(screen.getByRole("button", { name: "Confirmer la désactivation" }));
+    await screen.findByText("Le rappel général a été désactivé.");
+    await waitFor(() => expect(api.state.general).toHaveLength(0));
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole("list", { name: "Rappels automatiques" })).getAllByRole("listitem"),
+      ).toHaveLength(1),
+    );
+    expect(screen.getByRole("list", { name: "Rappels automatiques" })).toHaveTextContent(
+      "Rappel spécifique",
+    );
+  });
+  it("configure tous les chevaux avec un seul POST et une date calculée pour chacun", async () => {
+    const existing = reminder(1, {
+      automatic: true,
+      care_type_id: OTHER_TYPE,
+      frequency_interval: 6,
+      frequency_unit: "weeks",
+      last_care_date: "2024-02-29",
+      due_date: "2024-04-11",
+    });
+    const manual = reminder(2, { care_type_id: OTHER_TYPE });
+    const api = server([existing, manual]);
+    api.state.schedules[`${HORSE}|${OTHER_TYPE}|1|years`] = {
+      last_care_date: "2024-02-29",
+      due_date: "2025-02-28",
+      calculation_error: null,
+    };
+    renderApp(`/rappels?cheval=${HORSE}&type=${OTHER_TYPE}`);
+    const user = await openForm(true);
+    await user.selectOptions(screen.getByLabelText("Cheval concerné"), ALL_HORSES);
+    const preview = await screen.findByRole("list", {
+      name: "Aperçu des rappels de tous les chevaux",
+    });
+    expect(preview).toHaveTextContent("Serein");
+    expect(preview).toHaveTextContent("11 avril 2024");
+    expect(preview).toHaveTextContent("Rappel spécifique conservé");
+    expect(preview).toHaveTextContent("Aurore");
+    expect(preview).toHaveTextContent("En attente du premier soin");
+    const gate = deferred();
+    api.state.writeGate = gate.promise;
+    await user.click(screen.getByRole("button", { name: "Enregistrer le rappel" }));
+    await waitFor(() =>
+      expect(api.calls.some((call) => call.path === "/api/care-reminders/automatic")).toBe(true),
+    );
+    expect(screen.queryByText(/Le rappel général a été enregistré/)).not.toBeInTheDocument();
+    await act(async () => gate.resolve());
+    await screen.findByText(
+      "Le rappel général a été enregistré. Les rappels spécifiques sont conservés.",
+    );
+    const batch = api.calls.find((call) => call.path === "/api/care-reminders/automatic")!;
+    expect(JSON.parse(String(batch.options!.body))).toEqual({
+      care_type_id: OTHER_TYPE,
+      frequency_interval: 1,
+      frequency_unit: "years",
+    });
+    expect(new Headers(batch.options!.headers).get("X-CSRF-Token")).toBe(SESSION.csrf_token);
+    expect(writes(api)).toHaveLength(0);
+    expect(api.state.records).toHaveLength(3);
+    expect(api.state.records.find((item) => item.id === existing.id)!.frequency_unit).toBe("weeks");
+    expect(api.state.records.find((item) => item.id === manual.id)).toEqual(manual);
+    expect(screen.getByLabelText("Filtrer les rappels par cheval")).toHaveValue("");
+    const list = await screen.findByRole("list", { name: "Rappels automatiques" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(2);
+    expect(list).toHaveTextContent("Serein");
+    expect(list).toHaveTextContent("Aurore");
+  });
+
+  it("applique à tous les chevaux une configuration automatique existante", async () => {
+    const configured = reminder(1, {
+      automatic: true,
+      care_type_id: OTHER_TYPE,
+      frequency_interval: 1,
+      frequency_unit: "years",
+      due_date: null,
+    });
+    const api = server([configured]);
+    renderApp();
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("button", { name: "Configurer le rappel Vaccin de Serein" }),
+    );
+    await user.selectOptions(screen.getByLabelText("Cheval concerné"), ALL_HORSES);
+    expect(screen.queryByRole("button", { name: "Désactiver le rappel" })).not.toBeInTheDocument();
+    expect(
+      await screen.findByText(/Les rappels spécifiques à un cheval restent prioritaires/),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Enregistrer le rappel" }));
+    await screen.findByText(
+      "Le rappel général a été enregistré. Les rappels spécifiques sont conservés.",
+    );
+    expect(api.state.records).toHaveLength(2);
+    expect(api.state.records.find((item) => item.horse_id === HORSE)!.id).toBe(configured.id);
+  });
+
+  it("réserve la sélection de tous les chevaux aux rappels automatiques", async () => {
+    server();
+    renderApp();
+    await openForm();
+    const form = screen.getByRole("form", { name: "Ajouter un rappel ponctuel" });
+    expect(
+      within(form).queryByRole("option", { name: "Tous les chevaux" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("conserve tous les paramètres après une panne de l'écriture groupée", async () => {
+    const api = server();
+    renderApp();
+    const user = await openForm(true);
+    await user.selectOptions(screen.getByLabelText("Cheval concerné"), ALL_HORSES);
+    await user.selectOptions(screen.getByLabelText("Type de soin"), OTHER_TYPE);
+    api.state.writeFailure = 503;
+    await user.click(screen.getByRole("button", { name: "Enregistrer le rappel" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Votre saisie est conservée");
+    expect(screen.getByLabelText("Cheval concerné")).toHaveValue(ALL_HORSES);
+    expect(api.state.records).toHaveLength(0);
+    api.state.writeFailure = 0;
+    await user.click(screen.getByRole("button", { name: "Enregistrer le rappel" }));
+    await screen.findByText(
+      "Le rappel général a été enregistré. Les rappels spécifiques sont conservés.",
+    );
+  });
+
+  it("ne confirme pas un lot qui omet un cheval de la sélection", async () => {
+    const api = server();
+    api.state.partialBatch = true;
+    renderApp();
+    const user = await openForm(true);
+    await user.selectOptions(screen.getByLabelText("Cheval concerné"), ALL_HORSES);
+    await user.selectOptions(screen.getByLabelText("Type de soin"), OTHER_TYPE);
+    await user.click(screen.getByRole("button", { name: "Enregistrer le rappel" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("réponse inattendue");
+    expect(screen.queryByText(/Le rappel général a été enregistré/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Cheval concerné")).toHaveValue(ALL_HORSES);
+  });
+
+  it("ignore une écriture groupée tardive après déconnexion", async () => {
+    const api = server();
+    const client = renderApp();
+    const user = await openForm(true);
+    await user.selectOptions(screen.getByLabelText("Cheval concerné"), ALL_HORSES);
+    await user.selectOptions(screen.getByLabelText("Type de soin"), OTHER_TYPE);
+    const gate = deferred();
+    api.state.writeGate = gate.promise;
+    await user.click(screen.getByRole("button", { name: "Enregistrer le rappel" }));
+    await waitFor(() =>
+      expect(api.calls.some((call) => call.path === "/api/care-reminders/automatic")).toBe(true),
+    );
+    await user.click(screen.getByRole("button", { name: "Se déconnecter" }));
+    await screen.findByRole("heading", { name: "Bienvenue." });
+    await act(async () => gate.resolve());
+    expect(client.getQueryCache().findAll({ queryKey: reminderKeys.all(OWNER) })).toHaveLength(0);
+    expect(screen.queryByText(/Le rappel général a été enregistré/)).not.toBeInTheDocument();
+  });
+
+  it("sépare les dates ponctuelles des règles automatiques même pour le même cheval et type", async () => {
+    server([
+      reminder(1, {
+        automatic: true,
+        care_type_id: OTHER_TYPE,
+        frequency_interval: 1,
+        frequency_unit: "years",
+        last_care_date: "2024-02-29",
+        due_date: "2025-02-28",
+      }),
+      reminder(2, {
+        care_type_id: OTHER_TYPE,
+        due_date: "2099-10-20",
+        frequency_interval: 6,
+        frequency_unit: "weeks",
+      }),
+    ]);
+    renderApp();
+    const automatic = await screen.findByRole("list", { name: "Rappels automatiques" });
+    const punctual = screen.getByRole("list", { name: "Rappels ponctuels" });
+    expect(automatic).toHaveTextContent("1 an après le dernier soin");
+    expect(automatic).not.toHaveTextContent("20 octobre 2099");
+    expect(punctual).toHaveTextContent("20 octobre 2099");
+    expect(punctual).not.toHaveTextContent("Fréquence");
+    expect(punctual).not.toHaveTextContent("6 semaines");
+    expect(
+      screen.getByRole("heading", { name: "Rappels automatiques", level: 2 }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Rappels ponctuels", level: 2 }),
+    ).toBeInTheDocument();
+  });
+
+  it("applique les filtres aux deux blocs et garde leurs états vides et ajouts distincts", async () => {
+    server([
+      reminder(1, {
+        automatic: true,
+        due_date: null,
+        frequency_interval: 1,
+        frequency_unit: "years",
+      }),
+      reminder(2),
+      reminder(3, { horse_id: OTHER_HORSE, care_type_id: OTHER_TYPE }),
+    ]);
+    renderApp();
+    await screen.findByRole("list", { name: "Rappels automatiques" });
+    const user = userEvent.setup();
+    await user.selectOptions(screen.getByLabelText("Filtrer les rappels par cheval"), OTHER_HORSE);
+    await user.selectOptions(screen.getByLabelText("Filtrer les rappels par type"), OTHER_TYPE);
+    await screen.findByText("Aucun rappel automatique pour cette sélection.");
+    expect(screen.queryByRole("list", { name: "Rappels automatiques" })).not.toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Rappels ponctuels" })).toHaveTextContent("Aurore");
+    await openForm(true);
+    expect(screen.getByLabelText("Cheval concerné")).toHaveValue(OTHER_HORSE);
+    expect(screen.getByLabelText("Type de soin")).toHaveValue(OTHER_TYPE);
+    expect(screen.queryByLabelText("Date du prochain soin")).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole("region", { name: "Rappels automatiques" })).getByRole("form", {
+        name: "Ajouter un rappel automatique",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("region", { name: "Rappels ponctuels" })).queryByRole("form"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("prévisualise puis enregistre un vaccin un an après le dernier soin sans date saisie", async () => {
+    const api = server();
+    api.state.schedules[`${HORSE}|${OTHER_TYPE}|1|years`] = {
+      last_care_date: "2024-02-29",
+      due_date: "2025-02-28",
+      calculation_error: null,
+    };
+    renderApp();
+    const user = await openForm(true);
+    await user.selectOptions(screen.getByLabelText("Cheval concerné"), HORSE);
+    await user.selectOptions(screen.getByLabelText("Type de soin"), OTHER_TYPE);
+    expect(screen.queryByLabelText("Date du prochain soin")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Rappel après")).toHaveValue(1);
+    expect(screen.getByLabelText("Unité de fréquence")).toHaveValue("years");
+    const form = screen.getByRole("form", { name: "Ajouter un rappel automatique" });
+    expect(await within(form).findByText("28 février 2025")).toBeInTheDocument();
+    expect(form).toHaveTextContent("Dernier soin : 29 février 2024");
+    await user.click(screen.getByRole("button", { name: "Enregistrer le rappel" }));
+    await screen.findByText("Le rappel a été ajouté.");
+    expect(JSON.parse(String(writes(api)[0]!.options!.body))).toEqual({
+      care_type_id: OTHER_TYPE,
+      automatic: true,
+      due_date: null,
+      frequency_interval: 1,
+      frequency_unit: "years",
+    });
+    const list = await screen.findByRole("list", { name: "Rappels automatiques" });
+    expect(list).toHaveTextContent("1 an après le dernier soin");
+    expect(list).toHaveTextContent("28 février 2025");
+    expect(list).toHaveTextContent("Dernier soin : 29 février 2024");
+    expect(api.state.records).toHaveLength(1);
+  });
+
+  it("garde un réglage en attente du premier soin et ignore un ancien aperçu d'un autre cheval", async () => {
+    const api = server();
+    const gate = deferred();
+    api.state.previewGate = gate.promise;
+    api.state.schedules[`${HORSE}|${OTHER_TYPE}|1|years`] = {
+      last_care_date: "2024-01-01",
+      due_date: "2025-01-01",
+      calculation_error: null,
+    };
+    renderApp();
+    const user = await openForm(true);
+    await user.selectOptions(screen.getByLabelText("Cheval concerné"), HORSE);
+    await user.selectOptions(screen.getByLabelText("Type de soin"), OTHER_TYPE);
+    await waitFor(() =>
+      expect(
+        api.calls.some((call) => call.path === `/api/horses/${HORSE}/care-reminders/preview`),
+      ).toBe(true),
+    );
+    api.state.previewGate = null;
+    await user.selectOptions(screen.getByLabelText("Cheval concerné"), OTHER_HORSE);
+    await screen.findByText(/En attente du premier soin :/);
+    await act(async () => gate.resolve());
+    expect(screen.queryByText("1 janvier 2025")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Enregistrer le rappel" }));
+    await screen.findByText("Le rappel a été ajouté.");
+    expect(screen.getByRole("list", { name: "Rappels automatiques" })).toHaveTextContent(
+      "En attente du premier soin",
+    );
+    expect(api.state.records[0]!.horse_id).toBe(OTHER_HORSE);
+    expect(api.state.records[0]!.due_date).toBeNull();
+  });
+
+  it("valide la durée automatique et ouvre un formulaire ponctuel indépendant après annulation", async () => {
+    const api = server();
+    renderApp();
+    const user = await openForm(true);
+    await fillForm(user);
+    fireEvent.change(screen.getByLabelText("Rappel après"), { target: { value: "1.5" } });
+    await user.click(screen.getByRole("button", { name: "Enregistrer le rappel" }));
+    expect(screen.getByLabelText("Rappel après")).toHaveFocus();
+    expect(writes(api)).toHaveLength(0);
+    await user.click(screen.getByRole("button", { name: "Annuler" }));
+    expect(screen.getByRole("button", { name: "Ajouter un rappel automatique" })).toHaveFocus();
+    await openForm();
+    await fillForm(user);
+    expect(screen.queryByLabelText("Rappel après")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Enregistrer le rappel" }));
+    await screen.findByText("Le rappel a été ajouté.");
+    expect(api.state.records[0]!.automatic).toBe(false);
+    expect(api.state.records[0]!.frequency_interval).toBeNull();
+  });
+
+  it("modifie une règle dans les listes filtrées sans créer de doublon", async () => {
+    const saved = reminder(1, {
+      automatic: true,
+      care_type_id: OTHER_TYPE,
+      frequency_interval: 1,
+      frequency_unit: "years",
+      last_care_date: "2024-02-29",
+      due_date: "2025-02-28",
+    });
+    const api = server([saved]);
+    api.state.schedules[`${HORSE}|${OTHER_TYPE}|1|years`] = {
+      last_care_date: "2024-02-29",
+      due_date: "2025-02-28",
+      calculation_error: null,
+    };
+    api.state.schedules[`${HORSE}|${TYPE}|6|months`] = {
+      last_care_date: "2024-01-31",
+      due_date: "2024-07-31",
+      calculation_error: null,
+    };
+    const client = renderApp(`/rappels?type=${OTHER_TYPE}`);
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("button", { name: "Configurer le rappel Vaccin de Serein" }),
+    );
+    expect(screen.getByLabelText("Cheval concerné")).toBeEnabled();
+    expect(screen.getByLabelText("Rappel après")).toHaveValue(1);
+    await user.selectOptions(screen.getByLabelText("Type de soin"), TYPE);
+    await user.clear(screen.getByLabelText("Rappel après"));
+    await user.type(screen.getByLabelText("Rappel après"), "6");
+    await user.selectOptions(screen.getByLabelText("Unité de fréquence"), "months");
+    expect(
+      await within(
+        screen.getByRole("form", { name: "Configurer le rappel automatique" }),
+      ).findByText("31 juillet 2024"),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Enregistrer le rappel" }));
+    await screen.findByText("Le rappel a été modifié.");
+    expect(api.state.records).toHaveLength(1);
+    expect(api.state.records[0]!.id).toBe(saved.id);
+    expect(client.getQueryData(reminderKeys.list(OWNER, "", OTHER_TYPE))).toEqual([]);
+    expect(await screen.findByRole("list", { name: "Rappels automatiques" })).toHaveTextContent(
+      "6 mois après le dernier soin",
+    );
+  });
+
+  it("attend la désactivation confirmée et conserve les autres rappels", async () => {
+    const api = server([reminder(1), reminder(2, { horse_id: OTHER_HORSE })]);
+    renderApp();
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("button", { name: "Modifier le rappel Maréchal de Serein" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Désactiver le rappel" }));
+    expect(api.calls.some((call) => call.options?.method === "DELETE")).toBe(false);
+    api.state.writeFailure = 503;
+    await user.click(screen.getByRole("button", { name: "Confirmer la désactivation" }));
+    await screen.findByRole("alert");
+    expect(api.state.records).toHaveLength(2);
+    expect(screen.getByRole("list", { name: "Rappels ponctuels" })).toHaveTextContent("Serein");
+    api.state.writeFailure = 0;
+    const gate = deferred();
+    api.state.writeGate = gate.promise;
+    await user.click(screen.getByRole("button", { name: "Confirmer la désactivation" }));
+    await screen.findByText("Désactivation du rappel…");
+    expect(screen.queryByText("Le rappel a été désactivé.")).not.toBeInTheDocument();
+    await act(async () => gate.resolve());
+    await screen.findByText("Le rappel a été désactivé.");
+    expect(api.state.records).toHaveLength(1);
+    expect(screen.getByRole("list", { name: "Rappels ponctuels" })).not.toHaveTextContent("Serein");
+  });
+
+  it("conserve le réglage lorsqu'une autre règle automatique existe déjà", async () => {
+    const api = server();
+    api.state.writeFailure = 409;
+    renderApp();
+    const user = await openForm(true);
+    await fillForm(user);
+    await user.click(screen.getByRole("button", { name: "Enregistrer le rappel" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Modifiez son réglage dans la liste",
+    );
+    expect(screen.getByLabelText("Rappel après")).toHaveValue(1);
+    expect(api.state.records).toHaveLength(0);
+  });
+
+  it("permet de reprendre un aperçu indisponible sans perdre les paramètres", async () => {
+    const api = server();
+    const path = `/api/horses/${HORSE}/care-reminders/preview`;
+    api.state.failures[path] = 503;
+    renderApp();
+    const user = await openForm(true);
+    await fillForm(user);
+    await screen.findByRole("button", { name: "Réessayer le calcul" });
+    expect(screen.getByLabelText("Rappel après")).toHaveValue(1);
+    api.state.failures[path] = 0;
+    await user.click(screen.getByRole("button", { name: "Réessayer le calcul" }));
+    expect(await screen.findByText(/En attente du premier soin :/)).toBeInTheDocument();
+  });
+
+  it("conserve le type et la date lorsque plusieurs champs changent dans le même rendu", async () => {
+    const api = server();
+    renderApp();
+    const user = await openForm();
+    await user.selectOptions(screen.getByLabelText("Cheval concerné"), HORSE);
+    act(() => {
+      fireEvent.change(screen.getByLabelText("Type de soin"), { target: { value: TYPE } });
+      fireEvent.change(screen.getByLabelText("Date du prochain soin"), {
+        target: { value: "2099-12-31" },
+      });
+    });
+    expect(screen.getByLabelText("Date du prochain soin")).toHaveValue("2099-12-31");
+    await user.click(screen.getByRole("button", { name: "Enregistrer le rappel" }));
+    await screen.findByText("Le rappel a été ajouté.");
+    expect(JSON.parse(String(writes(api)[0]!.options!.body)).due_date).toBe("2099-12-31");
+  });
+  it("crée une échéance ponctuelle avec CSRF, attend la confirmation puis la relit", async () => {
+    const api = server();
+    renderApp();
+    const user = await openForm();
+    expect(screen.getByLabelText("Cheval concerné")).toHaveFocus();
+    expect(screen.getByLabelText("Filtrer les rappels par cheval")).toBeDisabled();
+    await fillForm(user);
+    const gate = deferred();
+    api.state.writeGate = gate.promise;
+    await user.click(screen.getByRole("button", { name: "Enregistrer le rappel" }));
+    await waitFor(() => expect(writes(api)).toHaveLength(1));
+    expect(screen.queryByText("Le rappel a été ajouté.")).not.toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Rappels ponctuels" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Annuler" })).toBeDisabled();
+    expect(JSON.parse(String(writes(api)[0]!.options!.body))).toEqual({
+      care_type_id: TYPE,
+      automatic: false,
+      due_date: "2099-12-31",
+      frequency_interval: null,
+      frequency_unit: null,
+    });
+    expect(new Headers(writes(api)[0]!.options!.headers).get("X-CSRF-Token")).toBe(
+      SESSION.csrf_token,
+    );
+    await act(async () => gate.resolve());
+    await screen.findByText("Le rappel a été ajouté.");
+    expect(screen.getByRole("button", { name: "Ajouter un rappel ponctuel" })).toHaveFocus();
+    const list = await screen.findByRole("list", { name: "Rappels ponctuels" });
+    expect(list).toHaveTextContent("Serein");
+    expect(list).toHaveTextContent("31 décembre 2099");
+    expect(within(list).queryByText("Fréquence")).not.toBeInTheDocument();
+    expect(list).toHaveTextContent("À venir");
+    await user.click(screen.getByRole("link", { name: "Mon compte" }));
+    await screen.findByRole("heading", { name: /^Bonjour/ });
+    await user.click(screen.getByRole("link", { name: "Rappels" }));
+    expect(await screen.findByRole("list", { name: "Rappels ponctuels" })).toHaveTextContent(
+      "31 décembre 2099",
+    );
+  });
+
+  it("valide les champs et la fréquence automatique sans accepter de fraction", async () => {
+    const api = server();
+    renderApp();
+    const user = await openForm(true);
+    await user.click(screen.getByRole("button", { name: "Enregistrer le rappel" }));
+    expect(screen.getByLabelText("Cheval concerné")).toHaveFocus();
+    expect(writes(api)).toHaveLength(0);
+    await fillForm(user);
+    await user.type(screen.getByLabelText("Rappel après"), "1.5");
+    await user.click(screen.getByRole("button", { name: "Enregistrer le rappel" }));
+    expect(screen.getByLabelText("Rappel après")).toHaveFocus();
+    expect(screen.getByText("Saisissez un nombre entier entre 1 et 999.")).toBeInTheDocument();
+    expect(writes(api)).toHaveLength(0);
+    await user.clear(screen.getByLabelText("Rappel après"));
+    await user.type(screen.getByLabelText("Rappel après"), "6");
+    await user.selectOptions(screen.getByLabelText("Unité de fréquence"), "weeks");
+    await user.click(screen.getByRole("button", { name: "Enregistrer le rappel" }));
+    await screen.findByText("Le rappel a été ajouté.");
+    expect(screen.getByRole("list", { name: "Rappels automatiques" })).toHaveTextContent(
+      "6 semaines après le dernier soin",
+    );
+    expect(JSON.parse(String(writes(api)[0]!.options!.body)).frequency_unit).toBe("weeks");
+  });
+
+  it("le formulaire ponctuel ne propose aucune fréquence et garde son déclencheur après annulation", async () => {
+    const api = server();
+    renderApp();
+    const user = await openForm();
+    expect(screen.queryByLabelText("Rappel après")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Unité de fréquence")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Déclenchement du rappel")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ajouter un rappel automatique" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Annuler" }));
+    expect(screen.getByRole("button", { name: "Ajouter un rappel ponctuel" })).toHaveFocus();
+    expect(writes(api)).toHaveLength(0);
+    await openForm();
+    await fillForm(user);
+    await user.click(screen.getByRole("button", { name: "Enregistrer le rappel" }));
+    await screen.findByText("Le rappel a été ajouté.");
+    expect(JSON.parse(String(writes(api)[0]!.options!.body))).toMatchObject({
+      automatic: false,
+      frequency_unit: null,
+      frequency_interval: null,
+    });
+  });
+
+  it("combine les filtres dans l'adresse et préremplit le formulaire depuis la sélection", async () => {
+    const api = server([
+      reminder(1),
+      reminder(2, { horse_id: OTHER_HORSE, care_type_id: OTHER_TYPE, due_date: "2020-01-01" }),
+    ]);
+    renderApp();
+    await screen.findByRole("list", { name: "Rappels ponctuels" });
+    const user = userEvent.setup();
+    await user.selectOptions(screen.getByLabelText("Filtrer les rappels par cheval"), OTHER_HORSE);
+    await waitFor(() =>
+      expect(screen.getByRole("list", { name: "Rappels ponctuels" })).not.toHaveTextContent(
+        "Serein",
+      ),
+    );
+    await user.selectOptions(screen.getByLabelText("Filtrer les rappels par type"), OTHER_TYPE);
+    await waitFor(() =>
+      expect(
+        api.calls.some(
+          (call) =>
+            call.search.includes(`horse_id=${OTHER_HORSE}`) &&
+            call.search.includes(`care_type_id=${OTHER_TYPE}`),
+        ),
+      ).toBe(true),
+    );
+    expect(screen.getByTestId("reminder-route")).toHaveTextContent(
+      `cheval=${OTHER_HORSE}&type=${OTHER_TYPE}`,
+    );
+    await openForm();
+    expect(screen.getByLabelText("Cheval concerné")).toHaveValue(OTHER_HORSE);
+    expect(screen.getByLabelText("Type de soin")).toHaveValue(OTHER_TYPE);
+    await user.click(screen.getByRole("button", { name: "Annuler" }));
+    await user.click(screen.getByRole("button", { name: "Réinitialiser les filtres" }));
+    expect(await screen.findByRole("list", { name: "Rappels ponctuels" })).toHaveTextContent(
+      "Serein",
+    );
+  });
+
+  it("restaure une adresse directe et trie les échéances avec leurs états textuels", async () => {
+    server([
+      reminder(1),
+      reminder(2, { due_date: "2020-01-01" }),
+      reminder(3, { due_date: new Date().toISOString().slice(0, 10) }),
+    ]);
+    renderApp(`/rappels?cheval=${HORSE}&type=${TYPE}`);
+    const list = await screen.findByRole("list", { name: "Rappels ponctuels" });
+    const rows = within(list).getAllByRole("listitem");
+    expect(rows[0]).toHaveTextContent("En retard");
+    expect(rows[1]).toHaveTextContent("Aujourd’hui");
+    expect(rows[2]).toHaveTextContent("À venir");
+    expect(screen.getByLabelText("Filtrer les rappels par cheval")).toHaveValue(HORSE);
+  });
+
+  it.each(["cheval=inconnu", "type=inconnu"])(
+    "signale une cible invalide sans charger ses rappels : %s",
+    async (filter) => {
+      const api = server();
+      renderApp(`/rappels?${filter}`);
+      await screen.findByRole("alert");
+      expect(screen.getByRole("button", { name: "Ajouter un rappel ponctuel" })).toBeDisabled();
+      expect(api.calls.some((call) => call.path === "/api/care-reminders")).toBe(false);
+      await userEvent
+        .setup()
+        .click(screen.getByRole("button", { name: "Réinitialiser les filtres" }));
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "Ajouter un rappel ponctuel" })).toBeEnabled(),
+      );
+    },
+  );
+
+  it("conserve le brouillon sur 503 et guide un champ refusé sur 422", async () => {
+    const api = server();
+    renderApp();
+    const user = await openForm(true);
+    await fillForm(user);
+    await user.clear(screen.getByLabelText("Rappel après"));
+    await user.type(screen.getByLabelText("Rappel après"), "12");
+    await user.selectOptions(screen.getByLabelText("Unité de fréquence"), "months");
+    api.state.writeFailure = 503;
+    await user.click(screen.getByRole("button", { name: "Enregistrer le rappel" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Votre saisie est conservée");
+    expect(screen.queryByLabelText("Date du prochain soin")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Rappel après")).toHaveValue(12);
+    expect(writes(api)).toHaveLength(1);
+    api.state.writeFailure = 422;
+    await user.click(screen.getByRole("button", { name: "Enregistrer le rappel" }));
+    await waitFor(() => expect(screen.getByLabelText("Rappel après")).toHaveFocus());
+    expect(screen.queryByText("private-field")).not.toBeInTheDocument();
+    api.state.writeFailure = 0;
+    await user.click(screen.getByRole("button", { name: "Enregistrer le rappel" }));
+    await screen.findByText("Le rappel a été ajouté.");
+    expect(screen.getByRole("list", { name: "Rappels automatiques" })).toHaveTextContent(
+      "12 mois après le dernier soin",
+    );
+  });
+
+  it.each(["malformedWrite", "wrongHorse"] as const)(
+    "ne confirme pas une réponse invalide : %s",
+    async (failure) => {
+      const api = server();
+      api.state[failure] = true;
+      renderApp();
+      const user = await openForm();
+      await fillForm(user);
+      await user.click(screen.getByRole("button", { name: "Enregistrer le rappel" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("réponse inattendue");
+      expect(screen.queryByText("Le rappel a été ajouté.")).not.toBeInTheDocument();
+      expect(screen.getByLabelText("Date du prochain soin")).toHaveValue("2099-12-31");
+    },
+  );
+
+  it("préserve un brouillon sur panne du carnet puis masque la liste et le formulaire sur refus", async () => {
+    const api = server([reminder(1)]);
+    const client = renderApp();
+    const user = await openForm();
+    await fillForm(user);
+    api.state.failures["/api/horses"] = 503;
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ["horses", OWNER, "list"] });
+    });
+    await screen.findByRole("alert");
+    expect(screen.getByLabelText("Date du prochain soin")).toHaveValue("2099-12-31");
+    api.state.failures["/api/horses"] = 403;
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ["horses", OWNER, "list"] });
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Vous n’avez pas accès à ces rappels.",
+    );
+    expect(screen.queryByRole("list", { name: "Rappels ponctuels" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Date du prochain soin")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Ajouter un rappel ponctuel" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("annule une ancienne lecture avant d'insérer la création confirmée", async () => {
+    const api = server();
+    const client = renderApp();
+    const user = await openForm();
+    const gate = deferred();
+    api.state.readGate = gate.promise;
+    act(() => {
+      void client.invalidateQueries({ queryKey: reminderKeys.all(OWNER) });
+    });
+    await waitFor(() =>
+      expect(api.calls.filter((call) => call.path === "/api/care-reminders")).toHaveLength(2),
+    );
+    await fillForm(user);
+    await user.click(screen.getByRole("button", { name: "Enregistrer le rappel" }));
+    await screen.findByText("Le rappel a été ajouté.");
+    expect(await screen.findByRole("list", { name: "Rappels ponctuels" })).toHaveTextContent(
+      "31 décembre 2099",
+    );
+    await act(async () => gate.resolve());
+    expect(screen.getByRole("list", { name: "Rappels ponctuels" })).toHaveTextContent(
+      "31 décembre 2099",
+    );
+  });
+
+  it("ignore une sauvegarde tardive après navigation et recharge le rappel au retour", async () => {
+    const api = server();
+    const client = renderApp();
+    const user = await openForm();
+    await fillForm(user);
+    const gate = deferred();
+    api.state.writeGate = gate.promise;
+    await user.click(screen.getByRole("button", { name: "Enregistrer le rappel" }));
+    await waitFor(() => expect(writes(api)).toHaveLength(1));
+    await user.click(screen.getByRole("link", { name: "Mon compte" }));
+    await screen.findByRole("heading", { name: /^Bonjour/ });
+    await act(async () => gate.resolve());
+    expect(screen.queryByText("Le rappel a été ajouté.")).not.toBeInTheDocument();
+    expect(client.getQueryData(reminderKeys.list(OWNER, "", ""))).toEqual([]);
+    await user.click(screen.getByRole("link", { name: "Rappels" }));
+    expect(await screen.findByRole("list", { name: "Rappels ponctuels" })).toHaveTextContent(
+      "Serein",
+    );
+  });
+
+  it("ignore une sauvegarde tardive après déconnexion sans recréer de données privées", async () => {
+    const api = server();
+    const client = renderApp();
+    const user = await openForm();
+    await fillForm(user);
+    const gate = deferred();
+    api.state.writeGate = gate.promise;
+    await user.click(screen.getByRole("button", { name: "Enregistrer le rappel" }));
+    await waitFor(() => expect(writes(api)).toHaveLength(1));
+    await user.click(screen.getByRole("button", { name: "Se déconnecter" }));
+    await screen.findByRole("heading", { name: "Bienvenue." });
+    await act(async () => gate.resolve());
+    expect(screen.queryByText("Le rappel a été ajouté.")).not.toBeInTheDocument();
+    expect(client.getQueryCache().findAll({ queryKey: reminderKeys.all(OWNER) })).toHaveLength(0);
+  });
+
+  it("invite à ajouter un cheval lorsque le carnet est vide", async () => {
+    const api = server();
+    api.state.horses = [];
+    renderApp();
+    expect(await screen.findByRole("link", { name: "Ajouter un cheval" })).toHaveAttribute(
+      "href",
+      "/mes-chevaux/ajouter",
+    );
+    expect(screen.getByRole("button", { name: "Ajouter un rappel ponctuel" })).toBeDisabled();
+    expect(api.calls.some((call) => call.path === "/api/care-reminders")).toBe(false);
+  });
+
+  it("refuse l'accès direct sans session et ne charge aucun rappel", async () => {
+    const api = server();
+    api.state.session = null;
+    renderApp();
+    await screen.findByRole("heading", { name: "Bienvenue." });
+    expect(api.calls.every((call) => call.path.startsWith("/api/auth/"))).toBe(true);
+  });
+});

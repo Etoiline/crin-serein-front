@@ -1,5 +1,5 @@
 /**
- * Organiser la fiche en informations et soins du cheval consulté.
+ * Organiser la fiche en informations, soins et rappels du cheval consulté.
  * L'adresse conserve l'onglet, le filtre et la recherche. Après sa première ouverture,
  * l'historique reste monté pour préserver un brouillon en changeant d'onglet.
  */
@@ -8,25 +8,29 @@ import type { KeyboardEvent, ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 
 import { CareSection } from "../care/CareSection";
+import { RemindersPage } from "../reminders/RemindersPage";
 import type { Horse } from "./api";
 
-type Tab = "informations" | "soins";
-const TABS: Tab[] = ["informations", "soins"];
+type Tab = "informations" | "soins" | "rappels";
+const TABS: Tab[] = ["informations", "soins", "rappels"];
 
-/** Garder le cheval fixe et rendre les deux panneaux accessibles au clavier. */
+/** Garder le cheval fixe et rendre les trois panneaux accessibles au clavier. */
 export function HorseDetailTabs({ horse, children }: { horse: Horse; children: ReactNode }) {
   const [params, setParams] = useSearchParams();
-  const active: Tab = params.get("onglet") === "soins" ? "soins" : "informations";
+  const tabParam = params.get("onglet");
+  const active: Tab = tabParam === "soins" || tabParam === "rappels" ? tabParam : "informations";
   const [careOpened, setCareOpened] = useState(active === "soins");
+  const [remindersOpened, setRemindersOpened] = useState(active === "rappels");
   const [actionContainer, setActionContainer] = useState<HTMLDivElement | null>(null);
   const prefix = `horse-tabs-${useId()}`;
   const buttons = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
 
   function selectTab(tab: Tab) {
     if (tab === "soins") setCareOpened(true);
+    if (tab === "rappels") setRemindersOpened(true);
     setParams((previous) => {
       const next = new URLSearchParams(previous);
-      if (tab === "soins") next.set("onglet", "soins");
+      if (tab !== "informations") next.set("onglet", tab);
       else next.delete("onglet");
       return next;
     });
@@ -80,7 +84,7 @@ export function HorseDetailTabs({ horse, children }: { horse: Horse; children: R
             onClick={() => selectTab(tab)}
             onKeyDown={(event) => moveTab(event, tab)}
           >
-            {tab === "soins" ? "Soins" : "Informations"}
+            {tab === "soins" ? "Soins" : tab === "rappels" ? "Rappels" : "Informations"}
           </button>
         ))}
       </div>
@@ -125,6 +129,23 @@ export function HorseDetailTabs({ horse, children }: { horse: Horse; children: R
             />
             <p className="horse-care-link">
               <Link to="/soins">Voir tous les soins de mes chevaux</Link>
+            </p>
+          </>
+        )}
+      </div>
+      <div
+        id={`${prefix}-rappels-panel`}
+        className="horse-tab-panel"
+        role="tabpanel"
+        aria-labelledby={`${prefix}-rappels`}
+        tabIndex={0}
+        hidden={active !== "rappels"}
+      >
+        {(remindersOpened || active === "rappels") && (
+          <>
+            <RemindersPage horse={horse} />
+            <p className="horse-care-link">
+              <Link to="/rappels">Voir tous les rappels de mes chevaux</Link>
             </p>
           </>
         )}

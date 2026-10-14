@@ -1,0 +1,155 @@
+/** Vérifier les contrats des rappels et leurs libellés sans dépendre d'un serveur réel. */
+import { describe, expect, it } from "vitest";
+
+import {
+  orderReminders,
+  parseReminder,
+  parseSchedule,
+  parseAllSchedules,
+  reminderDateStatus,
+  reminderFrequencyLabel,
+} from "./api";
+import type { CareReminder } from "./api";
+
+const HORSE = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+function reminder(changes: Partial<CareReminder> = {}): CareReminder {
+  return {
+    id: "00000000-0000-4000-8000-000000000001",
+    horse_id: HORSE,
+    care_type_id: "00000000-0000-4000-8000-000000000002",
+    due_date: "2099-12-31",
+    automatic: false,
+    last_care_date: null,
+    calculation_error: null,
+    frequency_interval: null,
+    frequency_unit: null,
+    created_at: "2020-01-01T10:00:00.000001Z",
+    updated_at: "2020-01-01T10:00:00.000001Z",
+    ...changes,
+    source: changes.source ?? (changes.automatic ? "specific" : "punctual"),
+    general_reminder_id: changes.general_reminder_id ?? null,
+  };
+}
+
+describe("Contrat des rappels", () => {
+  it("contrôle les aperçus groupés sans exposer les propriétés internes", () => {
+    const preview = {
+      horse_id: HORSE,
+      horse_name: "Serein",
+      source: "general",
+      last_care_date: "2024-02-29",
+      due_date: "2025-02-28",
+      calculation_error: null,
+    };
+    expect(parseAllSchedules([{ ...preview, owner_id: "privé" }])).toEqual([preview]);
+    expect(() => parseAllSchedules([preview, preview])).toThrow();
+  });
+  it("refuse un aperçu groupé sans identité, nom ou calendrier cohérent", () => {
+    expect(() => parseAllSchedules([{ horse_id: HORSE, horse_name: "" }])).toThrow();
+    expect(() =>
+      parseAllSchedules([
+        {
+          horse_id: "autre",
+          horse_name: "Serein",
+          last_care_date: null,
+          due_date: null,
+          calculation_error: null,
+        },
+      ]),
+    ).toThrow();
+    expect(() =>
+      parseAllSchedules([
+        {
+          horse_id: HORSE,
+          horse_name: "Serein",
+          last_care_date: null,
+          due_date: "2025-01-01",
+          calculation_error: null,
+        },
+      ]),
+    ).toThrow();
+  });
+  it("accepte une échéance ponctuelle ou une fréquence complète sans exposer les champs internes", () => {
+    const input = reminder({ frequency_interval: 6, frequency_unit: "weeks" });
+    expect(parseReminder({ ...input, owner_id: "privé" }, HORSE)).toEqual(input);
+    expect(parseReminder(reminder()).frequency_interval).toBeNull();
+  });
+  it.each([
+    { frequency_interval: 6, frequency_unit: null },
+    { frequency_interval: null, frequency_unit: "weeks" },
+    { frequency_interval: 0, frequency_unit: "days" },
+    { frequency_interval: 1000, frequency_unit: "months" },
+    { frequency_interval: 1.5, frequency_unit: "days" },
+    { frequency_interval: "6", frequency_unit: "weeks" },
+    { frequency_interval: 6, frequency_unit: "fortnights" },
+    { automatic: "true" },
+    { automatic: true, frequency_interval: null },
+    { automatic: false, due_date: null },
+    { due_date: "2026-02-30" },
+    { due_date: "0000-01-01" },
+    { due_date: "2026-01-01T10:00:00Z" },
+    { updated_at: "2019-01-01T10:00:00Z" },
+  ])("refuse un rappel incohérent : %j", (changes) => {
+    expect(() => parseReminder({ ...reminder(), ...changes })).toThrow("réponse inattendue");
+  });
+  it("refuse une réponse partielle ou liée à un autre cheval", () => {
+    expect(() => parseReminder({ id: reminder().id })).toThrow();
+    expect(() => parseReminder(reminder(), "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb")).toThrow();
+  });
+  it("trie les dates les plus proches et conserve les microsecondes pour départager les ajouts", () => {
+    const first = reminder({ due_date: "2020-01-01" });
+    const second = reminder({
+      id: HORSE,
+      due_date: "2020-01-01",
+      created_at: "2020-01-01T10:00:00.000002Z",
+      updated_at: "2020-01-01T10:00:00.000002Z",
+    });
+    const later = reminder();
+    expect(orderReminders([later, second, first])).toEqual([first, second, later]);
+  });
+  it("exprime les fréquences et les échéances avec du texte en plus de leur couleur", () => {
+    expect(reminderFrequencyLabel(reminder())).toBe("Ponctuel");
+    expect(
+      reminderFrequencyLabel(reminder({ frequency_interval: 6, frequency_unit: "weeks" })),
+    ).toBe("Toutes les 6 semaines");
+    expect(
+      reminderFrequencyLabel(reminder({ frequency_interval: 1, frequency_unit: "months" })),
+    ).toBe("Chaque mois");
+    expect(reminderDateStatus("2026-10-12", "2026-10-13").label).toBe("En retard");
+    expect(reminderDateStatus("2026-10-13", "2026-10-13").label).toBe("Aujourd’hui");
+    expect(reminderDateStatus("2026-10-14", "2026-10-13").label).toBe("À venir");
+  });
+  it("distingue les rappels automatiques datés, en attente ou hors calendrier", () => {
+    const configured = reminder({
+      automatic: true,
+      due_date: "2025-02-28",
+      last_care_date: "2024-02-29",
+      frequency_interval: 1,
+      frequency_unit: "years",
+    });
+    expect(parseReminder(configured)).toEqual(configured);
+    expect(reminderFrequencyLabel(configured)).toBe("1 an après le dernier soin");
+    const waiting = { ...configured, last_care_date: null, due_date: null };
+    expect(parseReminder(waiting)).toEqual(waiting);
+    expect(orderReminders([waiting, configured])).toEqual([configured, waiting]);
+    expect(
+      parseSchedule({
+        last_care_date: "9999-12-31",
+        due_date: null,
+        calculation_error: "date_out_of_range",
+      }),
+    ).toEqual({
+      last_care_date: "9999-12-31",
+      due_date: null,
+      calculation_error: "date_out_of_range",
+    });
+  });
+  it.each([
+    { last_care_date: null, due_date: "2025-01-01", calculation_error: null },
+    { last_care_date: "2024-01-01", due_date: null, calculation_error: null },
+    { last_care_date: "2024-01-01", due_date: "2024-01-01", calculation_error: null },
+    { last_care_date: "2024-01-01", due_date: "2023-01-01", calculation_error: null },
+    { last_care_date: null, due_date: null, calculation_error: "date_out_of_range" },
+    { last_care_date: "2024-01-01", due_date: null, calculation_error: "private_error" },
+  ])("refuse un calcul incohérent : %j", (value) => expect(() => parseSchedule(value)).toThrow());
+});

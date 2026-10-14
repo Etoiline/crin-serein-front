@@ -129,6 +129,8 @@ export function useDeleteHorse(id: string) {
       client.removeQueries({ queryKey: horseKeys.care(ownerId, id) });
       // Les vues de tous les chevaux contiennent aussi ses soins supprimés en cascade.
       client.removeQueries({ queryKey: horseKeys.care(ownerId, "all") });
+      // Les échéances du compte comprennent aussi les rappels retirés par cascade.
+      client.removeQueries({ queryKey: [...horseKeys.all(ownerId), "reminders"] });
       client.setQueryData<Horse[]>(horseKeys.list(ownerId), (previous) =>
         previous?.filter((horse) => horse.id !== id),
       );

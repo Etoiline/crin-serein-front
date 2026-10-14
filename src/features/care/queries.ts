@@ -2,6 +2,7 @@
  * Isoler les historiques par compte, cheval, type et recherche et confirmer les écritures.
  * Les réponses tardives ne doivent pas recréer de cache après déconnexion ou
  * navigation ; une mutation n'est jamais rejouée automatiquement.
+ * Les écritures rechargent aussi les rappels calculés depuis cet historique.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
@@ -125,6 +126,7 @@ export function useSaveCareEvent(
       await Promise.all([
         client.cancelQueries(affected),
         client.cancelQueries({ queryKey: detailKey, exact: true }),
+        client.cancelQueries({ queryKey: [...horseKeys.all(ownerId), "reminders"] }),
       ]);
       if (!isCurrent()) return;
       client.setQueryData(detailKey, care);
@@ -144,6 +146,7 @@ export function useSaveCareEvent(
       }
       void client.invalidateQueries(affected);
       void client.invalidateQueries({ queryKey: detailKey, exact: true });
+      void client.invalidateQueries({ queryKey: [...horseKeys.all(ownerId), "reminders"] });
       toast.success(careId === undefined ? "Le soin a été ajouté." : "Le soin a été modifié.");
       done(care);
     },
@@ -164,6 +167,7 @@ export function useDeleteCareEvent(horseId: string, careId: string, done?: () =>
       await Promise.all([
         client.cancelQueries(affected),
         client.cancelQueries({ queryKey: detailKey, exact: true }),
+        client.cancelQueries({ queryKey: [...horseKeys.all(ownerId), "reminders"] }),
       ]);
       if (!isCurrent()) return;
       client.removeQueries({ queryKey: detailKey, exact: true });
@@ -171,6 +175,7 @@ export function useDeleteCareEvent(horseId: string, careId: string, done?: () =>
         previous?.filter((care) => care.id !== careId),
       );
       void client.invalidateQueries(affected);
+      void client.invalidateQueries({ queryKey: [...horseKeys.all(ownerId), "reminders"] });
       toast.success("Le soin a été supprimé.");
       done?.();
     },

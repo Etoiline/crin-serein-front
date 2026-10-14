@@ -1,0 +1,397 @@
+/**
+ * Contrôler les rappels reçus et les créer avec le transport privé et le CSRF communs.
+ * Une échéance et une fréquence restent distinctes des soins effectivement réalisés.
+ */
+import { ApiError, deleteApiJson, getApiJson, postApiJson, putApiJson } from "../../lib/api/client";
+import { isCalendarDate } from "../horses/api";
+
+export const FREQUENCY_UNITS = {
+  days: "jours",
+  weeks: "semaines",
+  months: "mois",
+  years: "ans",
+} as const;
+export type FrequencyUnit = keyof typeof FREQUENCY_UNITS;
+export const ALL_HORSES = "all";
+
+/** Accorder les unités affichées avec la durée choisie. */
+export function frequencyUnitLabel(unit: FrequencyUnit, count: number): string {
+  const singular = { days: "jour", weeks: "semaine", months: "mois", years: "an" };
+  return count === 1 ? singular[unit] : FREQUENCY_UNITS[unit];
+}
+
+export interface ReminderInput {
+  care_type_id: string;
+  automatic: boolean;
+  due_date: string | null;
+  frequency_interval: number | null;
+  frequency_unit: FrequencyUnit | null;
+}
+
+export interface CareReminder extends ReminderInput {
+  id: string;
+  horse_id: string;
+  created_at: string;
+  updated_at: string;
+  last_care_date: string | null;
+  calculation_error: "date_out_of_range" | null;
+  source: "general" | "specific" | "punctual";
+  general_reminder_id: string | null;
+}
+
+export interface GeneralReminder {
+  id: string;
+  care_type_id: string;
+  frequency_interval: number;
+  frequency_unit: FrequencyUnit;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ReminderSchedule {
+  last_care_date: string | null;
+  due_date: string | null;
+  calculation_error: "date_out_of_range" | null;
+}
+
+export interface HorseReminderSchedule extends ReminderSchedule {
+  horse_id: string;
+  horse_name: string;
+  source: "general" | "specific";
+}
+
+const isUuid = (value: unknown): value is string =>
+  typeof value === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
+const unexpected = () => new ApiError("Le service Crin Serein a renvoyé une réponse inattendue.");
+const validDate = (value: unknown): value is string =>
+  isCalendarDate(value) && value >= "0001-01-01";
+
+/** Refuser une date sans soin de départ ou confondant attente et dépassement calendaire. */
+export function parseSchedule(value: unknown): ReminderSchedule {
+  if (typeof value !== "object" || value === null) throw unexpected();
+  const data = value as Record<string, unknown>;
+  if (
+    !(data.last_care_date === null || validDate(data.last_care_date)) ||
+    !(data.due_date === null || validDate(data.due_date)) ||
+    !(data.calculation_error === null || data.calculation_error === "date_out_of_range") ||
+    (data.last_care_date === null && (data.due_date !== null || data.calculation_error !== null)) ||
+    (data.last_care_date !== null &&
+      data.calculation_error === null &&
+      (data.due_date === null || data.due_date <= data.last_care_date)) ||
+    (data.calculation_error !== null && (data.due_date !== null || data.last_care_date === null))
+  )
+    throw unexpected();
+  return {
+    last_care_date: data.last_care_date as string | null,
+    due_date: data.due_date as string | null,
+    calculation_error: data.calculation_error as ReminderSchedule["calculation_error"],
+  };
+}
+
+/** Refuser une réponse partielle, un autre cheval ou une fréquence incomplète. */
+export function parseReminder(value: unknown, horseId?: string): CareReminder {
+  if (typeof value !== "object" || value === null) throw unexpected();
+  const data = value as Record<string, unknown>;
+  if (
+    !isUuid(data.id) ||
+    !isUuid(data.horse_id) ||
+    !isUuid(data.care_type_id) ||
+    (horseId !== undefined && data.horse_id !== horseId) ||
+    typeof data.automatic !== "boolean" ||
+    !["general", "specific", "punctual"].includes(String(data.source)) ||
+    !(data.general_reminder_id === null || isUuid(data.general_reminder_id)) ||
+    (data.source === "general" && (!data.automatic || !isUuid(data.general_reminder_id))) ||
+    (data.automatic === true && data.source === "punctual") ||
+    (data.automatic === false &&
+      (data.source !== "punctual" || data.general_reminder_id !== null)) ||
+    !(
+      (data.frequency_interval === null && data.frequency_unit === null) ||
+      (typeof data.frequency_interval === "number" &&
+        Number.isInteger(data.frequency_interval) &&
+        data.frequency_interval >= 1 &&
+        data.frequency_interval <= 999 &&
+        typeof data.frequency_unit === "string" &&
+        Object.hasOwn(FREQUENCY_UNITS, data.frequency_unit))
+    ) ||
+    typeof data.created_at !== "string" ||
+    !Number.isFinite(Date.parse(data.created_at)) ||
+    typeof data.updated_at !== "string" ||
+    !Number.isFinite(Date.parse(data.updated_at)) ||
+    Date.parse(data.updated_at) < Date.parse(data.created_at)
+  )
+    throw unexpected();
+  if (data.automatic) {
+    parseSchedule(data);
+    if (data.frequency_interval === null || data.frequency_unit === null) throw unexpected();
+  } else if (
+    !validDate(data.due_date) ||
+    data.last_care_date !== null ||
+    data.calculation_error !== null
+  )
+    throw unexpected();
+  return {
+    id: data.id,
+    horse_id: data.horse_id,
+    care_type_id: data.care_type_id,
+    automatic: data.automatic,
+    due_date: data.due_date as string | null,
+    last_care_date: data.last_care_date as string | null,
+    calculation_error: data.calculation_error as CareReminder["calculation_error"],
+    frequency_interval: data.frequency_interval as number | null,
+    frequency_unit: data.frequency_unit as FrequencyUnit | null,
+    created_at: data.created_at,
+    updated_at: data.updated_at,
+    source: data.source as CareReminder["source"],
+    general_reminder_id: data.general_reminder_id as string | null,
+  };
+}
+
+/** Garder les microsecondes lorsque deux échéances ont été ajoutées le même jour. */
+function creationInstant(value: string): bigint {
+  const fraction = (value.match(/\.(\d+)/)?.[1] ?? "").padEnd(6, "0");
+  return BigInt(Date.parse(value)) * 1000n + BigInt(fraction.slice(3, 6));
+}
+
+/** Afficher les dates les plus proches d'abord et garder l'ordre confirmé à égalité. */
+export function orderReminders(records: CareReminder[]): CareReminder[] {
+  return [...records].sort((left, right) => {
+    if (left.due_date !== right.due_date) {
+      if (left.due_date === null) return 1;
+      if (right.due_date === null) return -1;
+      return left.due_date < right.due_date ? -1 : 1;
+    }
+    const first = creationInstant(left.created_at),
+      second = creationInstant(right.created_at);
+    if (first !== second) return first < second ? -1 : 1;
+    return left.id < right.id ? -1 : left.id > right.id ? 1 : 0;
+  });
+}
+
+/** Consulter tous les chevaux du compte, ou appliquer les deux filtres en SQL. */
+export async function listReminders(horseId: string, typeId: string, signal?: AbortSignal) {
+  const params = new URLSearchParams();
+  if (horseId) params.set("horse_id", horseId);
+  if (typeId) params.set("care_type_id", typeId);
+  const result = await getApiJson(
+    "/care-reminders" + (params.size ? "?" + params.toString() : ""),
+    signal,
+  );
+  signal?.throwIfAborted();
+  if (!Array.isArray(result)) throw unexpected();
+  const reminders = result.map((value) => parseReminder(value, horseId || undefined));
+  if (
+    new Set(reminders.map((item) => item.id)).size !== reminders.length ||
+    reminders.some((item) => typeId && item.care_type_id !== typeId)
+  )
+    throw unexpected();
+  return orderReminders(reminders);
+}
+
+/** Confirmer seulement une échéance complète correspondant au formulaire envoyé. */
+export async function saveReminder(
+  horseId: string,
+  reminderId: string | undefined,
+  input: ReminderInput,
+): Promise<CareReminder> {
+  const path = `/horses/${encodeURIComponent(horseId)}/care-reminders`;
+  const saved = parseReminder(
+    reminderId
+      ? await putApiJson(`${path}/${encodeURIComponent(reminderId)}`, input)
+      : await postApiJson(path, input),
+    horseId,
+  );
+  if (
+    saved.care_type_id !== input.care_type_id ||
+    saved.automatic !== input.automatic ||
+    (!input.automatic && saved.due_date !== input.due_date) ||
+    (reminderId !== undefined && saved.id !== reminderId) ||
+    saved.frequency_interval !== input.frequency_interval ||
+    saved.frequency_unit !== input.frequency_unit
+  )
+    throw unexpected();
+  return saved;
+}
+
+/** Prévisualiser le calendrier du serveur avec un cache propre à tous les paramètres. */
+export async function previewReminder(
+  horseId: string,
+  typeId: string,
+  interval: number,
+  unit: FrequencyUnit,
+  signal?: AbortSignal,
+): Promise<ReminderSchedule> {
+  const params = new URLSearchParams({
+    care_type_id: typeId,
+    frequency_interval: String(interval),
+    frequency_unit: unit,
+  });
+  const value = await getApiJson(
+    `/horses/${encodeURIComponent(horseId)}/care-reminders/preview?${params.toString()}`,
+    signal,
+  );
+  signal?.throwIfAborted();
+  return parseSchedule(value);
+}
+
+/** Contrôler tous les aperçus du compte avant d'afficher une date par cheval. */
+export function parseAllSchedules(value: unknown): HorseReminderSchedule[] {
+  if (!Array.isArray(value)) throw unexpected();
+  const schedules = value.map((item) => {
+    if (
+      typeof item !== "object" ||
+      item === null ||
+      !isUuid(item.horse_id) ||
+      typeof item.horse_name !== "string" ||
+      !item.horse_name.trim() ||
+      item.horse_name.length > 100 ||
+      !["general", "specific"].includes(item.source)
+    )
+      throw unexpected();
+    return {
+      ...parseSchedule(item),
+      horse_id: item.horse_id as string,
+      horse_name: item.horse_name as string,
+      source: item.source as HorseReminderSchedule["source"],
+    };
+  });
+  if (new Set(schedules.map((item) => item.horse_id)).size !== schedules.length) throw unexpected();
+  return schedules;
+}
+
+/** Prévisualiser les chevaux actuels, chacun à partir de son dernier soin correspondant. */
+export async function previewAllReminders(
+  typeId: string,
+  interval: number,
+  unit: FrequencyUnit,
+  signal?: AbortSignal,
+): Promise<HorseReminderSchedule[]> {
+  const params = new URLSearchParams({
+    care_type_id: typeId,
+    frequency_interval: String(interval),
+    frequency_unit: unit,
+  });
+  const value = await getApiJson(`/care-reminders/preview?${params.toString()}`, signal);
+  signal?.throwIfAborted();
+  return parseAllSchedules(value);
+}
+
+/** Appliquer le réglage à tous les chevaux dans une seule écriture, sans série de POST partiels. */
+export async function saveAllReminders(
+  input: ReminderInput,
+  expectedHorseIds: string[],
+): Promise<CareReminder[]> {
+  if (!input.automatic || input.frequency_interval === null || input.frequency_unit === null)
+    throw unexpected();
+  const value = await postApiJson("/care-reminders/automatic", {
+    care_type_id: input.care_type_id,
+    frequency_interval: input.frequency_interval,
+    frequency_unit: input.frequency_unit,
+  });
+  if (typeof value !== "object" || value === null) throw unexpected();
+  const result = value as Record<string, unknown>;
+  const rule = parseGeneralReminder(result.rule);
+  if (
+    rule.care_type_id !== input.care_type_id ||
+    rule.frequency_interval !== input.frequency_interval ||
+    rule.frequency_unit !== input.frequency_unit
+  )
+    throw unexpected();
+  if (!Array.isArray(result.reminders) || result.reminders.length === 0) throw unexpected();
+  const reminders = result.reminders.map((item) => parseReminder(item));
+  if (
+    new Set(reminders.map((item) => item.id)).size !== reminders.length ||
+    new Set(reminders.map((item) => item.horse_id)).size !== reminders.length ||
+    expectedHorseIds.some((horseId) => !reminders.some((item) => item.horse_id === horseId)) ||
+    reminders.some(
+      (item) =>
+        !item.automatic ||
+        item.care_type_id !== input.care_type_id ||
+        item.general_reminder_id !== rule.id ||
+        (item.source === "general" &&
+          (item.frequency_interval !== input.frequency_interval ||
+            item.frequency_unit !== input.frequency_unit)),
+    )
+  )
+    throw unexpected();
+  return orderReminders(reminders);
+}
+
+/** Contrôler le réglage commun même lorsqu'aucun cheval ne l'utilise actuellement. */
+export function parseGeneralReminder(value: unknown): GeneralReminder {
+  if (typeof value !== "object" || value === null) throw unexpected();
+  const data = value as Record<string, unknown>;
+  if (
+    !isUuid(data.id) ||
+    !isUuid(data.care_type_id) ||
+    typeof data.frequency_interval !== "number" ||
+    !Number.isInteger(data.frequency_interval) ||
+    data.frequency_interval < 1 ||
+    data.frequency_interval > 999 ||
+    typeof data.frequency_unit !== "string" ||
+    !Object.hasOwn(FREQUENCY_UNITS, data.frequency_unit) ||
+    typeof data.created_at !== "string" ||
+    !Number.isFinite(Date.parse(data.created_at)) ||
+    typeof data.updated_at !== "string" ||
+    !Number.isFinite(Date.parse(data.updated_at)) ||
+    Date.parse(data.updated_at) < Date.parse(data.created_at)
+  )
+    throw unexpected();
+  return {
+    id: data.id,
+    care_type_id: data.care_type_id,
+    frequency_interval: data.frequency_interval,
+    frequency_unit: data.frequency_unit as FrequencyUnit,
+    created_at: data.created_at,
+    updated_at: data.updated_at,
+  };
+}
+
+/** Lire seulement les réglages généraux du compte identifié. */
+export async function listGeneralReminders(signal?: AbortSignal): Promise<GeneralReminder[]> {
+  const value = await getApiJson("/care-reminders/general", signal);
+  signal?.throwIfAborted();
+  if (!Array.isArray(value)) throw unexpected();
+  const rules = value.map(parseGeneralReminder);
+  if (
+    new Set(rules.map((rule) => rule.id)).size !== rules.length ||
+    new Set(rules.map((rule) => rule.care_type_id)).size !== rules.length
+  )
+    throw unexpected();
+  return rules;
+}
+
+/** Attendre le 204 avant de retirer un réglage et de publier sa désactivation. */
+export async function deleteReminder(horseId: string, reminderId: string): Promise<void> {
+  const result = await deleteApiJson(
+    horseId === ALL_HORSES
+      ? `/care-reminders/general/${encodeURIComponent(reminderId)}`
+      : `/horses/${encodeURIComponent(horseId)}/care-reminders/${encodeURIComponent(reminderId)}`,
+  );
+  if (result !== undefined) throw unexpected();
+}
+
+/** Rendre une fréquence naturelle et distinguer l'absence de répétition. */
+export function reminderFrequencyLabel(reminder: CareReminder): string {
+  const { frequency_interval: count, frequency_unit: unit } = reminder;
+  if (count === null || unit === null) return "Ponctuel";
+  if (reminder.automatic) {
+    return `${count} ${frequencyUnitLabel(unit, count)} après le dernier soin`;
+  }
+  if (count === 1)
+    return {
+      days: "Chaque jour",
+      weeks: "Chaque semaine",
+      months: "Chaque mois",
+      years: "Chaque année",
+    }[unit];
+  return `${unit === "weeks" ? "Toutes les" : "Tous les"} ${count} ${FREQUENCY_UNITS[unit]}`;
+}
+
+/** Comparer les dates calendaires sans décalage du fuseau, comme les contrats serveur. */
+export function reminderDateStatus(date: string, today = new Date().toISOString().slice(0, 10)) {
+  return date < today
+    ? { code: "late", label: "En retard" }
+    : date === today
+      ? { code: "today", label: "Aujourd’hui" }
+      : { code: "upcoming", label: "À venir" };
+}

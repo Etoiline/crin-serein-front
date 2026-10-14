@@ -14,6 +14,7 @@ import App from "../../app/App";
 import { ApiError, SESSION_EXPIRED_EVENT } from "../../lib/api/client";
 import type { AuthSession } from "../auth/api";
 import { AuthProvider } from "../auth/AuthProvider";
+import { reminderKeys } from "../reminders/queries";
 import { parseHorse } from "./api";
 import type { Horse } from "./api";
 import { horseKeys } from "./queries";
@@ -430,6 +431,7 @@ describe("Suppression des chevaux", () => {
     await user.click(trigger);
     const dialog = screen.getByRole("dialog", { name: "Supprimer « Serein » ?" });
     expect(dialog).toHaveTextContent("tout son historique de soins seront supprimés");
+    expect(dialog).toHaveTextContent("ses rappels");
     expect(dialog).toHaveTextContent("Cette action est définitive.");
     expect(within(dialog).getByRole("button", { name: "Annuler" })).toHaveFocus();
     await user.tab({ shift: true });
@@ -461,6 +463,8 @@ describe("Suppression des chevaux", () => {
     client.setQueryData(keptCare, []);
     const allCare = [...horseKeys.care(OWNER, "all"), "list", ""];
     client.setQueryData(allCare, []);
+    const allReminders = reminderKeys.list(OWNER, "", "");
+    client.setQueryData(allReminders, [{ horse_id: ID }]);
     const gate = deferred<void>();
     api.state.writeGate = gate.promise;
     await user.click(screen.getByRole("button", { name: "Supprimer définitivement" }));
@@ -483,6 +487,7 @@ describe("Suppression des chevaux", () => {
     expect(client.getQueryData(deletedCare)).toBeUndefined();
     expect(client.getQueryData(keptCare)).toEqual([]);
     expect(client.getQueryData(allCare)).toBeUndefined();
+    expect(client.getQueryData(allReminders)).toBeUndefined();
     expect(client.getQueryData(horseKeys.list(OWNER))).toEqual([other]);
     const request = api.calls.find((call) => call.options?.method === "DELETE");
     expect(request?.path).toBe(`/api/horses/${ID}`);

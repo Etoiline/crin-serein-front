@@ -133,6 +133,29 @@ vides, les protections, les paramètres d'adresse et les vérifications automati
 et manuelles. La page, ses filtres et le regroupement mensuel sont validés par
 l'utilisateur le 13 octobre 2026.
 
+## Configuration des rappels validée
+
+**Rappels**, demandé le 13 octobre 2026, ouvre la page privée `/rappels`, qui
+distingue désormais deux blocs : **Rappels automatiques**, calculés depuis le
+dernier soin, et **Rappels ponctuels**, enregistrés à une date choisie.
+Chacun possède son bouton d'ajout et son formulaire. Le formulaire automatique
+demande une durée en jours, semaines, mois ou années et affiche l'aperçu calculé ;
+le formulaire ponctuel demande uniquement la date, sans fréquence.
+**Tous les chevaux**, réservé au formulaire automatique, montre l'aperçu par
+cheval et enregistre une règle générale pour les chevaux actuels et futurs.
+Un réglage spécifique au cheval est prioritaire ; sa suppression réactive le
+réglage général actuel. La fiche du cheval possède un onglet **Rappels**,
+avec **Personnaliser** pour créer une exception et un filtre indépendant des soins.
+La page générale permet de modifier ou désactiver les **Réglages généraux**.
+**Configurer** modifie une règle automatique ; **Modifier** ajuste une date ponctuelle.
+Les deux listes trient leurs échéances et proposent
+des filtres combinés avec les états **En retard**, **Aujourd’hui** et **À venir**.
+Le brouillon reste disponible sur panne et le succès attend le serveur.
+Supprimer un cheval retire aussi ses rappels. La [documentation des rappels](../crin-serein-doc/rappels.md)
+précise les contrats, les migrations `0008_care_reminders`, `0009_automatic_reminders`
+et `0010_general_reminders` et les étapes
+suivantes. Cette mise en œuvre est validée par l'utilisateur le 14 octobre 2026.
+
 ## Démarrage local
 
 Utiliser Node.js 24, à partir de `24.15.0`, et pnpm `12.4.1`.

@@ -238,6 +238,16 @@
 
 /* Les colonnes deviennent une pile lisible sans réduire les cibles des actions. */
 @media (max-width: 600px) {
+  /* Trois onglets restent visibles, y compris sur un écran étroit. */
+  .horse-tabs {
+    gap: 0;
+  }
+  .horse-tab {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding-inline: 8px;
+    font-size: 14px;
+  }
   .horse-list,
   .horse-form-columns,
   .horse-details {

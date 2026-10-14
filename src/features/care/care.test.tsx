@@ -15,6 +15,7 @@ import type { AuthSession } from "../auth/api";
 import { AuthProvider } from "../auth/AuthProvider";
 import type { Horse } from "../horses/api";
 import { horseKeys } from "../horses/queries";
+import { reminderKeys } from "../reminders/queries";
 import {
   carePriceLabel,
   getCareEvent,
@@ -166,6 +167,7 @@ function server(initial: CareEvent[] = []) {
       );
     if (path === "/api/auth/me") return state.session ? Response.json(state.session) : failure(401);
     if (path === "/api/auth/csrf") return Response.json({ csrf_token: CSRF });
+    if (path === "/api/care-reminders") return Response.json([]);
     if (path === "/api/auth/logout") {
       state.session = null;
       return new Response(null, { status: 204 });
@@ -361,6 +363,9 @@ describe("Onglet soins de la fiche cheval", () => {
     await user.click(informations);
     expect(screen.queryByRole("form", { name: "Ajouter un soin" })).not.toBeInTheDocument();
     await user.keyboard("{End}");
+    expect(screen.getByRole("tab", { name: "Rappels" })).toHaveFocus();
+    expect(screen.getByRole("tab", { name: "Rappels" })).toHaveAttribute("aria-selected", "true");
+    await user.keyboard("{ArrowLeft}");
     expect(screen.getByLabelText(/Notes/)).toHaveValue("Brouillon conservé");
     await user.click(screen.getByRole("button", { name: "Annuler" }));
     screen.getByRole("tab", { name: "Soins" }).focus();
@@ -375,6 +380,8 @@ describe("Onglet soins de la fiche cheval", () => {
     const client = renderApp(`/mes-chevaux/${HORSE}?onglet=soins`);
     const user = await openForm("cure");
     client.setQueryData(careKeys.history(OWNER, ""), []);
+    const remindersKey = reminderKeys.list(OWNER, "", "");
+    client.setQueryData(remindersKey, []);
     await user.type(screen.getByLabelText(/Prix/), "45,50");
     await user.click(screen.getByRole("button", { name: "Enregistrer le soin" }));
     expect(await screen.findByText(/45,50/)).toBeInTheDocument();
@@ -388,6 +395,7 @@ describe("Onglet soins de la fiche cheval", () => {
       HORSE,
     );
     expect(screen.getByRole("tab", { name: "Soins" })).toHaveAttribute("aria-selected", "true");
+    expect(client.getQueryState(remindersKey)?.isInvalidated).toBe(true);
   });
 
   it("ouvre le détail depuis la liste du cheval pour modifier et supprimer un soin", async () => {
@@ -632,6 +640,8 @@ describe("Vue globale des soins", () => {
     await screen.findByRole("list", { name: "Historique des soins" });
     client.setQueryData(careKeys.history(OWNER, HORSE), [first]);
     client.setQueryData(careKeys.history(OWNER, SECOND_HORSE), [second]);
+    const remindersKey = reminderKeys.list(OWNER, "", "");
+    client.setQueryData(remindersKey, []);
     const user = userEvent.setup();
     await user.click(screen.getByRole("link", { name: /Voir le soin Maréchal.*pour Serein/ }));
     await screen.findByRole("button", { name: "Modifier le soin" });
@@ -645,6 +655,7 @@ describe("Vue globale des soins", () => {
     expect(client.getQueryData(careKeys.history(OWNER, ""))).toEqual([second]);
     expect(client.getQueryData(careKeys.history(OWNER, HORSE))).toEqual([]);
     expect(client.getQueryData(careKeys.history(OWNER, SECOND_HORSE))).toEqual([second]);
+    expect(client.getQueryState(remindersKey)?.isInvalidated).toBe(true);
   });
 });
 
@@ -728,6 +739,14 @@ describe("Détail d’un soin", () => {
     const modify = await screen.findByRole("button", { name: "Modifier le soin" });
     client.setQueryData(careKeys.history(OWNER, ""), [initial]);
     client.setQueryData(careKeys.history(OWNER, HORSE, typeId("marechal")), [initial]);
+    const remindersKey = reminderKeys.list(OWNER, "", "");
+    const previewKey = reminderKeys.preview(OWNER, HORSE, typeId("marechal"), 6, "weeks");
+    client.setQueryData(remindersKey, []);
+    client.setQueryData(previewKey, {
+      last_care_date: "2020-01-01",
+      due_date: "2020-02-12",
+      calculation_error: null,
+    });
     await user.click(modify);
     expect(screen.getByLabelText("Cheval du soin")).toBeDisabled();
     expect(screen.getByLabelText(/Notes/)).toHaveValue("Avant modification");
@@ -742,6 +761,8 @@ describe("Détail d’un soin", () => {
     await user.type(screen.getByLabelText(/Prix/), "120,30");
     await user.click(screen.getByRole("button", { name: "Enregistrer les modifications" }));
     expect(await screen.findByRole("heading", { name: "Vaccin", level: 1 })).toBeInTheDocument();
+    expect(client.getQueryState(remindersKey)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(previewKey)?.isInvalidated).toBe(true);
     expect(screen.getByText(/120,30/)).toBeInTheDocument();
     expect(client.getQueryData<CareEvent>(careKeys.detail(OWNER, HORSE, CARE))?.price).toBe(
       "120.30",

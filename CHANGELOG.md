@@ -1,5 +1,7 @@
 # Changelog
 
+- Add a private reminders page with separate automatic and one-off sections, combined filters, previews, and confirmed configuration.
+- Add horse reminder tabs, general rules for all current and future horses, and specific overrides with automatic fallback after deletion.
 - Add a private expenses page with monthly charts, exact euro totals, and combined horse, care type, and year filters.
 - Provide accessible monthly details, distinguish free care from missing prices, and clear stale account caches after logout.
 - Add care text search across notes, products, and professionals with combined filters, delayed reads, and preserved navigation.

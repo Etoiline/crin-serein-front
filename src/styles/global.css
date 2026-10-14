@@ -22,7 +22,8 @@
 }
 body {
   margin: 0;
-  min-width: 320px;
+  /* Le minimum s'adapte aussi à la largeur retirée par une barre de défilement. */
+  min-width: min(320px, 100%);
 }
 button,
 a {
@@ -445,7 +446,8 @@ h1 {
 .account-page h1,
 .horse-page h1,
 .care-page h1,
-.expenses-page h1 {
+.expenses-page h1,
+.reminders-page h1 {
   font-size: clamp(36px, 5vw, 58px);
 }
 /* Les actions à droite se centrent sur le titre, même lorsqu'il occupe plusieurs lignes. */

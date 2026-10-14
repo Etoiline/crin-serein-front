@@ -22,6 +22,7 @@ import { ApiStatus } from "../features/connection/ApiStatus";
 import { CarePage } from "../features/care/CarePage";
 import { CareDetailPage } from "../features/care/CareDetailPage";
 import { ExpensesPage } from "../features/expenses/ExpensesPage";
+import { RemindersPage } from "../features/reminders/RemindersPage";
 import {
   HorseCreatePage,
   HorseDetailPage,
@@ -142,6 +143,7 @@ function AppContent() {
               <>
                 <NavLink to="/mes-chevaux">Mes chevaux</NavLink>
                 <NavLink to="/soins">Soins</NavLink>
+                <NavLink to="/rappels">Rappels</NavLink>
                 <NavLink to="/depenses">Dépenses</NavLink>
                 <NavLink to="/mon-compte">Mon compte</NavLink>
                 <button
@@ -207,6 +209,7 @@ function AppContent() {
             {/* replace évite de laisser une page privée inaccessible dans l'historique
                 après un refus de session. Le contenu utilise uniquement l'identité API. */}
             <Route element={<AccountPages />}>
+              <Route path="/rappels" element={<RemindersPage />} />
               <Route path="/depenses" element={<ExpensesPage />} />
               <Route path="/soins" element={<CarePage />} />
               <Route path="/soins/:horseId" element={<CarePage />} />

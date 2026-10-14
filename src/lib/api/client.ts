@@ -58,6 +58,9 @@ const publicMessages: Record<string, string> = {
   email_unavailable: "Le service email est momentanément indisponible. Réessayez plus tard.",
   horse_not_found: "Ce cheval est introuvable ou vous n’avez pas accès à sa fiche.",
   care_not_found: "Ce soin est introuvable ou vous n’avez pas accès à son historique.",
+  reminder_not_found: "Ce rappel est introuvable ou vous n’avez pas accès à ses informations.",
+  reminder_already_configured:
+    "Un rappel automatique existe déjà pour ce cheval et ce type de soin. Modifiez son réglage dans la liste.",
 };
 
 // Le transport signale une session refusée sans importer React ni son contexte.
@@ -115,6 +118,7 @@ export async function requestApiJson(
         path === "/horses" ||
         path === "/care-types" ||
         path.startsWith("/care-events") ||
+        path.startsWith("/care-reminders") ||
         path.startsWith("/horses/") ||
         response.status === 401
           ? await response.json().catch(() => undefined)
@@ -145,19 +149,28 @@ export async function requestApiJson(
           ? error.fields.filter(
               (field): field is string =>
                 typeof field === "string" &&
-                ((path.startsWith("/horses/") && path.includes("/care-events")) ||
-                path.startsWith("/care-events")
+                (path.startsWith("/care-reminders") || path.includes("/care-reminders")
                   ? [
                       "horse_id",
                       "care_type_id",
-                      "care_date",
-                      "end_date",
-                      "professional",
-                      "product",
-                      "notes",
-                      "price",
+                      "automatic",
+                      "due_date",
+                      "frequency_interval",
+                      "frequency_unit",
                     ]
-                  : ["name", "birth_date", "birth_year", "sex", "breed", "notes"]
+                  : (path.startsWith("/horses/") && path.includes("/care-events")) ||
+                      path.startsWith("/care-events")
+                    ? [
+                        "horse_id",
+                        "care_type_id",
+                        "care_date",
+                        "end_date",
+                        "professional",
+                        "product",
+                        "notes",
+                        "price",
+                      ]
+                    : ["name", "birth_date", "birth_year", "sex", "breed", "notes"]
                 ).includes(field),
             )
           : [];
