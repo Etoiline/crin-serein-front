@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import App from "../../app/App";
 import { AuthProvider } from "../auth/AuthProvider";
@@ -15,6 +15,7 @@ import type { Horse } from "../horses/api";
 import type { CareReminder, ReminderInput, ReminderSchedule, GeneralReminder } from "./api";
 import { ALL_HORSES } from "./api";
 import { reminderKeys } from "./queries";
+import { calendarMonthLabel, calendarToday } from "./calendar";
 
 const OWNER = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const HORSE = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -386,7 +387,300 @@ const writes = (api: ReturnType<typeof server>) =>
     (call) => call.path.endsWith("/care-reminders") && call.options?.method === "POST",
   );
 
-describe("Rappels de soins séparés", () => {
+// jsdom simule seulement l'ouverture native ; le navigateur vérifie aussi le fond inactif et Échap.
+beforeAll(() => {
+  Object.defineProperties(HTMLDialogElement.prototype, {
+    showModal: {
+      configurable: true,
+      value(this: HTMLDialogElement) {
+        this.setAttribute("open", "");
+      },
+    },
+    close: {
+      configurable: true,
+      value(this: HTMLDialogElement) {
+        this.removeAttribute("open");
+      },
+    },
+  });
+});
+
+describe("Rappels de soins", () => {
+  it("regroupe les échéances du même jour dans une liste commune et conserve les règles sans date", async () => {
+    const specific = reminder(1, {
+      automatic: true,
+      frequency_interval: 6,
+      frequency_unit: "weeks",
+      last_care_date: "2026-09-03",
+      due_date: "2026-10-15",
+    });
+    const manual = reminder(2, { care_type_id: OTHER_TYPE, due_date: "2026-10-29" });
+    const otherManual = reminder(3, {
+      care_type_id: OTHER_TYPE,
+      horse_id: OTHER_HORSE,
+      due_date: "2026-10-29",
+    });
+    const waiting = reminder(4, {
+      automatic: true,
+      care_type_id: OTHER_TYPE,
+      horse_id: OTHER_HORSE,
+      due_date: null,
+      frequency_interval: 1,
+      frequency_unit: "years",
+    });
+    const api = server([specific, manual, otherManual, waiting]);
+    api.state.general = [
+      {
+        id: "11111111-1111-4111-8111-111111111111",
+        care_type_id: TYPE,
+        frequency_interval: 8,
+        frequency_unit: "weeks",
+        created_at: "2020-01-01T10:00:00Z",
+        updated_at: "2020-01-01T10:00:00Z",
+      },
+    ];
+    for (const horseId of [HORSE, OTHER_HORSE])
+      api.state.schedules[`${horseId}|${TYPE}|8|weeks`] = {
+        last_care_date: "2026-09-03",
+        due_date: "2026-10-29",
+        calculation_error: null,
+      };
+    renderApp("/rappels?vue=calendrier&mois=2026-10");
+    const user = userEvent.setup();
+    const grid = await screen.findByRole("table", {
+      name: "Calendrier des rappels — Octobre 2026",
+    });
+    expect(screen.getByText("4 rappels ce mois-ci")).toBeInTheDocument();
+    const day = within(grid).getByRole("button", {
+      name: "Voir les rappels du jeudi 29 octobre 2026 : 3 rappels",
+    });
+    const more = within(grid).getByRole("link", {
+      name: "+ 1 autre : tous les rappels du jeudi 29 octobre 2026",
+    });
+    expect(more).toHaveTextContent("+ 1 autre");
+    expect(more.closest("button")).toBeNull();
+    await user.click(day);
+    const agenda = screen.getByRole("region", { name: "Rappels du jeudi 29 octobre 2026" });
+    const list = within(agenda).getByRole("list", { name: "Rappels" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(3);
+    expect(within(list).getAllByText("Automatique", { exact: true })).toHaveLength(1);
+    expect(within(list).getAllByText("Ponctuel", { exact: true })).toHaveLength(2);
+    expect(
+      within(list).getByRole("button", { name: "Personnaliser le rappel Maréchal de Aurore" }),
+    ).toBeInTheDocument();
+    expect(
+      within(list).queryByRole("button", { name: "Personnaliser le rappel Maréchal de Serein" }),
+    ).not.toBeInTheDocument();
+    more.focus();
+    await user.keyboard("{Enter}");
+    const dialog = screen.getByRole("dialog", { name: "Rappels du jeudi 29 octobre 2026" });
+    expect(dialog).toHaveAttribute("open");
+    const all = within(dialog).getByRole("list", { name: "Rappels" });
+    expect(within(all).getAllByRole("listitem")).toHaveLength(3);
+    expect(within(all).getAllByText("Automatique", { exact: true })).toHaveLength(1);
+    expect(within(all).getAllByText("Ponctuel", { exact: true })).toHaveLength(2);
+    const close = within(dialog).getByRole("button", { name: "Fermer" });
+    expect(close).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(within(all).getAllByRole("button").at(-1)).toHaveFocus();
+    await user.tab();
+    expect(close).toHaveFocus();
+    await user.click(close);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(more).toHaveFocus();
+    await user.click(more);
+    fireEvent(screen.getByRole("dialog"), new Event("cancel", { cancelable: true }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(more).toHaveFocus();
+    await user.click(
+      within(grid).getByRole("button", {
+        name: "Voir les rappels du jeudi 15 octobre 2026 : 1 rappel",
+      }),
+    );
+    expect(
+      screen.getByRole("region", { name: "Rappels du jeudi 15 octobre 2026" }),
+    ).toHaveTextContent("Automatique");
+    await user.click(screen.getByText("1 rappel sans date"));
+    expect(await screen.findByText("En attente du premier soin")).toBeVisible();
+    expect(writes(api)).toHaveLength(0);
+  });
+
+  it("ouvre tous les rappels filtrés du cheval dans la modale puis leur formulaire sans perdre le contexte", async () => {
+    const records = [1, 2, 3].map((index) => reminder(index, { due_date: "2026-10-29" }));
+    const api = server([
+      ...records,
+      reminder(4, { horse_id: OTHER_HORSE, due_date: "2026-10-29" }),
+      reminder(5, { care_type_id: OTHER_TYPE, due_date: "2026-10-29" }),
+      reminder(6, { due_date: "2026-10-30" }),
+    ]);
+    renderApp(
+      `/mes-chevaux/${HORSE}?onglet=rappels&rappel_vue=calendrier&rappel_mois=2026-10&rappel_type=${TYPE}`,
+    );
+    const more = await screen.findByRole("link", {
+      name: "+ 1 autre : tous les rappels du jeudi 29 octobre 2026",
+    });
+    const user = userEvent.setup();
+    await user.click(more);
+    const dialog = screen.getByRole("dialog", { name: "Rappels du jeudi 29 octobre 2026" });
+    const list = within(dialog).getByRole("list", { name: "Rappels" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(3);
+    expect(list).not.toHaveTextContent("Aurore");
+    expect(list).not.toHaveTextContent("Vaccin");
+    expect(within(list).queryByText("Cheval", { exact: true })).not.toBeInTheDocument();
+    expect(list).not.toHaveTextContent("30 octobre 2026");
+    await user.click(within(list).getAllByRole("button")[0]!);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("form", { name: "Modifier le rappel ponctuel" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Cheval concerné")).toHaveValue(HORSE);
+    expect(screen.getByLabelText("Cheval concerné")).toBeDisabled();
+    expect(screen.getByLabelText("Date du prochain soin")).toHaveValue("2026-10-29");
+    expect(more).toHaveAttribute("aria-disabled", "true");
+    await user.click(more);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Annuler" }));
+    expect(more).toHaveFocus();
+    expect(screen.getByTestId("reminder-route")).toHaveTextContent(
+      `rappel_mois=2026-10&rappel_type=${TYPE}`,
+    );
+    expect(writes(api)).toHaveLength(0);
+  });
+
+  it("conserve le mois et la vue en combinant les filtres, navigue entre années puis revient à aujourd’hui", async () => {
+    server([reminder(1, { care_type_id: OTHER_TYPE, due_date: "2027-01-04" })]);
+    renderApp(`/rappels?vue=calendrier&mois=2026-12&cheval=${HORSE}&type=${OTHER_TYPE}`);
+    const user = userEvent.setup();
+    await screen.findByRole("table", { name: "Calendrier des rappels — Décembre 2026" });
+    await user.click(screen.getByRole("button", { name: "Mois suivant" }));
+    expect(
+      screen.getByRole("table", { name: "Calendrier des rappels — Janvier 2027" }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Filtrer les rappels par cheval")).toHaveValue(HORSE);
+    expect(screen.getByLabelText("Filtrer les rappels par type")).toHaveValue(OTHER_TYPE);
+    expect(screen.getByText("1 rappel ce mois-ci")).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Filtrer les rappels par cheval"), OTHER_HORSE);
+    expect(
+      await screen.findByText("Aucun rappel pour ce mois avec les filtres actuels."),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Réinitialiser les filtres" }));
+    await screen.findByText("1 rappel ce mois-ci");
+    expect(screen.getByTestId("reminder-route")).toHaveTextContent("vue=calendrier&mois=2027-01");
+    await user.click(screen.getByRole("button", { name: "Liste" }));
+    expect(await screen.findByRole("list", { name: "Rappels" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Calendrier" }));
+    expect(
+      screen.getByRole("table", { name: "Calendrier des rappels — Janvier 2027" }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Aujourd’hui" }));
+    expect(
+      screen.getByRole("table", {
+        name: `Calendrier des rappels — ${calendarMonthLabel(calendarToday().slice(0, 7))}`,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: new RegExp(`Voir les rappels du .* : 0 rappels`),
+        current: "date",
+      }),
+    ).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("ajoute puis déplace un rappel depuis le calendrier de la fiche sans perdre les filtres des soins", async () => {
+    const api = server();
+    renderApp(
+      `/mes-chevaux/${HORSE}?onglet=rappels&type=${TYPE}&q=notes&rappel_vue=calendrier&rappel_mois=2026-10&rappel_type=${OTHER_TYPE}`,
+    );
+    await screen.findByRole("table", { name: "Calendrier des rappels — Octobre 2026" });
+    const user = await openForm();
+    expect(screen.getByLabelText("Cheval concerné")).toHaveValue(HORSE);
+    expect(screen.getByLabelText("Cheval concerné")).toBeDisabled();
+    expect(screen.getByLabelText("Type de soin")).toHaveValue(OTHER_TYPE);
+    expect(screen.getByRole("button", { name: "Mois suivant" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Liste" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Date du prochain soin"), {
+      target: { value: "2026-10-29" },
+    });
+    await user.click(screen.getByRole("button", { name: "Enregistrer le rappel" }));
+    await screen.findByText("Le rappel a été ajouté.");
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Voir les rappels du jeudi 29 octobre 2026 : 1 rappel",
+      }),
+    );
+    const agenda = screen.getByRole("region", { name: "Rappels du jeudi 29 octobre 2026" });
+    expect(within(agenda).queryByText("Cheval", { exact: true })).not.toBeInTheDocument();
+    await user.click(
+      within(agenda).getByRole("button", { name: "Modifier le rappel Vaccin de Serein" }),
+    );
+    fireEvent.change(screen.getByLabelText("Date du prochain soin"), {
+      target: { value: "2026-11-01" },
+    });
+    await user.click(screen.getByRole("button", { name: "Enregistrer le rappel" }));
+    await screen.findByText("Le rappel a été modifié.");
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", {
+          name: "Voir les rappels du jeudi 29 octobre 2026 : 0 rappels",
+        }),
+      ).toBeInTheDocument(),
+    );
+    expect(screen.getByTestId("reminder-route")).toHaveTextContent(
+      `onglet=rappels&type=${TYPE}&q=notes&rappel_vue=calendrier&rappel_mois=2026-10`,
+    );
+    await user.click(screen.getByRole("button", { name: "Mois suivant" }));
+    expect(
+      screen.getByRole("button", {
+        name: "Voir les rappels du dimanche 1 novembre 2026 : 1 rappel",
+      }),
+    ).toBeInTheDocument();
+    expect(writes(api)).toHaveLength(1);
+    expect(
+      api.calls
+        .filter((call) => call.path === "/api/care-reminders")
+        .every((call) => new URLSearchParams(call.search).get("horse_id") === HORSE),
+    ).toBe(true);
+  });
+
+  it("masque le calendrier et les échéances en cache lorsqu’une lecture devient interdite", async () => {
+    const api = server([1, 2, 3].map((index) => reminder(index, { due_date: "2026-10-29" })));
+    const client = renderApp("/rappels?vue=calendrier&mois=2026-10");
+    await screen.findByRole("table", { name: "Calendrier des rappels — Octobre 2026" });
+    await userEvent
+      .setup()
+      .click(
+        screen.getByRole("link", { name: /autre : tous les rappels du jeudi 29 octobre 2026/ }),
+      );
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    api.state.failures["/api/care-reminders"] = 403;
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: reminderKeys.all(OWNER) });
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Vous n’avez pas accès à ces rappels.",
+    );
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: /Rappels du/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["0001-01", "Mois précédent"],
+    ["9999-12", "Mois suivant"],
+  ])("bloque la navigation au bord du calendrier : %s", async (month, button) => {
+    server();
+    renderApp(`/rappels?vue=calendrier&mois=${month}`);
+    await screen.findByRole("table");
+    expect(screen.getByRole("button", { name: button })).toBeDisabled();
+  });
+
+  it("remplace un mois invalide par le mois courant sans perdre les filtres", async () => {
+    server();
+    renderApp(`/rappels?vue=calendrier&mois=2026-99&cheval=${HORSE}`);
+    await screen.findByRole("table", {
+      name: `Calendrier des rappels — ${calendarMonthLabel(calendarToday().slice(0, 7))}`,
+    });
+    expect(screen.getByLabelText("Filtrer les rappels par cheval")).toHaveValue(HORSE);
+  });
+
   it("personnalise le rappel depuis l’onglet du cheval puis retrouve le réglage général après suppression", async () => {
     const api = server();
     const rule: GeneralReminder = {
@@ -416,8 +710,8 @@ describe("Rappels de soins séparés", () => {
       "aria-selected",
       "true",
     );
-    const list = await screen.findByRole("list", { name: "Rappels automatiques" });
-    expect(list).toHaveTextContent("Rappel général");
+    const list = await screen.findByRole("list", { name: "Rappels" });
+    expect(list).toHaveTextContent("Automatique");
     expect(list).toHaveTextContent("1 mars 2027");
     expect(within(list).queryByText("Cheval", { exact: true })).not.toBeInTheDocument();
     await user.click(
@@ -440,8 +734,8 @@ describe("Rappels de soins séparés", () => {
     expect(screen.getByTestId("reminder-route")).toHaveTextContent(
       `onglet=rappels&q=brouillon&type=${TYPE}`,
     );
-    const specificList = await screen.findByRole("list", { name: "Rappels automatiques" });
-    expect(specificList).toHaveTextContent("Rappel spécifique");
+    const specificList = await screen.findByRole("list", { name: "Rappels" });
+    expect(specificList).toHaveTextContent("Automatique");
     expect(specificList).toHaveTextContent("1 septembre 2026");
     await user.click(screen.getByRole("button", { name: "Configurer le rappel Vaccin de Serein" }));
     await user.click(screen.getByRole("button", { name: "Désactiver le rappel" }));
@@ -451,15 +745,13 @@ describe("Rappels de soins séparés", () => {
     await user.click(screen.getByRole("button", { name: "Confirmer la désactivation" }));
     await screen.findByText("Le rappel a été désactivé.");
     await waitFor(() =>
-      expect(screen.getByRole("list", { name: "Rappels automatiques" })).toHaveTextContent(
-        "Rappel général",
-      ),
+      expect(
+        screen.getByRole("button", { name: "Personnaliser le rappel Vaccin de Serein" }),
+      ).toBeInTheDocument(),
     );
-    expect(screen.getByRole("list", { name: "Rappels automatiques" })).toHaveTextContent(
-      "1 mars 2027",
-    );
+    expect(screen.getByRole("list", { name: "Rappels" })).toHaveTextContent("1 mars 2027");
     expect(
-      within(screen.getByRole("list", { name: "Rappels automatiques" })).getAllByRole("listitem"),
+      within(screen.getByRole("list", { name: "Rappels" })).getAllByRole("listitem"),
     ).toHaveLength(1);
     expect(
       api.calls
@@ -489,6 +781,7 @@ describe("Rappels de soins séparés", () => {
     ];
     renderApp();
     const user = userEvent.setup();
+    await user.click(await screen.findByText("Réglages généraux", { exact: true }));
     await user.click(
       await screen.findByRole("button", { name: "Configurer le rappel général Vaccin" }),
     );
@@ -509,12 +802,10 @@ describe("Rappels de soins séparés", () => {
     await waitFor(() => expect(api.state.general).toHaveLength(0));
     await waitFor(() =>
       expect(
-        within(screen.getByRole("list", { name: "Rappels automatiques" })).getAllByRole("listitem"),
+        within(screen.getByRole("list", { name: "Rappels" })).getAllByRole("listitem"),
       ).toHaveLength(1),
     );
-    expect(screen.getByRole("list", { name: "Rappels automatiques" })).toHaveTextContent(
-      "Rappel spécifique",
-    );
+    expect(screen.getByRole("list", { name: "Rappels" })).toHaveTextContent("Automatique");
   });
   it("configure tous les chevaux avec un seul POST et une date calculée pour chacun", async () => {
     const existing = reminder(1, {
@@ -566,8 +857,8 @@ describe("Rappels de soins séparés", () => {
     expect(api.state.records.find((item) => item.id === existing.id)!.frequency_unit).toBe("weeks");
     expect(api.state.records.find((item) => item.id === manual.id)).toEqual(manual);
     expect(screen.getByLabelText("Filtrer les rappels par cheval")).toHaveValue("");
-    const list = await screen.findByRole("list", { name: "Rappels automatiques" });
-    expect(within(list).getAllByRole("listitem")).toHaveLength(2);
+    const list = await screen.findByRole("list", { name: "Rappels" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(3);
     expect(list).toHaveTextContent("Serein");
     expect(list).toHaveTextContent("Aurore");
   });
@@ -659,7 +950,7 @@ describe("Rappels de soins séparés", () => {
     expect(screen.queryByText(/Le rappel général a été enregistré/)).not.toBeInTheDocument();
   });
 
-  it("sépare les dates ponctuelles des règles automatiques même pour le même cheval et type", async () => {
+  it("mélange les deux modes par échéance pour le même cheval et type, avec des lignes cliquables", async () => {
     server([
       reminder(1, {
         automatic: true,
@@ -671,28 +962,51 @@ describe("Rappels de soins séparés", () => {
       }),
       reminder(2, {
         care_type_id: OTHER_TYPE,
-        due_date: "2099-10-20",
+        due_date: "2026-10-20",
         frequency_interval: 6,
         frequency_unit: "weeks",
       }),
+      reminder(3, {
+        automatic: true,
+        care_type_id: TYPE,
+        frequency_interval: 1,
+        frequency_unit: "years",
+        last_care_date: "2026-03-01",
+        due_date: "2027-03-01",
+      }),
     ]);
     renderApp();
-    const automatic = await screen.findByRole("list", { name: "Rappels automatiques" });
-    const punctual = screen.getByRole("list", { name: "Rappels ponctuels" });
-    expect(automatic).toHaveTextContent("1 an après le dernier soin");
-    expect(automatic).not.toHaveTextContent("20 octobre 2099");
-    expect(punctual).toHaveTextContent("20 octobre 2099");
-    expect(punctual).not.toHaveTextContent("Fréquence");
-    expect(punctual).not.toHaveTextContent("6 semaines");
+    const list = await screen.findByRole("list", { name: "Rappels" });
+    const rows = within(list).getAllByRole("listitem");
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toHaveTextContent("28 février 2025");
+    expect(rows[0]).toHaveTextContent("Automatique");
+    expect(rows[1]).toHaveTextContent("20 octobre 2026");
+    expect(rows[1]).toHaveTextContent("Ponctuel");
+    expect(rows[2]).toHaveTextContent("1 mars 2027");
+    expect(rows[2]).toHaveTextContent("Automatique");
+    expect(list).not.toHaveTextContent("Fréquence");
     expect(
-      screen.getByRole("heading", { name: "Rappels automatiques", level: 2 }),
-    ).toBeInTheDocument();
+      screen.queryByRole("heading", { name: /Rappels automatiques|Rappels ponctuels/ }),
+    ).not.toBeInTheDocument();
+    const user = userEvent.setup();
+    const automaticRow = within(rows[0]!).getByRole("button", {
+      name: "Configurer le rappel Vaccin de Serein",
+    });
+    automaticRow.focus();
+    await user.keyboard("{Enter}");
     expect(
-      screen.getByRole("heading", { name: "Rappels ponctuels", level: 2 }),
+      screen.getByRole("form", { name: "Configurer le rappel automatique" }),
     ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Annuler" }));
+    expect(automaticRow).toHaveFocus();
+    await user.click(
+      within(rows[1]!).getByRole("button", { name: "Modifier le rappel Vaccin de Serein" }),
+    );
+    expect(screen.getByRole("form", { name: "Modifier le rappel ponctuel" })).toBeInTheDocument();
   });
 
-  it("applique les filtres aux deux blocs et garde leurs états vides et ajouts distincts", async () => {
+  it("filtre la liste commune, préremplit les deux ajouts et affiche un seul état vide", async () => {
     server([
       reminder(1, {
         automatic: true,
@@ -704,25 +1018,34 @@ describe("Rappels de soins séparés", () => {
       reminder(3, { horse_id: OTHER_HORSE, care_type_id: OTHER_TYPE }),
     ]);
     renderApp();
-    await screen.findByRole("list", { name: "Rappels automatiques" });
+    await screen.findByRole("list", { name: "Rappels" });
     const user = userEvent.setup();
     await user.selectOptions(screen.getByLabelText("Filtrer les rappels par cheval"), OTHER_HORSE);
     await user.selectOptions(screen.getByLabelText("Filtrer les rappels par type"), OTHER_TYPE);
-    await screen.findByText("Aucun rappel automatique pour cette sélection.");
-    expect(screen.queryByRole("list", { name: "Rappels automatiques" })).not.toBeInTheDocument();
-    expect(screen.getByRole("list", { name: "Rappels ponctuels" })).toHaveTextContent("Aurore");
+    const list = await screen.findByRole("list", { name: "Rappels" });
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole("list", { name: "Rappels" })).getAllByRole("listitem"),
+      ).toHaveLength(1),
+    );
+    expect(list).toHaveTextContent("Aurore");
+    expect(list).not.toHaveTextContent("Serein");
     await openForm(true);
     expect(screen.getByLabelText("Cheval concerné")).toHaveValue(OTHER_HORSE);
     expect(screen.getByLabelText("Type de soin")).toHaveValue(OTHER_TYPE);
     expect(screen.queryByLabelText("Date du prochain soin")).not.toBeInTheDocument();
     expect(
-      within(screen.getByRole("region", { name: "Rappels automatiques" })).getByRole("form", {
+      screen.getByRole("form", {
         name: "Ajouter un rappel automatique",
       }),
     ).toBeInTheDocument();
     expect(
-      within(screen.getByRole("region", { name: "Rappels ponctuels" })).queryByRole("form"),
+      screen.queryByRole("form", { name: "Ajouter un rappel ponctuel" }),
     ).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Annuler" }));
+    await user.selectOptions(screen.getByLabelText("Filtrer les rappels par type"), TYPE);
+    expect(await screen.findByText("Aucun rappel pour cette sélection.")).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Rappels" })).not.toBeInTheDocument();
   });
 
   it("prévisualise puis enregistre un vaccin un an après le dernier soin sans date saisie", async () => {
@@ -751,10 +1074,10 @@ describe("Rappels de soins séparés", () => {
       frequency_interval: 1,
       frequency_unit: "years",
     });
-    const list = await screen.findByRole("list", { name: "Rappels automatiques" });
-    expect(list).toHaveTextContent("1 an après le dernier soin");
+    const list = await screen.findByRole("list", { name: "Rappels" });
+    expect(list).toHaveTextContent("Automatique");
     expect(list).toHaveTextContent("28 février 2025");
-    expect(list).toHaveTextContent("Dernier soin : 29 février 2024");
+    expect(api.state.records[0]!.frequency_interval).toBe(1);
     expect(api.state.records).toHaveLength(1);
   });
 
@@ -783,7 +1106,7 @@ describe("Rappels de soins séparés", () => {
     expect(screen.queryByText("1 janvier 2025")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Enregistrer le rappel" }));
     await screen.findByText("Le rappel a été ajouté.");
-    expect(screen.getByRole("list", { name: "Rappels automatiques" })).toHaveTextContent(
+    expect(screen.getByRole("list", { name: "Rappels" })).toHaveTextContent(
       "En attente du premier soin",
     );
     expect(api.state.records[0]!.horse_id).toBe(OTHER_HORSE);
@@ -851,9 +1174,7 @@ describe("Rappels de soins séparés", () => {
     expect(api.state.records).toHaveLength(1);
     expect(api.state.records[0]!.id).toBe(saved.id);
     expect(client.getQueryData(reminderKeys.list(OWNER, "", OTHER_TYPE))).toEqual([]);
-    expect(await screen.findByRole("list", { name: "Rappels automatiques" })).toHaveTextContent(
-      "6 mois après le dernier soin",
-    );
+    expect(await screen.findByRole("list", { name: "Rappels" })).toHaveTextContent("Automatique");
   });
 
   it("attend la désactivation confirmée et conserve les autres rappels", async () => {
@@ -869,7 +1190,7 @@ describe("Rappels de soins séparés", () => {
     await user.click(screen.getByRole("button", { name: "Confirmer la désactivation" }));
     await screen.findByRole("alert");
     expect(api.state.records).toHaveLength(2);
-    expect(screen.getByRole("list", { name: "Rappels ponctuels" })).toHaveTextContent("Serein");
+    expect(screen.getByRole("list", { name: "Rappels" })).toHaveTextContent("Serein");
     api.state.writeFailure = 0;
     const gate = deferred();
     api.state.writeGate = gate.promise;
@@ -879,7 +1200,7 @@ describe("Rappels de soins séparés", () => {
     await act(async () => gate.resolve());
     await screen.findByText("Le rappel a été désactivé.");
     expect(api.state.records).toHaveLength(1);
-    expect(screen.getByRole("list", { name: "Rappels ponctuels" })).not.toHaveTextContent("Serein");
+    expect(screen.getByRole("list", { name: "Rappels" })).not.toHaveTextContent("Serein");
   });
 
   it("conserve le réglage lorsqu'une autre règle automatique existe déjà", async () => {
@@ -938,7 +1259,7 @@ describe("Rappels de soins séparés", () => {
     await user.click(screen.getByRole("button", { name: "Enregistrer le rappel" }));
     await waitFor(() => expect(writes(api)).toHaveLength(1));
     expect(screen.queryByText("Le rappel a été ajouté.")).not.toBeInTheDocument();
-    expect(screen.queryByRole("list", { name: "Rappels ponctuels" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Rappels" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Annuler" })).toBeDisabled();
     expect(JSON.parse(String(writes(api)[0]!.options!.body))).toEqual({
       care_type_id: TYPE,
@@ -953,7 +1274,7 @@ describe("Rappels de soins séparés", () => {
     await act(async () => gate.resolve());
     await screen.findByText("Le rappel a été ajouté.");
     expect(screen.getByRole("button", { name: "Ajouter un rappel ponctuel" })).toHaveFocus();
-    const list = await screen.findByRole("list", { name: "Rappels ponctuels" });
+    const list = await screen.findByRole("list", { name: "Rappels" });
     expect(list).toHaveTextContent("Serein");
     expect(list).toHaveTextContent("31 décembre 2099");
     expect(within(list).queryByText("Fréquence")).not.toBeInTheDocument();
@@ -961,7 +1282,7 @@ describe("Rappels de soins séparés", () => {
     await user.click(screen.getByRole("link", { name: "Mon compte" }));
     await screen.findByRole("heading", { name: /^Bonjour/ });
     await user.click(screen.getByRole("link", { name: "Rappels" }));
-    expect(await screen.findByRole("list", { name: "Rappels ponctuels" })).toHaveTextContent(
+    expect(await screen.findByRole("list", { name: "Rappels" })).toHaveTextContent(
       "31 décembre 2099",
     );
   });
@@ -984,9 +1305,7 @@ describe("Rappels de soins séparés", () => {
     await user.selectOptions(screen.getByLabelText("Unité de fréquence"), "weeks");
     await user.click(screen.getByRole("button", { name: "Enregistrer le rappel" }));
     await screen.findByText("Le rappel a été ajouté.");
-    expect(screen.getByRole("list", { name: "Rappels automatiques" })).toHaveTextContent(
-      "6 semaines après le dernier soin",
-    );
+    expect(screen.getByRole("list", { name: "Rappels" })).toHaveTextContent("Automatique");
     expect(JSON.parse(String(writes(api)[0]!.options!.body)).frequency_unit).toBe("weeks");
   });
 
@@ -1018,13 +1337,11 @@ describe("Rappels de soins séparés", () => {
       reminder(2, { horse_id: OTHER_HORSE, care_type_id: OTHER_TYPE, due_date: "2020-01-01" }),
     ]);
     renderApp();
-    await screen.findByRole("list", { name: "Rappels ponctuels" });
+    await screen.findByRole("list", { name: "Rappels" });
     const user = userEvent.setup();
     await user.selectOptions(screen.getByLabelText("Filtrer les rappels par cheval"), OTHER_HORSE);
     await waitFor(() =>
-      expect(screen.getByRole("list", { name: "Rappels ponctuels" })).not.toHaveTextContent(
-        "Serein",
-      ),
+      expect(screen.getByRole("list", { name: "Rappels" })).not.toHaveTextContent("Serein"),
     );
     await user.selectOptions(screen.getByLabelText("Filtrer les rappels par type"), OTHER_TYPE);
     await waitFor(() =>
@@ -1044,9 +1361,7 @@ describe("Rappels de soins séparés", () => {
     expect(screen.getByLabelText("Type de soin")).toHaveValue(OTHER_TYPE);
     await user.click(screen.getByRole("button", { name: "Annuler" }));
     await user.click(screen.getByRole("button", { name: "Réinitialiser les filtres" }));
-    expect(await screen.findByRole("list", { name: "Rappels ponctuels" })).toHaveTextContent(
-      "Serein",
-    );
+    expect(await screen.findByRole("list", { name: "Rappels" })).toHaveTextContent("Serein");
   });
 
   it("restaure une adresse directe et trie les échéances avec leurs états textuels", async () => {
@@ -1056,7 +1371,7 @@ describe("Rappels de soins séparés", () => {
       reminder(3, { due_date: new Date().toISOString().slice(0, 10) }),
     ]);
     renderApp(`/rappels?cheval=${HORSE}&type=${TYPE}`);
-    const list = await screen.findByRole("list", { name: "Rappels ponctuels" });
+    const list = await screen.findByRole("list", { name: "Rappels" });
     const rows = within(list).getAllByRole("listitem");
     expect(rows[0]).toHaveTextContent("En retard");
     expect(rows[1]).toHaveTextContent("Aujourd’hui");
@@ -1102,9 +1417,7 @@ describe("Rappels de soins séparés", () => {
     api.state.writeFailure = 0;
     await user.click(screen.getByRole("button", { name: "Enregistrer le rappel" }));
     await screen.findByText("Le rappel a été ajouté.");
-    expect(screen.getByRole("list", { name: "Rappels automatiques" })).toHaveTextContent(
-      "12 mois après le dernier soin",
-    );
+    expect(screen.getByRole("list", { name: "Rappels" })).toHaveTextContent("Automatique");
   });
 
   it.each(["malformedWrite", "wrongHorse"] as const)(
@@ -1140,7 +1453,7 @@ describe("Rappels de soins séparés", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Vous n’avez pas accès à ces rappels.",
     );
-    expect(screen.queryByRole("list", { name: "Rappels ponctuels" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Rappels" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Date du prochain soin")).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Ajouter un rappel ponctuel" }),
@@ -1162,13 +1475,11 @@ describe("Rappels de soins séparés", () => {
     await fillForm(user);
     await user.click(screen.getByRole("button", { name: "Enregistrer le rappel" }));
     await screen.findByText("Le rappel a été ajouté.");
-    expect(await screen.findByRole("list", { name: "Rappels ponctuels" })).toHaveTextContent(
+    expect(await screen.findByRole("list", { name: "Rappels" })).toHaveTextContent(
       "31 décembre 2099",
     );
     await act(async () => gate.resolve());
-    expect(screen.getByRole("list", { name: "Rappels ponctuels" })).toHaveTextContent(
-      "31 décembre 2099",
-    );
+    expect(screen.getByRole("list", { name: "Rappels" })).toHaveTextContent("31 décembre 2099");
   });
 
   it("ignore une sauvegarde tardive après navigation et recharge le rappel au retour", async () => {
@@ -1186,9 +1497,7 @@ describe("Rappels de soins séparés", () => {
     expect(screen.queryByText("Le rappel a été ajouté.")).not.toBeInTheDocument();
     expect(client.getQueryData(reminderKeys.list(OWNER, "", ""))).toEqual([]);
     await user.click(screen.getByRole("link", { name: "Rappels" }));
-    expect(await screen.findByRole("list", { name: "Rappels ponctuels" })).toHaveTextContent(
-      "Serein",
-    );
+    expect(await screen.findByRole("list", { name: "Rappels" })).toHaveTextContent("Serein");
   });
 
   it("ignore une sauvegarde tardive après déconnexion sans recréer de données privées", async () => {

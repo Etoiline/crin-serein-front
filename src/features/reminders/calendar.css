@@ -1,0 +1,411 @@
+/* Donner une vue mensuelle lisible et une modale défilable pour les journées regroupées. */
+.reminders-view-switch {
+  display: inline-flex;
+  padding: 4px;
+  gap: 4px;
+  border: 1px solid #d4ddce;
+  border-radius: 11px;
+  background: #fffdfa;
+}
+.reminders-view-switch button {
+  min-height: 42px;
+  padding: 8px 17px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #315949;
+  font: inherit;
+  cursor: pointer;
+}
+.reminders-view-switch button[aria-pressed="true"] {
+  background: #315949;
+  color: white;
+}
+.reminders-view-switch button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.horse-reminders-view-heading {
+  display: flex;
+  justify-content: flex-end;
+  margin: 10px 0 24px;
+}
+.reminder-calendar {
+  min-width: 0;
+  padding: 26px;
+  border: 1px solid #dfdfd3;
+  border-radius: 16px;
+  background: #fffdfa;
+}
+.reminder-calendar-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+}
+.reminder-calendar-toolbar h2 {
+  margin: 0;
+  font:
+    400 30px/1.3 Georgia,
+    serif;
+}
+.reminder-calendar-toolbar p,
+.reminder-calendar-help,
+.reminder-calendar-empty,
+.reminder-calendar-agenda-heading p {
+  margin: 7px 0 0;
+  font-size: 13px;
+  color: #637064;
+  line-height: 1.7;
+}
+.reminder-calendar-navigation {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.reminder-calendar-arrow {
+  min-width: 44px;
+  padding: 4px 12px;
+  font-size: 26px;
+  line-height: 1;
+}
+.reminder-calendar-help {
+  margin-top: 20px;
+}
+.reminder-calendar-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  margin: 12px 0 24px;
+  font-size: 12px;
+  color: #637064;
+}
+.reminder-calendar-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.reminder-calendar-marker {
+  display: inline-flex;
+  flex-shrink: 0;
+  justify-content: center;
+  align-items: center;
+  height: 18px;
+  min-width: 18px;
+  border: 1px solid currentColor;
+  border-radius: 5px;
+  font-size: 10px;
+  line-height: 1;
+  font-weight: 700;
+}
+.reminder-calendar-marker[data-mode="punctual"] {
+  border-style: dashed;
+  border-radius: 50%;
+}
+.reminder-month-grid {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+.reminder-month-grid th {
+  padding: 0 2px 12px;
+  font-size: 12px;
+  color: #637064;
+  font-weight: 500;
+}
+.reminder-month-grid abbr {
+  text-decoration: none;
+}
+.reminder-month-grid td {
+  padding: 0;
+  vertical-align: top;
+  border: 1px solid #e1e5db;
+}
+.reminder-calendar-outside {
+  background: #f7f7f1;
+}
+.reminder-calendar-cell {
+  position: relative;
+}
+.reminder-calendar-day {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 146px;
+  padding: 8px;
+  border: 0;
+  background: transparent;
+  color: #263c32;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.reminder-calendar-day:hover:not(:disabled) {
+  background: #f0f4eb;
+}
+.reminder-calendar-day[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px #315949;
+  background: #f0f4eb;
+}
+.reminder-calendar-day:focus-visible {
+  position: relative;
+  z-index: 1;
+  outline-offset: -4px;
+}
+.reminder-calendar-day:disabled {
+  cursor: default;
+}
+.reminder-calendar-day[data-overflow="true"] {
+  padding-bottom: 34px;
+}
+.reminder-calendar-day-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-height: 26px;
+  margin-bottom: 6px;
+}
+.reminder-calendar-day-header time {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  min-height: 26px;
+  font-size: 14px;
+}
+.reminder-calendar-day[data-today="true"] time {
+  border-radius: 50%;
+  background: #315949;
+  color: #fff;
+  font-weight: 600;
+}
+.reminder-calendar-day-count {
+  padding: 2px 5px;
+  font-size: 11px;
+  border-radius: 5px;
+  background: #e5edde;
+  color: #315949;
+}
+.reminder-calendar-events {
+  display: grid;
+  gap: 5px;
+}
+.reminder-calendar-event {
+  min-width: 0;
+  display: block;
+  padding: 5px 6px;
+  border-radius: 6px;
+  background: var(--care-type-background);
+  color: var(--care-type-text);
+  line-height: 1.4;
+}
+.reminder-calendar-event-type {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.reminder-calendar-event-horse {
+  display: block;
+  padding-left: 23px;
+  margin-top: 2px;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.reminder-calendar-event .reminder-calendar-marker {
+  min-width: 15px;
+  height: 15px;
+  font-size: 9px;
+}
+.reminder-calendar-more {
+  position: absolute;
+  left: 8px;
+  bottom: 5px;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 4px 5px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: #315949;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-align: center;
+}
+.reminder-calendar-more[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: default;
+}
+/* Le verrou suit l'ouverture native, puis disparaît aussi si une navigation retire la modale. */
+html:has(.reminder-day-dialog[open]),
+body:has(.reminder-day-dialog[open]) {
+  overflow: hidden;
+}
+html:has(.reminder-day-dialog[open]) {
+  scrollbar-gutter: stable;
+}
+.reminder-day-dialog {
+  width: min(980px, calc(100vw - 48px));
+  max-height: calc(100svh - 48px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 28px;
+  border: 1px solid #dfdfd3;
+  border-radius: 16px;
+  background: #fffdfa;
+  color: #263c32;
+}
+.reminder-day-dialog::backdrop {
+  background: rgb(38 60 50 / 45%);
+}
+.reminder-day-dialog-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+}
+.reminder-day-dialog-heading > div {
+  min-width: 0;
+}
+.reminder-day-dialog-heading h2 {
+  margin: 0;
+  font:
+    400 28px/1.4 Georgia,
+    serif;
+  overflow-wrap: anywhere;
+}
+.reminder-day-dialog-heading p {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: #637064;
+}
+.reminder-day-dialog-heading > button {
+  flex-shrink: 0;
+}
+.reminder-calendar-empty {
+  margin-top: 20px;
+}
+.reminder-calendar-agenda {
+  margin-top: 32px;
+}
+.reminder-calendar-agenda-heading {
+  margin-bottom: 26px;
+}
+.reminder-calendar-agenda-heading h2 {
+  margin: 0;
+  font:
+    400 25px/1.4 Georgia,
+    serif;
+}
+.reminder-calendar-undated {
+  margin: 32px 0;
+  padding: 20px 24px;
+  border: 1px solid #dfdfd3;
+  border-radius: 12px;
+  background: #fffdfa;
+}
+.reminder-calendar-undated summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: #315949;
+  line-height: 1.6;
+}
+.reminder-calendar-undated > p {
+  color: #637064;
+  font-size: 13px;
+  line-height: 1.7;
+}
+@media (max-width: 750px) {
+  .reminder-calendar {
+    padding: 20px 14px;
+  }
+  .reminder-calendar-day {
+    padding: 5px 3px;
+  }
+  .reminder-calendar-event-type {
+    gap: 3px;
+  }
+  .reminder-calendar-event-horse {
+    padding-left: 0;
+  }
+}
+@media (max-width: 600px) {
+  .reminders-heading {
+    gap: 20px;
+  }
+  .horse-reminders-view-heading {
+    justify-content: flex-start;
+  }
+  .reminder-calendar {
+    padding: 18px 10px;
+  }
+  .reminder-calendar-toolbar {
+    gap: 16px;
+  }
+  .reminder-calendar-toolbar h2 {
+    font-size: 27px;
+  }
+  .reminder-calendar-help {
+    margin-top: 16px;
+  }
+  .reminder-calendar-legend {
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+  .reminder-month-grid th {
+    font-size: 10px;
+  }
+  .reminder-calendar-day {
+    min-height: 64px;
+    padding: 5px 1px;
+  }
+  .reminder-calendar-day-header {
+    display: grid;
+    justify-content: center;
+    justify-items: center;
+    gap: 3px;
+    margin: 0;
+  }
+  .reminder-calendar-day-header time {
+    min-width: 24px;
+    min-height: 24px;
+    font-size: 12px;
+  }
+  .reminder-calendar-day-count {
+    padding: 1px 4px;
+    font-size: 10px;
+  }
+  .reminder-calendar-events {
+    display: none;
+  }
+  .reminder-calendar-more {
+    left: 50%;
+    transform: translateX(-50%);
+    padding-inline: 1px;
+    white-space: nowrap;
+    font-size: 10px;
+  }
+  .reminder-calendar-more-label {
+    display: none;
+  }
+  .reminder-day-dialog {
+    width: calc(100vw - 24px);
+    max-width: calc(100vw - 24px);
+    max-height: calc(100svh - 24px);
+    padding: 18px;
+  }
+  .reminder-day-dialog-heading {
+    gap: 12px;
+  }
+  .reminder-day-dialog-heading h2 {
+    font-size: 21px;
+  }
+  .reminder-calendar-undated {
+    padding: 18px;
+  }
+}

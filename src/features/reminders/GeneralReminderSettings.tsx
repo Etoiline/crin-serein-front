@@ -17,7 +17,6 @@ export function GeneralReminderSettings({
   if (!rules.length) return null;
   return (
     <div className="general-reminder-settings">
-      <h3>Réglages généraux</h3>
       <p>
         Ils s’appliquent à tous les chevaux, sauf lorsqu’un rappel spécifique remplace le réglage du
         même type.

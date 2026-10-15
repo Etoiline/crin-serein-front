@@ -135,8 +135,8 @@ l'utilisateur le 13 octobre 2026.
 
 ## Configuration des rappels validée
 
-**Rappels**, demandé le 13 octobre 2026, ouvre la page privée `/rappels`, qui
-distingue désormais deux blocs : **Rappels automatiques**, calculés depuis le
+**Rappels**, demandé le 13 octobre 2026, ouvre la page privée `/rappels`, avec
+deux modes de saisie : **Rappels automatiques**, calculés depuis le
 dernier soin, et **Rappels ponctuels**, enregistrés à une date choisie.
 Chacun possède son bouton d'ajout et son formulaire. Le formulaire automatique
 demande une durée en jours, semaines, mois ou années et affiche l'aperçu calculé ;
@@ -148,13 +148,36 @@ réglage général actuel. La fiche du cheval possède un onglet **Rappels**,
 avec **Personnaliser** pour créer une exception et un filtre indépendant des soins.
 La page générale permet de modifier ou désactiver les **Réglages généraux**.
 **Configurer** modifie une règle automatique ; **Modifier** ajuste une date ponctuelle.
-Les deux listes trient leurs échéances et proposent
+La liste commune trie les échéances et propose
 des filtres combinés avec les états **En retard**, **Aujourd’hui** et **À venir**.
 Le brouillon reste disponible sur panne et le succès attend le serveur.
 Supprimer un cheval retire aussi ses rappels. La [documentation des rappels](../crin-serein-doc/rappels.md)
 précise les contrats, les migrations `0008_care_reminders`, `0009_automatic_reminders`
 et `0010_general_reminders` et les étapes
 suivantes. Cette mise en œuvre est validée par l'utilisateur le 14 octobre 2026.
+
+À la demande suivante, la consultation réunit les rappels automatiques et
+ponctuels dans une seule liste, triée par échéance avec les règles sans date à la fin.
+Les lignes reprennent celles des soins : **Type**, **Cheval**, **Échéance** et
+**Rappel** (automatique ou ponctuel), avec un chevron centré. Un clic ouvre le
+formulaire adapté ; la fréquence et le dernier soin restent dans ce formulaire.
+La fiche du cheval garde la même liste sans son nom. Les réglages généraux sont
+repliés sous la liste et les deux boutons d'ajout restent distincts.
+
+La vue **Calendrier** est implémentée avec un sélecteur
+**Liste / Calendrier**, la navigation mensuelle et le retour à **Aujourd’hui**.
+Elle réutilise les filtres, les échéances effectives et les réglages validés.
+Sélectionner un jour donne tous ses rappels dans la même liste commune.
+Le lien **+ X autres** ouvre aussi la liste entière de la journée dans une modale,
+avec les filtres actifs et les mêmes lignes cliquables. **Fermer** ou **Échap**
+la referment et rendent le focus au lien. Sur mobile, ce lien est abrégé **+ X**.
+Le défilement de la page est bloqué pendant l'ouverture ; la liste de la modale
+reste défilable et la fermeture retrouve la position du calendrier.
+Les rappels sans date restent
+consultables séparément. La fiche du cheval propose la même vue avec son cheval
+fixe. Le mois et la vue sont conservés dans l'adresse. Le calendrier, la liste
+commune et la modale avec blocage du fond sont validés par l'utilisateur
+le 15 octobre 2026 ; les contrôles web passent avec 245 tests.
 
 ## Démarrage local
 

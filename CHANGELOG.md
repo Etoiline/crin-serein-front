@@ -1,5 +1,7 @@
 # Changelog
 
+- Add monthly reminder calendars with combined filters, horse views, and a unified automatic and one-off list.
+- Open complete daily lists from calendar links in accessible dialogs with locked background scrolling and focus restoration.
 - Add a private reminders page with separate automatic and one-off sections, combined filters, previews, and confirmed configuration.
 - Add horse reminder tabs, general rules for all current and future horses, and specific overrides with automatic fallback after deletion.
 - Add a private expenses page with monthly charts, exact euro totals, and combined horse, care type, and year filters.
