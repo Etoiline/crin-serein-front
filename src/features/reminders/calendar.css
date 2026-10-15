@@ -241,14 +241,6 @@
   opacity: 0.55;
   cursor: default;
 }
-/* Le verrou suit l'ouverture native, puis disparaît aussi si une navigation retire la modale. */
-html:has(.reminder-day-dialog[open]),
-body:has(.reminder-day-dialog[open]) {
-  overflow: hidden;
-}
-html:has(.reminder-day-dialog[open]) {
-  scrollbar-gutter: stable;
-}
 .reminder-day-dialog {
   width: min(980px, calc(100vw - 48px));
   max-height: calc(100svh - 48px);

@@ -138,7 +138,8 @@ l'utilisateur le 13 octobre 2026.
 **Rappels**, demandé le 13 octobre 2026, ouvre la page privée `/rappels`, avec
 deux modes de saisie : **Rappels automatiques**, calculés depuis le
 dernier soin, et **Rappels ponctuels**, enregistrés à une date choisie.
-Chacun possède son bouton d'ajout et son formulaire. Le formulaire automatique
+Un bouton **Ajouter un rappel** ouvre le formulaire commun en modale et son choix de mode.
+Le mode automatique
 demande une durée en jours, semaines, mois ou années et affiche l'aperçu calculé ;
 le formulaire ponctuel demande uniquement la date, sans fréquence.
 **Tous les chevaux**, réservé au formulaire automatique, montre l'aperçu par
@@ -162,7 +163,7 @@ Les lignes reprennent celles des soins : **Type**, **Cheval**, **Échéance** et
 **Rappel** (automatique ou ponctuel), avec un chevron centré. Un clic ouvre le
 formulaire adapté ; la fréquence et le dernier soin restent dans ce formulaire.
 La fiche du cheval garde la même liste sans son nom. Les réglages généraux sont
-repliés sous la liste et les deux boutons d'ajout restent distincts.
+repliés sous la liste et l'ajout est commun aux deux modes.
 
 La vue **Calendrier** est implémentée avec un sélecteur
 **Liste / Calendrier**, la navigation mensuelle et le retour à **Aujourd’hui**.
@@ -177,7 +178,23 @@ Les rappels sans date restent
 consultables séparément. La fiche du cheval propose la même vue avec son cheval
 fixe. Le mois et la vue sont conservés dans l'adresse. Le calendrier, la liste
 commune et la modale avec blocage du fond sont validés par l'utilisateur
-le 15 octobre 2026 ; les contrôles web passent avec 245 tests.
+le 15 octobre 2026.
+
+À la demande suivante, l'ajout unique et le choix **Ponctuel / Automatique** dans
+le formulaire sont validés par l'utilisateur le 15 octobre 2026. Le formulaire s'ouvre désormais
+dans une modale native depuis la liste, le calendrier et la fiche du cheval.
+**Fermer**, **Annuler** et **Échap** rendent le focus au déclencheur ; le fond reste
+immobile et le formulaire défile dans la hauteur disponible, aussi sur mobile.
+La fermeture est bloquée pendant une écriture ; une panne conserve la modale et la saisie.
+Les refus d'accès ou une navigation retirent la modale et libèrent le défilement.
+**Ponctuel** est sélectionné
+à l'ouverture. Changer de mode conserve le cheval, le type, la date et la durée
+déjà saisis ; seuls les champs utiles sont envoyés. **Tous les chevaux** reste
+réservé au mode automatique ; revenir au ponctuel retrouve le cheval individuel.
+Le mode d'un rappel existant reste fixe ; sa modification utilise la même modale.
+Les 48 tests d'interface des rappels et la validation complète du frontend passent
+(lint, formatage, tests et build). La modale a aussi été vérifiée dans le navigateur
+sur ordinateur et à 320 pixels de largeur.
 
 ## Démarrage local
 

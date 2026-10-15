@@ -1,5 +1,5 @@
 /**
- * Vérifier les formulaires et listes des rappels avec session, HTTP et cache réels.
+ * Vérifier les modales, formulaires et listes des rappels avec session, HTTP et cache réels.
  * Des réponses fictives différables exercent aussi les pannes et courses de navigation.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -368,10 +368,11 @@ function renderApp(path = "/rappels") {
   return client;
 }
 async function openForm(automatic = false) {
-  const action = automatic ? "Ajouter un rappel automatique" : "Ajouter un rappel ponctuel";
+  const action = "Ajouter un rappel";
   const user = userEvent.setup();
   await waitFor(() => expect(screen.getByRole("button", { name: action })).toBeEnabled());
   await user.click(screen.getByRole("button", { name: action }));
+  if (automatic) await user.click(screen.getByRole("radio", { name: "Automatique" }));
   return user;
 }
 async function fillForm(user: ReturnType<typeof userEvent.setup>) {
@@ -406,6 +407,122 @@ beforeAll(() => {
 });
 
 describe("Rappels de soins", () => {
+  it.each(["Fermer", "Annuler", "Échap"])(
+    "ouvre l'ajout en modale puis rend le focus après %s sans enregistrer",
+    async (action) => {
+      const api = server();
+      renderApp();
+      const user = await openForm();
+      const dialog = screen.getByRole("dialog", { name: "Ajouter un rappel" });
+      expect(dialog).toHaveAttribute("open");
+      expect(within(dialog).getByRole("form", { name: "Ajouter un rappel" })).toBeInTheDocument();
+      await fillForm(user);
+      if (action === "Échap") fireEvent(dialog, new Event("cancel", { cancelable: true }));
+      else await user.click(within(dialog).getByRole("button", { name: action }));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(dialog).not.toHaveAttribute("open");
+      expect(screen.getByRole("button", { name: "Ajouter un rappel" })).toHaveFocus();
+      expect(writes(api)).toHaveLength(0);
+    },
+  );
+
+  it("garde le clavier dans la modale en suivant le mode sélectionné", async () => {
+    server();
+    renderApp();
+    const user = await openForm();
+    const dialog = screen.getByRole("dialog", { name: "Ajouter un rappel" });
+    const close = within(dialog).getByRole("button", { name: "Fermer" });
+    const cancel = within(dialog).getByRole("button", { name: "Annuler" });
+    await user.tab({ shift: true });
+    expect(close).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(cancel).toHaveFocus();
+    await user.tab();
+    expect(close).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole("radio", { name: "Ponctuel" })).toHaveFocus();
+    await user.click(screen.getByRole("radio", { name: "Automatique" }));
+    await user.tab({ shift: true });
+    expect(close).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole("radio", { name: "Automatique" })).toHaveFocus();
+  });
+
+  it("propose un ajout unique et conserve le brouillon entre les deux modes sans mélanger leurs champs", async () => {
+    const api = server();
+    renderApp();
+    const user = await openForm();
+    expect(screen.getAllByRole("button", { name: /^Ajouter un rappel/ })).toHaveLength(1);
+    const punctual = screen.getByRole("radio", { name: "Ponctuel" });
+    const automatic = screen.getByRole("radio", { name: "Automatique" });
+    expect(punctual).toBeChecked();
+    expect(punctual).toHaveFocus();
+    await fillForm(user);
+    await user.click(automatic);
+    expect(screen.queryByLabelText("Date du prochain soin")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Cheval concerné")).toHaveValue(HORSE);
+    expect(screen.getByLabelText("Type de soin")).toHaveValue(TYPE);
+    await user.clear(screen.getByLabelText("Rappel après"));
+    await user.type(screen.getByLabelText("Rappel après"), "6");
+    await user.selectOptions(screen.getByLabelText("Unité de fréquence"), "weeks");
+    await user.click(punctual);
+    expect(screen.getByLabelText("Date du prochain soin")).toHaveValue("2099-12-31");
+    expect(screen.queryByLabelText("Rappel après")).not.toBeInTheDocument();
+    await user.click(automatic);
+    expect(screen.getByLabelText("Rappel après")).toHaveValue(6);
+    expect(screen.getByLabelText("Unité de fréquence")).toHaveValue("weeks");
+    await user.clear(screen.getByLabelText("Rappel après"));
+    await user.type(screen.getByLabelText("Rappel après"), "1.5");
+    await user.click(screen.getByRole("button", { name: "Enregistrer le rappel" }));
+    expect(screen.getByText("Saisissez un nombre entier entre 1 et 999.")).toBeInTheDocument();
+    await user.click(punctual);
+    expect(
+      screen.queryByText("Saisissez un nombre entier entre 1 et 999."),
+    ).not.toBeInTheDocument();
+    const gate = deferred();
+    api.state.writeGate = gate.promise;
+    await user.click(screen.getByRole("button", { name: "Enregistrer le rappel" }));
+    await waitFor(() => expect(writes(api)).toHaveLength(1));
+    expect(punctual).toBeDisabled();
+    expect(automatic).toBeDisabled();
+    expect(JSON.parse(String(writes(api)[0]!.options!.body))).toMatchObject({
+      automatic: false,
+      due_date: "2099-12-31",
+      frequency_interval: null,
+      frequency_unit: null,
+    });
+    await act(async () => gate.resolve());
+    await screen.findByText("Le rappel a été ajouté.");
+    expect(screen.getByRole("button", { name: "Ajouter un rappel" })).toHaveFocus();
+  });
+
+  it("retrouve le cheval individuel en passant de tous les chevaux à un rappel ponctuel", async () => {
+    const api = server();
+    renderApp(`/rappels?cheval=${HORSE}&type=${OTHER_TYPE}`);
+    const user = await openForm(true);
+    await user.selectOptions(screen.getByLabelText("Cheval concerné"), ALL_HORSES);
+    await user.click(screen.getByRole("radio", { name: "Ponctuel" }));
+    expect(screen.getByLabelText("Cheval concerné")).toHaveValue(HORSE);
+    expect(screen.getByLabelText("Type de soin")).toHaveValue(OTHER_TYPE);
+    expect(
+      within(screen.getByLabelText("Cheval concerné")).queryByRole("option", {
+        name: "Tous les chevaux",
+      }),
+    ).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Date du prochain soin"), {
+      target: { value: "2099-12-31" },
+    });
+    await user.click(screen.getByRole("button", { name: "Enregistrer le rappel" }));
+    await screen.findByText("Le rappel a été ajouté.");
+    expect(writes(api)).toHaveLength(1);
+    expect(writes(api)[0]!.path).toBe(`/api/horses/${HORSE}/care-reminders`);
+    expect(api.calls.some((call) => call.path === "/api/care-reminders/automatic")).toBe(false);
+    expect(api.state.records[0]!.automatic).toBe(false);
+    await user.click(
+      await screen.findByRole("button", { name: "Modifier le rappel Vaccin de Serein" }),
+    );
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+  });
   it("regroupe les échéances du même jour dans une liste commune et conserve les règles sans date", async () => {
     const specific = reminder(1, {
       automatic: true,
@@ -529,14 +646,18 @@ describe("Rappels de soins", () => {
     expect(within(list).queryByText("Cheval", { exact: true })).not.toBeInTheDocument();
     expect(list).not.toHaveTextContent("30 octobre 2026");
     await user.click(within(list).getAllByRole("button")[0]!);
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(dialog).not.toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Modifier le rappel ponctuel" })).toBeInTheDocument();
     expect(screen.getByRole("form", { name: "Modifier le rappel ponctuel" })).toBeInTheDocument();
     expect(screen.getByLabelText("Cheval concerné")).toHaveValue(HORSE);
     expect(screen.getByLabelText("Cheval concerné")).toBeDisabled();
     expect(screen.getByLabelText("Date du prochain soin")).toHaveValue("2026-10-29");
     expect(more).toHaveAttribute("aria-disabled", "true");
     await user.click(more);
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    expect(
+      screen.queryByRole("dialog", { name: "Rappels du jeudi 29 octobre 2026" }),
+    ).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Annuler" }));
     expect(more).toHaveFocus();
     expect(screen.getByTestId("reminder-route")).toHaveTextContent(
@@ -894,7 +1015,7 @@ describe("Rappels de soins", () => {
     server();
     renderApp();
     await openForm();
-    const form = screen.getByRole("form", { name: "Ajouter un rappel ponctuel" });
+    const form = screen.getByRole("form", { name: "Ajouter un rappel" });
     expect(
       within(form).queryByRole("option", { name: "Tous les chevaux" }),
     ).not.toBeInTheDocument();
@@ -1006,7 +1127,7 @@ describe("Rappels de soins", () => {
     expect(screen.getByRole("form", { name: "Modifier le rappel ponctuel" })).toBeInTheDocument();
   });
 
-  it("filtre la liste commune, préremplit les deux ajouts et affiche un seul état vide", async () => {
+  it("filtre la liste commune, préremplit l'ajout unique et affiche un seul état vide", async () => {
     server([
       reminder(1, {
         automatic: true,
@@ -1036,12 +1157,11 @@ describe("Rappels de soins", () => {
     expect(screen.queryByLabelText("Date du prochain soin")).not.toBeInTheDocument();
     expect(
       screen.getByRole("form", {
-        name: "Ajouter un rappel automatique",
+        name: "Ajouter un rappel",
       }),
     ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("form", { name: "Ajouter un rappel ponctuel" }),
-    ).not.toBeInTheDocument();
+    expect(screen.getAllByRole("form")).toHaveLength(1);
+    expect(screen.getByRole("radio", { name: "Automatique" })).toBeChecked();
     await user.click(screen.getByRole("button", { name: "Annuler" }));
     await user.selectOptions(screen.getByLabelText("Filtrer les rappels par type"), TYPE);
     expect(await screen.findByText("Aucun rappel pour cette sélection.")).toBeInTheDocument();
@@ -1062,7 +1182,7 @@ describe("Rappels de soins", () => {
     expect(screen.queryByLabelText("Date du prochain soin")).not.toBeInTheDocument();
     expect(screen.getByLabelText("Rappel après")).toHaveValue(1);
     expect(screen.getByLabelText("Unité de fréquence")).toHaveValue("years");
-    const form = screen.getByRole("form", { name: "Ajouter un rappel automatique" });
+    const form = screen.getByRole("form", { name: "Ajouter un rappel" });
     expect(await within(form).findByText("28 février 2025")).toBeInTheDocument();
     expect(form).toHaveTextContent("Dernier soin : 29 février 2024");
     await user.click(screen.getByRole("button", { name: "Enregistrer le rappel" }));
@@ -1123,7 +1243,7 @@ describe("Rappels de soins", () => {
     expect(screen.getByLabelText("Rappel après")).toHaveFocus();
     expect(writes(api)).toHaveLength(0);
     await user.click(screen.getByRole("button", { name: "Annuler" }));
-    expect(screen.getByRole("button", { name: "Ajouter un rappel automatique" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Ajouter un rappel" })).toHaveFocus();
     await openForm();
     await fillForm(user);
     expect(screen.queryByLabelText("Rappel après")).not.toBeInTheDocument();
@@ -1251,7 +1371,8 @@ describe("Rappels de soins", () => {
     const api = server();
     renderApp();
     const user = await openForm();
-    expect(screen.getByLabelText("Cheval concerné")).toHaveFocus();
+    const dialog = screen.getByRole("dialog", { name: "Ajouter un rappel" });
+    expect(screen.getByRole("radio", { name: "Ponctuel" })).toHaveFocus();
     expect(screen.getByLabelText("Filtrer les rappels par cheval")).toBeDisabled();
     await fillForm(user);
     const gate = deferred();
@@ -1261,6 +1382,14 @@ describe("Rappels de soins", () => {
     expect(screen.queryByText("Le rappel a été ajouté.")).not.toBeInTheDocument();
     expect(screen.queryByRole("list", { name: "Rappels" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Annuler" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Fermer" })).toBeDisabled();
+    expect(dialog).toHaveFocus();
+    await user.tab();
+    expect(dialog).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(dialog).toHaveFocus();
+    fireEvent(dialog, new Event("cancel", { cancelable: true }));
+    expect(dialog).toHaveAttribute("open");
     expect(JSON.parse(String(writes(api)[0]!.options!.body))).toEqual({
       care_type_id: TYPE,
       automatic: false,
@@ -1273,7 +1402,9 @@ describe("Rappels de soins", () => {
     );
     await act(async () => gate.resolve());
     await screen.findByText("Le rappel a été ajouté.");
-    expect(screen.getByRole("button", { name: "Ajouter un rappel ponctuel" })).toHaveFocus();
+    expect(dialog).not.toBeInTheDocument();
+    expect(dialog).not.toHaveAttribute("open");
+    expect(screen.getByRole("button", { name: "Ajouter un rappel" })).toHaveFocus();
     const list = await screen.findByRole("list", { name: "Rappels" });
     expect(list).toHaveTextContent("Serein");
     expect(list).toHaveTextContent("31 décembre 2099");
@@ -1316,9 +1447,9 @@ describe("Rappels de soins", () => {
     expect(screen.queryByLabelText("Rappel après")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Unité de fréquence")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Déclenchement du rappel")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Ajouter un rappel automatique" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Ajouter un rappel" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Annuler" }));
-    expect(screen.getByRole("button", { name: "Ajouter un rappel ponctuel" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Ajouter un rappel" })).toHaveFocus();
     expect(writes(api)).toHaveLength(0);
     await openForm();
     await fillForm(user);
@@ -1385,13 +1516,13 @@ describe("Rappels de soins", () => {
       const api = server();
       renderApp(`/rappels?${filter}`);
       await screen.findByRole("alert");
-      expect(screen.getByRole("button", { name: "Ajouter un rappel ponctuel" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Ajouter un rappel" })).toBeDisabled();
       expect(api.calls.some((call) => call.path === "/api/care-reminders")).toBe(false);
       await userEvent
         .setup()
         .click(screen.getByRole("button", { name: "Réinitialiser les filtres" }));
       await waitFor(() =>
-        expect(screen.getByRole("button", { name: "Ajouter un rappel ponctuel" })).toBeEnabled(),
+        expect(screen.getByRole("button", { name: "Ajouter un rappel" })).toBeEnabled(),
       );
     },
   );
@@ -1407,6 +1538,8 @@ describe("Rappels de soins", () => {
     api.state.writeFailure = 503;
     await user.click(screen.getByRole("button", { name: "Enregistrer le rappel" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Votre saisie est conservée");
+    expect(screen.getByRole("dialog", { name: "Ajouter un rappel" })).toHaveAttribute("open");
+    expect(screen.getByRole("button", { name: "Fermer" })).toBeEnabled();
     expect(screen.queryByLabelText("Date du prochain soin")).not.toBeInTheDocument();
     expect(screen.getByLabelText("Rappel après")).toHaveValue(12);
     expect(writes(api)).toHaveLength(1);
@@ -1439,6 +1572,7 @@ describe("Rappels de soins", () => {
     const api = server([reminder(1)]);
     const client = renderApp();
     const user = await openForm();
+    const dialog = screen.getByRole("dialog", { name: "Ajouter un rappel" });
     await fillForm(user);
     api.state.failures["/api/horses"] = 503;
     await act(async () => {
@@ -1455,9 +1589,9 @@ describe("Rappels de soins", () => {
     );
     expect(screen.queryByRole("list", { name: "Rappels" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Date du prochain soin")).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Ajouter un rappel ponctuel" }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(dialog).not.toHaveAttribute("open");
+    expect(screen.queryByRole("button", { name: "Ajouter un rappel" })).not.toBeInTheDocument();
   });
 
   it("annule une ancienne lecture avant d'insérer la création confirmée", async () => {
@@ -1524,7 +1658,7 @@ describe("Rappels de soins", () => {
       "href",
       "/mes-chevaux/ajouter",
     );
-    expect(screen.getByRole("button", { name: "Ajouter un rappel ponctuel" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Ajouter un rappel" })).toBeDisabled();
     expect(api.calls.some((call) => call.path === "/api/care-reminders")).toBe(false);
   });
 

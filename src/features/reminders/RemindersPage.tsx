@@ -1,6 +1,6 @@
 /**
  * Consulter les rappels en liste ou calendrier avec des filtres privés communs.
- * Les formulaires distinguent les deux modes ; les refus masquent cache et brouillon.
+ * Un ajout unique ouvre le choix du mode en modale ; les refus masquent cache et brouillon.
  */
 import { useEffect, useId, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -22,7 +22,7 @@ import "./reminders.css";
 const isInaccessible = (error: Error | null) =>
   error instanceof ApiError && [401, 403, 404, 422].includes(error.status ?? 0);
 
-/** Garder les deux usages visibles et appliquer les filtres à chaque présentation. */
+/** Garder la consultation filtrée et le contexte des formulaires en modale. */
 export function RemindersPage({ horse }: { horse?: Horse }) {
   const [search, setSearch] = useSearchParams();
   const horseId = horse?.id ?? search.get("cheval") ?? "",
@@ -33,14 +33,11 @@ export function RemindersPage({ horse }: { horse?: Horse }) {
   const monthValue = search.get(monthKey) ?? "";
   const month = isCalendarMonth(monthValue) ? monthValue : calendarToday().slice(0, 7);
   const prefix = `reminder-filters-${useId()}`;
-  const [formMode, setFormMode] = useState<boolean | null>(null);
+  const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<CareReminder | undefined>();
   const [generalEditing, setGeneralEditing] = useState<GeneralReminder | undefined>();
-  const adding = formMode !== null;
-  const automaticButton = useRef<HTMLButtonElement>(null);
-  const punctualButton = useRef<HTMLButtonElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
   const trigger = useRef<HTMLElement | null>(null);
-  const lastMode = useRef(false);
   const wasAdding = useRef(false);
   const horses = useHorses(),
     types = useCareTypes();
@@ -111,30 +108,27 @@ export function RemindersPage({ horse }: { horse?: Horse }) {
       </button>
     </div>
   );
-  function openForm(automatic: boolean, reminder?: CareReminder, source?: HTMLElement) {
-    trigger.current = source ?? (automatic ? automaticButton : punctualButton).current;
-    lastMode.current = automatic;
+  function openForm(reminder?: CareReminder, source?: HTMLElement) {
+    trigger.current = source ?? addButton.current;
     setEditing(reminder);
     setGeneralEditing(undefined);
-    setFormMode(automatic);
+    setAdding(true);
   }
   useEffect(() => {
     if (!adding && wasAdding.current) {
-      // Une ligne supprimée ou sortie du filtre laisse le focus sur l'ajout du même groupe.
-      const target = trigger.current?.isConnected
-        ? trigger.current
-        : (lastMode.current ? automaticButton : punctualButton).current;
+      // Une ligne supprimée ou sortie du filtre laisse le focus sur l'ajout unique.
+      const target = trigger.current?.isConnected ? trigger.current : addButton.current;
       target?.focus();
     }
     wasAdding.current = adding;
   }, [adding]);
 
-  function groupForm(automatic: boolean) {
-    if (formMode !== automatic || !eligible) return undefined;
+  function reminderForm() {
+    if (!adding || !eligible) return undefined;
     return (
       <ReminderForm
-        key={generalEditing?.id ?? editing?.id ?? String(automatic)}
-        automatic={automatic}
+        key={generalEditing?.id ?? editing?.id ?? "new"}
+        initialAutomatic={!!generalEditing || editing?.automatic === true}
         horseId={horseId}
         typeId={typeId}
         horses={knownHorses}
@@ -143,13 +137,13 @@ export function RemindersPage({ horse }: { horse?: Horse }) {
         generalReminder={generalEditing}
         fixedHorse={!!horse}
         onDeleted={() => {
-          setFormMode(null);
+          setAdding(false);
           setEditing(undefined);
           setGeneralEditing(undefined);
         }}
-        onCancel={() => setFormMode(null)}
+        onCancel={() => setAdding(false)}
         onSaved={(saved) => {
-          setFormMode(null);
+          setAdding(false);
           changeFilters(horseId && saved.length === 1 ? saved[0]!.horse_id : "", "");
         }}
       />
@@ -265,26 +259,16 @@ export function RemindersPage({ horse }: { horse?: Horse }) {
           )}
           <div className="reminder-actions">
             <button
-              ref={automaticButton}
+              ref={addButton}
               type="button"
               className="primary-button"
               disabled={adding || !eligible || !knownTypes.length}
-              onClick={() => openForm(true)}
+              onClick={() => openForm()}
             >
-              Ajouter un rappel automatique
-            </button>
-            <button
-              ref={punctualButton}
-              type="button"
-              className="reminder-secondary-button"
-              disabled={adding || !eligible || !knownTypes.length}
-              onClick={() => openForm(false)}
-            >
-              Ajouter un rappel ponctuel
+              Ajouter un rappel
             </button>
           </div>
-          {groupForm(true)}
-          {groupForm(false)}
+          {reminderForm()}
           {eligible &&
             history.data &&
             (calendarView ? (
@@ -296,7 +280,7 @@ export function RemindersPage({ horse }: { horse?: Horse }) {
                 month={month}
                 disabled={adding}
                 onMonthChange={(nextMonth) => changeCalendar(true, nextMonth)}
-                onEdit={(reminder, source) => openForm(reminder.automatic, reminder, source)}
+                onEdit={openForm}
               />
             ) : (
               <ReminderList
@@ -306,7 +290,7 @@ export function RemindersPage({ horse }: { horse?: Horse }) {
                 types={knownTypes}
                 disabled={adding || !eligible || knownTypes.length === 0}
                 filtered={!!horseId || !!typeId}
-                onEdit={(reminder, source) => openForm(reminder.automatic, reminder, source)}
+                onEdit={openForm}
               />
             ))}
           {!horse &&
@@ -321,7 +305,7 @@ export function RemindersPage({ horse }: { horse?: Horse }) {
                   types={knownTypes}
                   disabled={adding}
                   onEdit={(rule, source) => {
-                    openForm(true, undefined, source);
+                    openForm(undefined, source);
                     setGeneralEditing(rule);
                   }}
                 />

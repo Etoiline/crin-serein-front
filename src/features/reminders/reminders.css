@@ -1,5 +1,5 @@
 /*
- * Présenter le formulaire et les échéances dans les mêmes lignes sobres que les soins.
+ * Présenter les échéances comme les soins et leur formulaire dans une modale défilable.
  * Les libellés et états restent textuels ; les champs et colonnes se replient sur mobile.
  */
 .reminders-page {
@@ -117,11 +117,45 @@
 .reminder-empty .primary-button {
   margin-top: 24px;
 }
-.reminder-form {
-  max-width: 760px;
+/* Le verrou disparaît aussi lorsqu'une navigation retire l'un des dialogues natifs. */
+html:has(.reminder-day-dialog[open], .reminder-form-dialog[open]),
+body:has(.reminder-day-dialog[open], .reminder-form-dialog[open]) {
+  overflow: hidden;
 }
-.reminder-form h3 {
+html:has(.reminder-day-dialog[open], .reminder-form-dialog[open]) {
+  scrollbar-gutter: stable;
+}
+.reminder-form-dialog {
+  width: min(820px, calc(100vw - 48px));
+  max-height: calc(100svh - 48px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0;
+  border: 1px solid #dfdfd3;
+  border-radius: 16px;
+  background: #fffdfa;
+  color: #263c32;
+}
+.reminder-form-dialog::backdrop {
+  background: rgb(38 60 50 / 45%);
+}
+.reminder-form-dialog .reminder-form {
   margin: 0;
+  border: 0;
+}
+.reminder-form-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+.reminder-form-heading > button {
+  flex-shrink: 0;
+}
+.reminder-form h2 {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
   font:
     400 27px/1.3 Georgia,
     serif;
@@ -131,6 +165,55 @@
   padding: 0;
   margin: 24px 0 0;
   min-width: 0;
+}
+.reminder-form .reminder-mode-choice {
+  margin: 0 0 24px;
+}
+.reminder-mode-choice legend {
+  padding: 0;
+  margin-bottom: 12px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.reminder-mode-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.reminder-mode-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 15px;
+  border: 1px solid #d4ddce;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.reminder-mode-option[data-selected="true"] {
+  background: #edf0e6;
+  border-color: #8ba580;
+}
+.reminder-mode-option input {
+  width: 17px;
+  height: 17px;
+  margin: 3px 0 0;
+  flex-shrink: 0;
+  accent-color: #315949;
+}
+.reminder-mode-option strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+.reminder-mode-option span span {
+  display: block;
+  margin-top: 5px;
+  color: #637064;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.reminder-mode-choice:disabled .reminder-mode-option {
+  cursor: default;
+  opacity: 0.55;
 }
 .reminder-form-columns {
   display: grid;
@@ -307,6 +390,21 @@
   }
 }
 @media (max-width: 600px) {
+  .reminder-form-dialog {
+    width: calc(100vw - 24px);
+    max-width: calc(100vw - 24px);
+    max-height: calc(100svh - 24px);
+  }
+  .reminder-form-heading {
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .reminder-form h2 {
+    font-size: 23px;
+  }
+  .reminder-mode-options {
+    grid-template-columns: 1fr;
+  }
   .reminder-actions {
     justify-content: flex-start;
   }
