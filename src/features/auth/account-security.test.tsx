@@ -31,6 +31,7 @@ function session(): AuthSession {
       id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       email: "laura@example.com",
       display_name: "Laura",
+      role: "user",
       email_verified_at: "2026-10-08T10:00:00Z",
       created_at: "2026-10-08T10:00:00Z",
     },

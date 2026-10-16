@@ -10,7 +10,7 @@ import type { PropsWithChildren } from "react";
 
 import { SESSION_EXPIRED_EVENT } from "../../lib/api/client";
 import { getSession, logOut } from "./api";
-import type { AuthSession } from "./api";
+import type { AuthSession, UserRole } from "./api";
 import { AuthContext, SESSION_QUERY_KEY } from "./context";
 
 /** Fournir la restauration initiale, les transitions et la synchronisation des onglets. */
@@ -19,7 +19,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
   // La ref mémorise l'identité dont les caches ont déjà été nettoyés, sans créer
   // une deuxième session React ni provoquer un rendu avant la fin de la transition.
   const identity = useRef<string | null>(null);
+  const role = useRef<UserRole | null>(null);
   const renderedOwner = useRef<string | null>(null);
+  const renderedRole = useRef<UserRole | null>(null);
   const channel = useRef<BroadcastChannel | null>(null);
 
   /**
@@ -42,6 +44,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       await client.cancelQueries({ queryKey: SESSION_QUERY_KEY });
       await clearPrivateData();
       identity.current = session?.user.id ?? null;
+      role.current = session?.user.role ?? null;
       client.setQueryData(SESSION_QUERY_KEY, session);
     },
     [client, clearPrivateData],
@@ -57,9 +60,15 @@ export function AuthProvider({ children }: PropsWithChildren) {
       signal.throwIfAborted();
       // Attendre la purge avant de retourner l'identité empêche React d'afficher le
       // nouveau compte avec des données encore associées au précédent.
-      if (identity.current !== (session?.user.id ?? null)) {
+      // Une rétrogradation du même compte retire aussi les listes réservées aux
+      // administrateurs, avant que la nouvelle identité soit publiée à l'écran.
+      if (
+        identity.current !== (session?.user.id ?? null) ||
+        role.current !== (session?.user.role ?? null)
+      ) {
         await clearPrivateData();
         identity.current = session?.user.id ?? null;
+        role.current = session?.user.role ?? null;
       }
       return session;
     },
@@ -73,19 +82,27 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
   useEffect(() => {
     const nextOwner = query.data?.user.id ?? null;
+    const nextRole = query.data?.user.role ?? null;
     const previousOwner = renderedOwner.current;
+    const previousRole = renderedRole.current;
     renderedOwner.current = nextOwner;
-    if (previousOwner === null || previousOwner === nextOwner) return;
+    renderedRole.current = nextRole;
+    const demoted = previousOwner === nextOwner && previousRole === "admin" && nextRole !== "admin";
+    if (previousOwner === null || (previousOwner === nextOwner && !demoted)) return;
     // La purge initiale peut notifier un composant encore monté, dont l'observateur
     // recrée alors sa clé. Après le changement rendu, les anciennes pages sont
     // démontées : retirer ces restes sans toucher au cache d'un nouveau compte.
+    // Une rétrogradation cible seulement les restes administratifs du même compte.
     const previousQueries = {
-      predicate: (item: { queryKey: readonly unknown[] }) => item.queryKey.includes(previousOwner),
+      predicate: (item: { queryKey: readonly unknown[] }) =>
+        item.queryKey.includes(previousOwner) && (!demoted || item.queryKey[0] === "admin"),
     };
     void client.cancelQueries(previousQueries).then(() => {
-      if (identity.current !== previousOwner) client.removeQueries(previousQueries);
+      if (identity.current !== previousOwner || (demoted && role.current !== "admin")) {
+        client.removeQueries(previousQueries);
+      }
     });
-  }, [client, query.data?.user.id]);
+  }, [client, query.data?.user.id, query.data?.user.role]);
 
   useEffect(() => {
     const expired = () => {

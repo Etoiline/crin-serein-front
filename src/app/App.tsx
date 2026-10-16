@@ -10,6 +10,7 @@ import { useEffect, useRef } from "react";
 import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation } from "react-router";
 
 import { ToastProvider } from "../components/ToastProvider";
+import { AdminUsersPage } from "../features/admin/AdminUsersPage";
 import {
   AccountPage,
   EmailRequestPage,
@@ -86,6 +87,21 @@ function AccountPages() {
   );
 }
 
+/** Masquer les pages administratives avant leur montage pour un rôle ordinaire.
+ * L'API recontrôle séparément le rôle en base à chaque lecture de la liste.
+ */
+function AdminPages() {
+  const { session } = useAuth();
+  if (session?.user.role === "admin") return <Outlet />;
+  return (
+    <section className="page-status" aria-labelledby="admin-access-title">
+      <h1 id="admin-access-title">Accès réservé</h1>
+      <p>Cet espace est réservé aux administrateurs.</p>
+      <Link to="/mes-chevaux">Retour à mes chevaux</Link>
+    </section>
+  );
+}
+
 /** Présenter l'entrée du parcours aux visiteurs autorisés par la garde commune. */
 function WelcomePage() {
   return (
@@ -145,6 +161,9 @@ function AppContent() {
                 <NavLink to="/soins">Soins</NavLink>
                 <NavLink to="/rappels">Rappels</NavLink>
                 <NavLink to="/depenses">Dépenses</NavLink>
+                {auth.session.user.role === "admin" && (
+                  <NavLink to="/admin">Administration</NavLink>
+                )}
                 <NavLink to="/mon-compte">Mon compte</NavLink>
                 <button
                   type="button"
@@ -209,6 +228,9 @@ function AppContent() {
             {/* replace évite de laisser une page privée inaccessible dans l'historique
                 après un refus de session. Le contenu utilise uniquement l'identité API. */}
             <Route element={<AccountPages />}>
+              <Route element={<AdminPages />}>
+                <Route path="/admin" element={<AdminUsersPage />} />
+              </Route>
               <Route path="/rappels" element={<RemindersPage />} />
               <Route path="/depenses" element={<ExpensesPage />} />
               <Route path="/soins" element={<CarePage />} />

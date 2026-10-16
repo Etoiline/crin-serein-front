@@ -31,6 +31,7 @@ function session(name = "Laura", second = false): AuthSession {
       id: second ? "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" : "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       email: `${name.toLowerCase()}@example.com`,
       display_name: name,
+      role: "user",
       email_verified_at: "2026-10-08T10:00:00Z",
       created_at: "2026-10-08T10:00:00Z",
     },

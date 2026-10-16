@@ -8,10 +8,13 @@ import { ApiError, getApiJson, postApiJson } from "../../lib/api/client";
 
 // L'UUID identifie le compte de façon stable. La date de vérification est obligatoire
 // dans une session autorisée ; les empreintes et l'état interne restent côté API.
+export type UserRole = "admin" | "user";
+
 export interface User {
   id: string;
   email: string;
   display_name: string | null;
+  role: UserRole;
   email_verified_at: string;
   created_at: string;
 }
@@ -56,6 +59,7 @@ export function parseSession(value: unknown): AuthSession {
     !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value.user.id) ||
     typeof value.user.email !== "string" ||
     !(value.user.display_name === null || typeof value.user.display_name === "string") ||
+    !(value.user.role === "admin" || value.user.role === "user") ||
     !isDate(value.user.email_verified_at) ||
     !isDate(value.user.created_at) ||
     typeof value.csrf_token !== "string" ||
@@ -70,6 +74,7 @@ export function parseSession(value: unknown): AuthSession {
       id: value.user.id,
       email: value.user.email,
       display_name: value.user.display_name,
+      role: value.user.role,
       email_verified_at: value.user.email_verified_at,
       created_at: value.user.created_at,
     },

@@ -229,6 +229,15 @@ Les variables `VITE_*` sont publiques et intégrées au JavaScript envoyé au na
 ne jamais y placer de secret. Le relais Vite est un outil de développement ; le routage
 HTTPS de production reste à configurer avec l'hébergement.
 
+## Administration des comptes
+
+La [partie administration](../crin-serein-doc/administration.md) est validée le 16 octobre 2026
+sous `/admin`, avec une entrée de navigation réservée au rôle `admin` et une
+liste paginée des comptes avec filtre de rôle et recherche par pseudo ou email.
+Les comptes ordinaires ont le rôle `user` et ne
+chargent pas cette liste. Le serveur contrôle indépendamment chaque accès ;
+un changement de rôle retire aussi les données administratives du cache.
+
 ## Vérifications
 
 ```powershell

@@ -1,5 +1,6 @@
 # Changelog
 
+- Add an admin-only user list with role and username or email filters, pagination, and cache cleanup when permissions change.
 - Use one reminder creation button with a choice of one-off or automatic mode and preserved drafts.
 - Open reminder forms in accessible, responsive dialogs with locked background scrolling and safe save handling.
 - Add monthly reminder calendars with combined filters, horse views, and a unified automatic and one-off list.

@@ -29,6 +29,7 @@ const SESSION: AuthSession = {
     display_name: "Test",
     created_at: "2020-01-01T10:00:00Z",
     email_verified_at: "2020-01-01T10:00:00Z",
+    role: "user",
   },
   csrf_token: "c".repeat(43),
   expires_at: "2099-01-01T10:00:00Z",

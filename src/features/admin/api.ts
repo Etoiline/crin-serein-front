@@ -1,0 +1,92 @@
+/**
+ * Valider la liste administrative avant son affichage et son entrée dans le cache.
+ * Les comptes en attente sont acceptés ici, à la différence d'une session connectée.
+ * Seuls les champs nécessaires à la consultation sont reconstruits.
+ */
+import { ApiError, getApiJson } from "../../lib/api/client";
+import type { UserRole } from "../auth/api";
+
+/** Décrire un compte consultable, sans secret ni information de session. */
+export interface AdminUser {
+  id: string;
+  email: string;
+  display_name: string | null;
+  role: UserRole;
+  is_active: boolean;
+  email_verified_at: string | null;
+  created_at: string;
+}
+
+/** Porter la pagination confirmée par le serveur avec les comptes de la page. */
+export interface UserList {
+  items: AdminUser[];
+  total: number;
+  offset: number;
+  limit: number;
+}
+
+export const USERS_PAGE_SIZE = 25;
+
+/** Refuser les propriétés manquantes et les rôles non reconnus. */
+function parseUser(value: unknown): AdminUser {
+  const unexpected = () => new ApiError("Le service Crin Serein a renvoyé une réponse inattendue.");
+  if (typeof value !== "object" || value === null) throw unexpected();
+  const data = value as Record<string, unknown>;
+  if (
+    typeof data.id !== "string" ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(data.id) ||
+    typeof data.email !== "string" ||
+    !(data.display_name === null || typeof data.display_name === "string") ||
+    !(data.role === "admin" || data.role === "user") ||
+    typeof data.is_active !== "boolean" ||
+    !(
+      data.email_verified_at === null ||
+      (typeof data.email_verified_at === "string" &&
+        Number.isFinite(Date.parse(data.email_verified_at)))
+    ) ||
+    typeof data.created_at !== "string" ||
+    !Number.isFinite(Date.parse(data.created_at))
+  )
+    throw unexpected();
+  return {
+    id: data.id,
+    email: data.email,
+    display_name: data.display_name,
+    role: data.role,
+    is_active: data.is_active,
+    email_verified_at: data.email_verified_at,
+    created_at: data.created_at,
+  };
+}
+
+/** Charger une page bornée, propager l'annulation et vérifier son périmètre. */
+export async function listUsers(
+  offset: number,
+  signal?: AbortSignal,
+  role: UserRole | "" = "",
+  search = "",
+): Promise<UserList> {
+  const params = new URLSearchParams({ offset: String(offset), limit: String(USERS_PAGE_SIZE) });
+  if (role) params.set("role", role);
+  if (search) params.set("q", search);
+  const result = await getApiJson(`/admin/users?${params.toString()}`, signal);
+  signal?.throwIfAborted();
+  if (typeof result !== "object" || result === null)
+    throw new ApiError("Le service Crin Serein a renvoyé une réponse inattendue.");
+  const data = result as Record<string, unknown>;
+  if (
+    !Array.isArray(data.items) ||
+    typeof data.total !== "number" ||
+    !Number.isSafeInteger(data.total) ||
+    data.total < 0 ||
+    data.offset !== offset ||
+    data.limit !== USERS_PAGE_SIZE ||
+    data.items.length > USERS_PAGE_SIZE ||
+    data.items.length > Math.max(0, data.total - offset)
+  )
+    throw new ApiError("Le service Crin Serein a renvoyé une réponse inattendue.");
+  const items = data.items.map(parseUser);
+  if (new Set(items.map((user) => user.id)).size !== items.length)
+    throw new ApiError("Le service Crin Serein a renvoyé une réponse inattendue.");
+  return { items, total: data.total, offset, limit: USERS_PAGE_SIZE };
+}

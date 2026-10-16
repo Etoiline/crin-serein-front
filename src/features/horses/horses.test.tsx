@@ -47,6 +47,7 @@ const SESSION: AuthSession = {
     email: "test@example.com",
     display_name: "Test",
     email_verified_at: "2026-10-09T10:00:00Z",
+    role: "user",
     created_at: "2026-10-09T10:00:00Z",
   },
   csrf_token: CSRF,

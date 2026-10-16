@@ -44,6 +44,7 @@ export class ApiError extends Error {
 const publicMessages: Record<string, string> = {
   invalid_credentials: "Adresse email ou mot de passe incorrect.",
   unauthenticated: "Votre session a expiré. Connectez-vous à nouveau.",
+  admin_required: "Cet espace est réservé aux administrateurs.",
   csrf_failed: "La demande a expiré. Réessayez ; si nécessaire, actualisez la page.",
   invalid_token: "Ce lien est invalide ou a expiré. Demandez un nouveau lien.",
   rate_limited: "Trop de tentatives. Patientez avant de réessayer.",
