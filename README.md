@@ -192,9 +192,15 @@ Les refus d'accès ou une navigation retirent la modale et libèrent le défilem
 déjà saisis ; seuls les champs utiles sont envoyés. **Tous les chevaux** reste
 réservé au mode automatique ; revenir au ponctuel retrouve le cheval individuel.
 Le mode d'un rappel existant reste fixe ; sa modification utilise la même modale.
-Les 48 tests d'interface des rappels et la validation complète du frontend passent
-(lint, formatage, tests et build). La modale a aussi été vérifiée dans le navigateur
-sur ordinateur et à 320 pixels de largeur.
+La modale a aussi été vérifiée dans le navigateur sur ordinateur et à 320 pixels de largeur.
+
+À la demande suivante, l'ajout d'un rappel automatique déjà présent est refusé,
+y compris pour **Tous les chevaux**. Le message invite à ouvrir le rappel dans la
+liste ou les **Réglages généraux** pour le modifier. La modale et le brouillon restent
+ouverts ; aucun réglage ni échéance n'est remplacé. La modification d'une règle générale
+envoie désormais un `PUT` avec son identité ; le `POST` sert uniquement à la création.
+Ce correctif est validé par l'utilisateur le 16 octobre 2026.
+Le contrôle complet du frontend passe avec 272 tests, lint, formatage et build.
 
 ## Démarrage local
 

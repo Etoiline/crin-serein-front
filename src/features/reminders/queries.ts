@@ -109,7 +109,7 @@ function useCurrentReminderOwner() {
   };
 }
 
-/** Retirer aussi un ancien type des listes filtrées après modification du réglage. */
+/** Distinguer ajout et modification explicite, puis actualiser seulement après confirmation. */
 export function useSaveReminder(
   horseId: string,
   reminderId: string | undefined,
@@ -121,7 +121,7 @@ export function useSaveReminder(
   return useMutation({
     mutationFn: async (input: ReminderInput) =>
       horseId === ALL_HORSES
-        ? saveAllReminders(input, expectedHorseIds)
+        ? saveAllReminders(input, expectedHorseIds, reminderId)
         : [await saveReminder(horseId, reminderId, input)],
     retry: false,
     onSuccess: async (saved) => {

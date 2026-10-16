@@ -1,6 +1,6 @@
 /**
  * Vérifier les modales, formulaires et listes des rappels avec session, HTTP et cache réels.
- * Des réponses fictives différables exercent aussi les pannes et courses de navigation.
+ * Des réponses fictives différables exercent les pannes, doublons et courses de navigation.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -133,18 +133,19 @@ function server(initial: CareReminder[] = []) {
     const url = new URL(String(input), "http://localhost"),
       path = url.pathname;
     calls.push({ path, search: url.search, options });
-    const failure = (status: number, fields: string[] = []) =>
+    const failure = (status: number, fields: string[] = [], code?: string) =>
       Response.json(
         {
           error: {
             code:
-              status === 401
+              code ??
+              (status === 401
                 ? "unauthenticated"
                 : status === 422
                   ? "validation_error"
                   : status === 409
                     ? "reminder_already_configured"
-                    : "service_unavailable",
+                    : "service_unavailable"),
             message: "Texte privé du serveur",
             fields,
           },
@@ -162,15 +163,15 @@ function server(initial: CareReminder[] = []) {
     const horseDetail = state.horses.find((horse) => path === `/api/horses/${horse.id}`);
     if (horseDetail) return Response.json(horseDetail);
     if (path === "/api/care-reminders/general") return Response.json(state.general);
-    const generalToDelete = state.general.find(
+    const generalTarget = state.general.find(
       (rule) => path === `/api/care-reminders/general/${rule.id}`,
     );
-    if (generalToDelete && options?.method === "DELETE") {
+    if (generalTarget && options?.method === "DELETE") {
       await state.writeGate;
       if (state.writeFailure) return failure(state.writeFailure);
-      state.general = state.general.filter((rule) => rule.id !== generalToDelete.id);
+      state.general = state.general.filter((rule) => rule.id !== generalTarget.id);
       state.records = state.records.filter(
-        (item) => item.source !== "general" || item.general_reminder_id !== generalToDelete.id,
+        (item) => item.source !== "general" || item.general_reminder_id !== generalTarget.id,
       );
       return new Response(null, { status: 204 });
     }
@@ -202,18 +203,24 @@ function server(initial: CareReminder[] = []) {
       await state.previewGate;
       return Response.json(snapshots);
     }
-    if (path === "/api/care-reminders/automatic" && options?.method === "POST") {
+    if (
+      (path === "/api/care-reminders/automatic" && options?.method === "POST") ||
+      (generalTarget && options?.method === "PUT")
+    ) {
       const input = JSON.parse(String(options.body)) as Pick<
         ReminderInput,
         "care_type_id" | "frequency_interval" | "frequency_unit"
       >;
       await state.writeGate;
       if (state.writeFailure) return failure(state.writeFailure, state.writeFields);
+      if (
+        options?.method === "POST" &&
+        state.general.some((rule) => rule.care_type_id === input.care_type_id)
+      )
+        return failure(409, [], "general_reminder_already_configured");
       const generalRule: GeneralReminder = {
         ...input,
-        id:
-          state.general.find((item) => item.care_type_id === input.care_type_id)?.id ??
-          "11111111-1111-4111-8111-111111111111",
+        id: generalTarget?.id ?? "11111111-1111-4111-8111-111111111111",
         frequency_interval: input.frequency_interval!,
         frequency_unit: input.frequency_unit!,
         created_at: "2020-01-01T10:00:00Z",
@@ -316,6 +323,17 @@ function server(initial: CareReminder[] = []) {
       const payload = JSON.parse(String(options.body)) as ReminderInput;
       await state.writeGate;
       if (state.writeFailure) return failure(state.writeFailure, state.writeFields);
+      if (
+        payload.automatic &&
+        state.records.some(
+          (item) =>
+            item.automatic &&
+            item.source !== "general" &&
+            item.horse_id === target.id &&
+            item.care_type_id === payload.care_type_id,
+        )
+      )
+        return failure(409);
       if (state.malformedWrite) return Response.json({ id: reminder().id }, { status: 201 });
       const saved = reminder(state.records.length + 100, {
         ...payload,
@@ -882,6 +900,61 @@ describe("Rappels de soins", () => {
     ).toBe(true);
   });
 
+  it.each(["cheval", "général", "général non chargé"])(
+    "refuse un nouvel ajout automatique existant (%s) sans modifier le réglage ni perdre la saisie",
+    async (scope) => {
+      const specific = reminder(1, {
+        automatic: true,
+        due_date: null,
+        care_type_id: OTHER_TYPE,
+        frequency_interval: 6,
+        frequency_unit: "months",
+      });
+      const general: GeneralReminder = {
+        id: "11111111-1111-4111-8111-111111111111",
+        care_type_id: OTHER_TYPE,
+        frequency_interval: 1,
+        frequency_unit: "years",
+        created_at: "2020-01-01T10:00:00Z",
+        updated_at: "2020-01-01T10:00:00Z",
+      };
+      const api = server(scope === "cheval" ? [specific] : []);
+      if (scope === "général") api.state.general = [general];
+      const client = renderApp();
+      const user = await openForm(true);
+      await user.selectOptions(
+        screen.getByLabelText("Cheval concerné"),
+        scope === "cheval" ? HORSE : ALL_HORSES,
+      );
+      await user.selectOptions(screen.getByLabelText("Type de soin"), OTHER_TYPE);
+      await user.clear(screen.getByLabelText("Rappel après"));
+      await user.type(screen.getByLabelText("Rappel après"), "2");
+      // Un autre onglet peut créer la règle après la lecture du formulaire courant.
+      if (scope === "général non chargé") api.state.general = [general];
+      const cached = client.getQueryData(reminderKeys.list(OWNER, "", ""));
+      await user.click(screen.getByRole("button", { name: "Enregistrer le rappel" }));
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent("existe déjà");
+      expect(alert).toHaveTextContent(
+        scope === "cheval" ? "liste des rappels pour le modifier" : "Réglages généraux",
+      );
+      expect(alert).toHaveTextContent("Votre saisie est conservée");
+      expect(alert).toHaveFocus();
+      expect(screen.getByRole("dialog", { name: "Ajouter un rappel" })).toHaveAttribute("open");
+      expect(screen.getByLabelText("Rappel après")).toHaveValue(2);
+      expect(screen.getByLabelText("Unité de fréquence")).toHaveValue("years");
+      expect(api.state.general).toEqual(scope === "cheval" ? [] : [general]);
+      expect(api.state.records).toEqual(scope === "cheval" ? [specific] : []);
+      expect(client.getQueryData(reminderKeys.list(OWNER, "", ""))).toEqual(cached);
+      expect(screen.queryByText(/a été (ajouté|enregistré|modifié)/)).not.toBeInTheDocument();
+      expect(api.calls.filter((call) => call.options?.method === "PUT")).toHaveLength(0);
+      await user.tab();
+      expect(screen.getByRole("button", { name: "Fermer" })).toHaveFocus();
+      await user.click(screen.getByRole("button", { name: "Annuler" }));
+      expect(screen.getByRole("button", { name: "Ajouter un rappel" })).toHaveFocus();
+    },
+  );
+
   it("permet de modifier et désactiver un réglage général sans retirer les rappels spécifiques", async () => {
     const specific = reminder(1, {
       automatic: true,
@@ -916,6 +989,10 @@ describe("Rappels de soins", () => {
       "Le rappel général a été enregistré. Les rappels spécifiques sont conservés.",
     );
     expect(api.state.general[0]!.frequency_interval).toBe(2);
+    expect(
+      api.calls.filter((call) => call.options?.method === "PUT").map((call) => call.path),
+    ).toEqual(["/api/care-reminders/general/11111111-1111-4111-8111-111111111111"]);
+    expect(api.calls.some((call) => call.path === "/api/care-reminders/automatic")).toBe(false);
     expect(api.state.records.find((item) => item.id === specific.id)!.frequency_interval).toBe(6);
     await user.click(screen.getByRole("button", { name: "Configurer le rappel général Vaccin" }));
     await user.click(screen.getByRole("button", { name: "Désactiver le rappel général" }));
@@ -1332,7 +1409,7 @@ describe("Rappels de soins", () => {
     await fillForm(user);
     await user.click(screen.getByRole("button", { name: "Enregistrer le rappel" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Modifiez son réglage dans la liste",
+      "Ouvrez-le dans la liste des rappels pour le modifier",
     );
     expect(screen.getByLabelText("Rappel après")).toHaveValue(1);
     expect(api.state.records).toHaveLength(0);

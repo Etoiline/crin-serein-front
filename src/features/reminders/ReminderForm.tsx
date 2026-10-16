@@ -1,6 +1,6 @@
 /**
  * Choisir le mode d'un rappel dans une modale native, puis saisir sa date ou sa durée.
- * La validation guide le focus et les pannes gardent le brouillon ; le serveur confirme l'ajout.
+ * La validation guide le focus et garde le brouillon ; le serveur refuse les doublons automatiques.
  */
 import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
@@ -73,9 +73,14 @@ export function ReminderForm({
   const horseInput = useRef<HTMLSelectElement>(null);
   const modeInput = useRef<HTMLInputElement>(null);
   const typeInput = useRef<HTMLSelectElement>(null);
+  const errorAlert = useRef<HTMLParagraphElement>(null);
   const mutation = useSaveReminder(
     selectedHorse,
-    reminder?.source === "general" ? undefined : reminder?.id,
+    selectedHorse === ALL_HORSES
+      ? generalReminder?.id
+      : reminder?.source === "general"
+        ? undefined
+        : reminder?.id,
     onSaved,
     horses.map((horse) => horse.id),
   );
@@ -148,7 +153,9 @@ export function ReminderForm({
   useEffect(() => {
     const first = serverError?.fields.find((field) => FIELDS.includes(field as Field));
     if (first) document.getElementById(`${prefix}-${first}`)?.focus();
-  }, [serverError, prefix]);
+    // Un conflit n'a pas de champ invalide : montrer son message, même en bas de la modale.
+    else if (mutation.error) errorAlert.current?.focus();
+  }, [serverError, mutation.error, prefix]);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -215,7 +222,9 @@ export function ReminderForm({
           last?.focus();
         } else if (
           !event.shiftKey &&
-          (document.activeElement === last || document.activeElement === dialog.current)
+          (document.activeElement === last ||
+            document.activeElement === dialog.current ||
+            document.activeElement === errorAlert.current)
         ) {
           event.preventDefault();
           first.focus();
@@ -539,7 +548,7 @@ export function ReminderForm({
           )}
         </fieldset>
         {mutation.isError && (
-          <p className="form-message form-error" role="alert">
+          <p ref={errorAlert} className="form-message form-error" role="alert" tabIndex={-1}>
             {serverError?.message ?? "L’enregistrement n’a pas pu être confirmé."} Votre saisie est
             conservée.
           </p>

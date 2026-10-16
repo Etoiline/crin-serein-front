@@ -61,7 +61,9 @@ const publicMessages: Record<string, string> = {
   care_not_found: "Ce soin est introuvable ou vous n’avez pas accès à son historique.",
   reminder_not_found: "Ce rappel est introuvable ou vous n’avez pas accès à ses informations.",
   reminder_already_configured:
-    "Un rappel automatique existe déjà pour ce cheval et ce type de soin. Modifiez son réglage dans la liste.",
+    "Un rappel automatique existe déjà pour ce cheval et ce type de soin. Ouvrez-le dans la liste des rappels pour le modifier.",
+  general_reminder_already_configured:
+    "Un rappel automatique général existe déjà pour ce type de soin. Pour le modifier, ouvrez « Réglages généraux » dans la page Rappels.",
 };
 
 // Le transport signale une session refusée sans importer React ni son contexte.

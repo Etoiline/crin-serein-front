@@ -275,22 +275,27 @@ export async function previewAllReminders(
   return parseAllSchedules(value);
 }
 
-/** Appliquer le réglage à tous les chevaux dans une seule écriture, sans série de POST partiels. */
+/** Créer une règle commune ou modifier une règle identifiée, sans remplacer lors d'un ajout. */
 export async function saveAllReminders(
   input: ReminderInput,
   expectedHorseIds: string[],
+  reminderId?: string,
 ): Promise<CareReminder[]> {
   if (!input.automatic || input.frequency_interval === null || input.frequency_unit === null)
     throw unexpected();
-  const value = await postApiJson("/care-reminders/automatic", {
+  const payload = {
     care_type_id: input.care_type_id,
     frequency_interval: input.frequency_interval,
     frequency_unit: input.frequency_unit,
-  });
+  };
+  const value = reminderId
+    ? await putApiJson(`/care-reminders/general/${encodeURIComponent(reminderId)}`, payload)
+    : await postApiJson("/care-reminders/automatic", payload);
   if (typeof value !== "object" || value === null) throw unexpected();
   const result = value as Record<string, unknown>;
   const rule = parseGeneralReminder(result.rule);
   if (
+    (reminderId !== undefined && rule.id !== reminderId) ||
     rule.care_type_id !== input.care_type_id ||
     rule.frequency_interval !== input.frequency_interval ||
     rule.frequency_unit !== input.frequency_unit
