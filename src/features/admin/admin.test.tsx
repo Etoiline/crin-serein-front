@@ -4,18 +4,18 @@
  * lors d'une rétrogradation du même compte, sans ouvrir de session réelle.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import App from "../../app/App";
-import { ApiError } from "../../lib/api/client";
+import { ApiError, SESSION_EXPIRED_EVENT } from "../../lib/api/client";
 import { AuthProvider } from "../auth/AuthProvider";
 import { parseSession } from "../auth/api";
 import type { AuthSession } from "../auth/api";
 import { SESSION_QUERY_KEY } from "../auth/context";
-import { listUsers } from "./api";
+import { listUsers, updateUser } from "./api";
 import type { AdminUser, UserList } from "./api";
 import { adminKeys } from "./queries";
 
@@ -57,6 +57,24 @@ const USERS: AdminUser[] = [
   },
 ];
 
+// jsdom ne gère pas la couche modale native ; simuler seulement son attribut open.
+beforeAll(() => {
+  Object.defineProperties(HTMLDialogElement.prototype, {
+    showModal: {
+      configurable: true,
+      value(this: HTMLDialogElement) {
+        this.setAttribute("open", "");
+      },
+    },
+    close: {
+      configurable: true,
+      value(this: HTMLDialogElement) {
+        this.removeAttribute("open");
+      },
+    },
+  });
+});
+
 /** Retourner uniquement les statuts attendus par le client réel, sans simuler ses gardes. */
 function server(initial: AuthSession | null = SESSION) {
   const state = {
@@ -67,17 +85,46 @@ function server(initial: AuthSession | null = SESSION) {
     failure: 0,
     deferred: null as Promise<Response> | null,
     filtered: new Map<string, { items: unknown[]; total: number }>(),
+    writeFailure: 0,
+    writeGate: null as Promise<void> | null,
+    malformedWrite: false,
   };
   const calls: URL[] = [];
+  const writes: Array<{ id: string; body: unknown; options: RequestInit | undefined }> = [];
   vi.stubGlobal(
     "fetch",
-    vi.fn<typeof fetch>(async (input) => {
+    vi.fn<typeof fetch>(async (input, options) => {
       const url = new URL(String(input), "http://localhost");
       calls.push(url);
       if (url.pathname === "/api/auth/me")
         return state.session === null
           ? Response.json({ error: { code: "unauthenticated" } }, { status: 401 })
           : Response.json(state.session);
+      if (url.pathname.startsWith("/api/admin/users/") && options?.method === "PUT") {
+        const id = url.pathname.split("/").at(-1)!;
+        const body = JSON.parse(String(options.body)) as Pick<AdminUser, "role" | "is_active">;
+        writes.push({ id, body, options });
+        await state.writeGate;
+        if (state.writeFailure)
+          return Response.json(
+            {
+              error: {
+                code: state.writeFailure === 409 ? "last_admin_required" : "service_unavailable",
+              },
+            },
+            { status: state.writeFailure },
+          );
+        const previous = state.items.find((item) => (item as AdminUser).id === id) as AdminUser;
+        const saved = { ...previous, ...body };
+        if (state.malformedWrite) return Response.json({ ...saved, id: OWNER });
+        state.items = state.items.map((item) => ((item as AdminUser).id === id ? saved : item));
+        if (state.session?.user.id === id) {
+          state.session = saved.is_active
+            ? { ...state.session, user: { ...state.session.user, role: saved.role } }
+            : null;
+        }
+        return Response.json(saved);
+      }
       if (url.pathname === "/api/admin/users") {
         if (state.deferred !== null) return state.deferred;
         if (state.failure)
@@ -104,7 +151,7 @@ function server(initial: AuthSession | null = SESSION) {
       throw new Error(`Route inattendue : ${url.pathname}`);
     }),
   );
-  return { state, calls };
+  return { state, calls, writes };
 }
 
 /** Fournir un cache neuf dont les listes privées restent inspectables après une transition. */
@@ -349,5 +396,180 @@ describe("Contrats administratifs", () => {
     const api = server();
     api.state.items = [{ ...USERS[0], role: "owner" }];
     await expect(listUsers(0)).rejects.toBeInstanceOf(ApiError);
+  });
+
+  it("refuse une confirmation de modification portant sur un autre utilisateur", async () => {
+    const api = server();
+    api.state.malformedWrite = true;
+    await expect(updateUser(OTHER, { role: "admin", is_active: true })).rejects.toBeInstanceOf(
+      ApiError,
+    );
+  });
+});
+
+describe("Édition des utilisateurs", () => {
+  it.each(["Annuler", "Échap"])("ouvre le compte et ferme avec %s sans écrire", async (action) => {
+    const api = server();
+    renderApp();
+    const trigger = await screen.findByRole("button", {
+      name: "Modifier l’utilisateur attente@example.com",
+    });
+    const user = userEvent.setup();
+    await user.click(trigger);
+    const dialog = screen.getByRole("dialog", { name: "Modifier l’utilisateur" });
+    expect(dialog).toHaveAttribute("open");
+    expect(within(dialog).getByLabelText("Rôle")).toHaveValue("user");
+    expect(within(dialog).getByLabelText("Rôle")).toHaveFocus();
+    expect(within(dialog).getByLabelText("Compte actif")).toBeChecked();
+    expect(within(dialog).getByRole("button", { name: "Enregistrer" })).toBeDisabled();
+    expect(document.body.style.overflow).toBe("hidden");
+    if (action === "Annuler")
+      await user.click(within(dialog).getByRole("button", { name: "Annuler" }));
+    else fireEvent(dialog, new Event("cancel", { cancelable: true }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+    expect(document.body.style.overflow).not.toBe("hidden");
+    expect(api.writes).toHaveLength(0);
+  });
+
+  it("enregistre le rôle et la désactivation seulement après confirmation du PUT", async () => {
+    const api = server();
+    renderApp();
+    await userEvent
+      .setup()
+      .click(
+        await screen.findByRole("button", { name: "Modifier l’utilisateur attente@example.com" }),
+      );
+    const dialog = screen.getByRole("dialog");
+    const user = userEvent.setup();
+    await user.selectOptions(within(dialog).getByLabelText("Rôle"), "admin");
+    await user.click(within(dialog).getByLabelText("Compte actif"));
+    let resolve!: () => void;
+    api.state.writeGate = new Promise((done) => {
+      resolve = done;
+    });
+    await user.click(within(dialog).getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() => expect(api.writes).toHaveLength(1));
+    expect(api.writes[0]?.body).toEqual({ role: "admin", is_active: false });
+    expect(api.writes[0]?.options?.credentials).toBe("same-origin");
+    expect(api.writes[0]?.options?.headers).toMatchObject({ "X-CSRF-Token": SESSION.csrf_token });
+    expect(screen.queryByText("L’utilisateur a été modifié.")).not.toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Rôle")).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "Annuler" })).toBeDisabled();
+    expect(dialog).toHaveFocus();
+    fireEvent(dialog, new Event("cancel", { cancelable: true }));
+    expect(dialog).toHaveAttribute("open");
+    await act(async () => resolve());
+    expect(await screen.findByText("L’utilisateur a été modifié.")).toBeVisible();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    const list = await screen.findByRole("list", { name: "Utilisateurs" });
+    const row = within(list).getAllByRole("listitem")[1]!;
+    expect(within(row).getByText("Admin")).toBeVisible();
+    expect(within(row).getByText("Désactivé")).toBeVisible();
+  });
+
+  it("permet de réactiver un compte désactivé", async () => {
+    server();
+    renderApp();
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("button", { name: "Modifier l’utilisateur Ancien compte" }),
+    );
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByLabelText("Compte actif")).not.toBeChecked();
+    await user.click(within(dialog).getByLabelText("Compte actif"));
+    await user.click(within(dialog).getByRole("button", { name: "Enregistrer" }));
+    await screen.findByText("L’utilisateur a été modifié.");
+    const row = within(await screen.findByRole("list", { name: "Utilisateurs" })).getAllByRole(
+      "listitem",
+    )[2]!;
+    expect(within(row).getByText("Vérifié")).toBeVisible();
+  });
+
+  it.each([503, 409])("conserve le brouillon et le dialogue après un refus %s", async (status) => {
+    const api = server();
+    api.state.writeFailure = status;
+    renderApp();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Modifier l’utilisateur Laura" }));
+    const dialog = screen.getByRole("dialog");
+    await user.selectOptions(within(dialog).getByLabelText("Rôle"), "user");
+    await user.click(within(dialog).getByRole("button", { name: "Enregistrer" }));
+    expect(await within(dialog).findByRole("alert")).toBeVisible();
+    if (status === 409)
+      expect(within(dialog).getByRole("alert")).toHaveTextContent(
+        "Conservez au moins un administrateur actif et vérifié.",
+      );
+    expect(dialog).toHaveAttribute("open");
+    expect(within(dialog).getByLabelText("Rôle")).toHaveValue("user");
+    expect(screen.queryByText("L’utilisateur a été modifié.")).not.toBeInTheDocument();
+  });
+
+  it("actualise la liste filtrée après un changement de rôle", async () => {
+    const api = server();
+    api.state.filtered.set("?offset=0&limit=25&role=user", { items: USERS.slice(1), total: 2 });
+    renderApp();
+    await screen.findByText("admin@example.com");
+    const user = userEvent.setup();
+    await user.selectOptions(screen.getByLabelText("Filtrer par rôle"), "user");
+    await user.click(
+      await screen.findByRole("button", { name: "Modifier l’utilisateur attente@example.com" }),
+    );
+    const dialog = screen.getByRole("dialog");
+    await user.selectOptions(within(dialog).getByLabelText("Rôle"), "admin");
+    api.state.filtered.set("?offset=0&limit=25&role=user", { items: [USERS[2]], total: 1 });
+    await user.click(within(dialog).getByRole("button", { name: "Enregistrer" }));
+    await screen.findByText("L’utilisateur a été modifié.");
+    await waitFor(() => expect(screen.queryByText("attente@example.com")).not.toBeInTheDocument());
+    expect(
+      within(await screen.findByRole("list", { name: "Utilisateurs" })).getAllByRole("listitem"),
+    ).toHaveLength(1);
+    expect(screen.getByLabelText("Filtrer par rôle")).toHaveValue("user");
+  });
+
+  it.each(["role", "active"])(
+    "relit sa session après modification de son propre champ %s",
+    async (field) => {
+      server();
+      const client = renderApp();
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole("button", { name: "Modifier l’utilisateur Laura" }));
+      const dialog = screen.getByRole("dialog");
+      if (field === "role") await user.selectOptions(within(dialog).getByLabelText("Rôle"), "user");
+      else await user.click(within(dialog).getByLabelText("Compte actif"));
+      await user.click(within(dialog).getByRole("button", { name: "Enregistrer" }));
+      expect(
+        await screen.findByRole("heading", {
+          name: field === "role" ? "Accès réservé" : "Bienvenue.",
+        }),
+      ).toBeVisible();
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "Administration" })).not.toBeInTheDocument();
+      await waitFor(() => expect(client.getQueriesData({ queryKey: ["admin"] })).toEqual([]));
+      expect(document.body.style.overflow).not.toBe("hidden");
+    },
+  );
+
+  it("ignore une sauvegarde tardive après expiration de la session", async () => {
+    const api = server();
+    const client = renderApp();
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("button", { name: "Modifier l’utilisateur attente@example.com" }),
+    );
+    const dialog = screen.getByRole("dialog");
+    await user.selectOptions(within(dialog).getByLabelText("Rôle"), "admin");
+    let resolve!: () => void;
+    api.state.writeGate = new Promise((done) => {
+      resolve = done;
+    });
+    await user.click(within(dialog).getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() => expect(api.writes).toHaveLength(1));
+    await act(async () => window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT)));
+    await screen.findByRole("heading", { name: "Bienvenue." });
+    await act(async () => resolve());
+    expect(screen.queryByText("L’utilisateur a été modifié.")).not.toBeInTheDocument();
+    expect(client.getQueriesData({ queryKey: ["admin"] })).toEqual([]);
+    expect(document.body.style.overflow).not.toBe("hidden");
   });
 });

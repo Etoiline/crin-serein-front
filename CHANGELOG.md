@@ -1,5 +1,6 @@
 # Changelog
 
+- Add user editing dialogs for roles and account status with confirmed saves and permission-aware cache refresh.
 - Reject duplicate automatic reminders with clear editing guidance while preserving existing rules and form drafts.
 - Add an admin-only user list with role and username or email filters, pagination, and cache cleanup when permissions change.
 - Use one reminder creation button with a choice of one-off or automatic mode and preserved drafts.

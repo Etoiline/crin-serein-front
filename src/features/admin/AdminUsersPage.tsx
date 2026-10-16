@@ -8,9 +8,10 @@ import { Link } from "react-router";
 import { ApiError } from "../../lib/api/client";
 import type { UserRole } from "../auth/api";
 import { useAuth } from "../auth/context";
+import { AdminUserEditDialog } from "./AdminUserEditDialog";
 import { USERS_PAGE_SIZE } from "./api";
 import type { AdminUser } from "./api";
-import { useAdminUsers } from "./queries";
+import { useAdminUsers, useSaveAdminUser } from "./queries";
 import "./admin.css";
 
 const registrationDate = new Intl.DateTimeFormat("fr-FR", {
@@ -48,6 +49,11 @@ export function AdminUsersPage() {
   const [text, setText] = useState("");
   const search = useAdminSearch(text);
   const [page, setPage] = useState(0);
+  const [editing, setEditing] = useState<AdminUser | null>(null);
+  const save = useSaveAdminUser(() => {
+    setEditing(null);
+    setPage(0);
+  });
   const offset = page * USERS_PAGE_SIZE;
   const users = useAdminUsers(offset, role, search.search, search.pending);
   const denied = users.error instanceof ApiError && [401, 403].includes(users.error.status ?? 0);
@@ -160,6 +166,7 @@ export function AdminUsersPage() {
                 <span>Rôle</span>
                 <span>État</span>
                 <span>Inscription</span>
+                <span>Actions</span>
               </div>
               <ul className="admin-users-list" aria-label="Utilisateurs">
                 {data.items.map((user) => (
@@ -188,6 +195,20 @@ export function AdminUsersPage() {
                       <time dateTime={user.created_at}>
                         {registrationDate.format(new Date(user.created_at))}
                       </time>
+                    </div>
+                    <div className="admin-user-actions">
+                      <button
+                        className="admin-edit-button"
+                        type="button"
+                        disabled={save.isPending}
+                        aria-label={`Modifier l’utilisateur ${user.display_name || user.email}`}
+                        onClick={() => {
+                          save.reset();
+                          setEditing(user);
+                        }}
+                      >
+                        Modifier
+                      </button>
                     </div>
                   </li>
                 ))}
@@ -218,6 +239,16 @@ export function AdminUsersPage() {
             </nav>
           ) : null}
         </>
+      )}
+      {editing !== null && !denied && (
+        <AdminUserEditDialog
+          key={editing.id}
+          user={editing}
+          pending={save.isPending}
+          error={save.error}
+          onClose={() => setEditing(null)}
+          onSave={(input) => save.mutate({ id: editing.id, input })}
+        />
       )}
     </section>
   );

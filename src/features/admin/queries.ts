@@ -2,15 +2,19 @@
  * Isoler les listes administratives par compte, page et filtres dans TanStack Query.
  * AuthProvider annule et retire ces lectures au changement d'identité ou de rôle.
  */
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
 
+import { useToast } from "../../components/toast-context";
 import { ApiError } from "../../lib/api/client";
-import type { UserRole } from "../auth/api";
+import type { AuthSession, UserRole } from "../auth/api";
 import { SESSION_QUERY_KEY, useAuth } from "../auth/context";
-import { listUsers } from "./api";
+import { listUsers, updateUser } from "./api";
+import type { AdminUserInput } from "./api";
 
 /** Partager le préfixe pour retirer toutes les pages d'un administrateur. */
 export const adminKeys = {
+  all: (userId: string) => ["admin", userId] as const,
   users: (userId: string, offset: number, role: UserRole | "" = "", search = "") =>
     ["admin", userId, "users", offset, role, search] as const,
 };
@@ -40,5 +44,48 @@ export function useAdminUsers(
     enabled: session?.user.role === "admin" && !pending,
     retry: false,
     staleTime: 0,
+  });
+}
+
+/** Confirmer l'écriture avant de fermer l'éditeur et recharger toutes les pages filtrées. */
+export function useSaveAdminUser(onSaved: () => void) {
+  const { session } = useAuth();
+  const ownerId = session?.user.id ?? "";
+  const client = useQueryClient();
+  const toast = useToast();
+  const alive = useRef(false);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  const isCurrent = () => {
+    const current = client.getQueryData<AuthSession | null>(SESSION_QUERY_KEY);
+    return alive.current && current?.user.id === ownerId && current.user.role === "admin";
+  };
+  return useMutation({
+    mutationFn: ({ id, input }: { id: string; input: AdminUserInput }) => updateUser(id, input),
+    retry: false,
+    onSuccess: async (saved) => {
+      if (!isCurrent()) return;
+      await client.cancelQueries({ queryKey: adminKeys.all(ownerId) });
+      if (!isCurrent()) return;
+      onSaved();
+      toast.success("L’utilisateur a été modifié.");
+      if (saved.id === ownerId && (!saved.is_active || saved.role !== "admin")) {
+        // /me publie la nouvelle identité et purge les données après une modification de soi.
+        await client.invalidateQueries({ queryKey: SESSION_QUERY_KEY });
+      } else {
+        // Les totaux et la répartition entre pages peuvent changer avec le rôle.
+        // Réinitialiser ces lectures retire aussi les anciens résultats inactifs du cache.
+        await client.resetQueries({ queryKey: adminKeys.all(ownerId) });
+      }
+    },
+    onError: (error) => {
+      if (isCurrent() && error instanceof ApiError && error.code === "admin_required") {
+        void client.invalidateQueries({ queryKey: SESSION_QUERY_KEY });
+      }
+    },
   });
 }

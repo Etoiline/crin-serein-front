@@ -3,7 +3,7 @@
  * Les comptes en attente sont acceptés ici, à la différence d'une session connectée.
  * Seuls les champs nécessaires à la consultation sont reconstruits.
  */
-import { ApiError, getApiJson } from "../../lib/api/client";
+import { ApiError, getApiJson, putApiJson } from "../../lib/api/client";
 import type { UserRole } from "../auth/api";
 
 /** Décrire un compte consultable, sans secret ni information de session. */
@@ -23,6 +23,12 @@ export interface UserList {
   total: number;
   offset: number;
   limit: number;
+}
+
+/** Limiter l'édition administrative aux deux propriétés autorisées par le serveur. */
+export interface AdminUserInput {
+  role: UserRole;
+  is_active: boolean;
 }
 
 export const USERS_PAGE_SIZE = 25;
@@ -89,4 +95,12 @@ export async function listUsers(
   if (new Set(items.map((user) => user.id)).size !== items.length)
     throw new ApiError("Le service Crin Serein a renvoyé une réponse inattendue.");
   return { items, total: data.total, offset, limit: USERS_PAGE_SIZE };
+}
+
+/** Accepter uniquement la fiche confirmée du compte effectivement modifié. */
+export async function updateUser(id: string, input: AdminUserInput): Promise<AdminUser> {
+  const saved = parseUser(await putApiJson(`/admin/users/${encodeURIComponent(id)}`, input));
+  if (saved.id !== id || saved.role !== input.role || saved.is_active !== input.is_active)
+    throw new ApiError("Le service Crin Serein a renvoyé une réponse inattendue.");
+  return saved;
 }

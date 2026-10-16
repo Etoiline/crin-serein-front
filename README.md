@@ -244,6 +244,11 @@ Les comptes ordinaires ont le rôle `user` et ne
 chargent pas cette liste. Le serveur contrôle indépendamment chaque accès ;
 un changement de rôle retire aussi les données administratives du cache.
 
+L'extension suivante ajoute **Modifier** sur chaque ligne, avec rôle et case
+**Compte actif** dans un dialogue. Une réussite confirmée recharge les listes ;
+une erreur conserve la saisie. La session est relue après une modification de soi.
+Cette extension est validée par l'utilisateur le 16 octobre 2026.
+
 ## Vérifications
 
 ```powershell
