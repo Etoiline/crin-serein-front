@@ -1,0 +1,106 @@
+/* Présenter le texte légal avec les mêmes couleurs et espacements que les pages privées.
+ * Le texte brut reste lisible sur mobile et les longues adresses ne débordent pas. */
+.terms-page {
+  max-width: 940px;
+  margin: var(--private-page-padding-top, 40px) auto 48px;
+}
+.terms-page h1 {
+  font-size: clamp(28px, 4vw, 42px);
+}
+.terms-document {
+  margin: 24px 0;
+  padding: 24px;
+  border: 1px solid #dce3d9;
+  border-radius: 12px;
+  background: #fffdf9;
+}
+.terms-plain-text,
+.terms-change-summary p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.8;
+}
+.terms-meta {
+  margin-top: 0;
+  color: #53644f;
+  font-size: 14px;
+}
+.terms-change-summary {
+  margin: 24px 0;
+  padding: 16px 24px;
+  border-radius: 10px;
+  background: #eef3e9;
+}
+.terms-change-summary h2 {
+  margin-top: 0;
+  font-size: 20px;
+}
+.terms-actions,
+.admin-section-navigation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin: 20px 0;
+}
+.admin-section-navigation a[aria-current="page"] {
+  font-weight: 700;
+  text-decoration-thickness: 2px;
+}
+.terms-history {
+  list-style: none;
+  padding: 0;
+}
+.terms-history li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 0;
+  border-bottom: 1px solid #dce3d9;
+}
+.terms-editor {
+  display: grid;
+  gap: 18px;
+}
+.terms-editor textarea {
+  width: 100%;
+  min-height: 130px;
+  resize: vertical;
+  font: inherit;
+  padding: 12px;
+  border: 1px solid #c9d3c4;
+  border-radius: 8px;
+}
+.terms-editor textarea[name="content"] {
+  min-height: 350px;
+  line-height: 1.6;
+}
+.terms-versions {
+  list-style: none;
+  padding: 0;
+}
+.terms-versions li {
+  padding: 20px 0;
+  border-bottom: 1px solid #dce3d9;
+}
+.terms-versions li p {
+  margin: 8px 0;
+}
+.terms-publication {
+  border: 1px solid #c7d6bf;
+  padding: 20px;
+  border-radius: 10px;
+}
+.terms-publication h2 {
+  margin-top: 0;
+}
+/* Réduire le cadre sans réduire le texte ou les commandes tactiles. */
+@media (max-width: 600px) {
+  .terms-document {
+    padding: 18px;
+  }
+  .terms-history li {
+    flex-direction: column;
+  }
+}

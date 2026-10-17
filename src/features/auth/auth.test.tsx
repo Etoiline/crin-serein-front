@@ -12,6 +12,7 @@ import { Link, MemoryRouter, useLocation } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import App from "../../app/App";
+import { TERMS_DOCUMENT } from "../../test/terms";
 import { ApiError, SESSION_EXPIRED_EVENT } from "../../lib/api/client";
 import { getSession, logIn, parseSession } from "./api";
 import type { AuthSession } from "./api";
@@ -38,6 +39,7 @@ function session(name = "Laura", second = false): AuthSession {
     csrf_token: CSRF,
     expires_at: "2026-10-09T10:00:00Z",
     idle_expires_at: "2026-10-08T11:00:00Z",
+    terms_acceptance_required: false,
   };
 }
 
@@ -68,6 +70,7 @@ function server(initial: AuthSession | null = null) {
         : Response.json(state.session);
     }
     if (path === "/api/auth/csrf") return Response.json({ csrf_token: CSRF });
+    if (path === "/api/terms/current") return Response.json(TERMS_DOCUMENT);
     if (path === "/api/auth/login") {
       if (state.loginError)
         return Response.json({ error: { code: state.loginError } }, { status: 401 });
@@ -316,6 +319,7 @@ describe("Parcours web", () => {
     const user = userEvent.setup();
     await user.type(screen.getByLabelText("Mot de passe", { exact: true }), PASSWORD);
     await user.type(screen.getByLabelText("Confirmer le mot de passe"), "différent");
+    await user.click(await screen.findByRole("checkbox", { name: /J’accepte les conditions/ }));
     await user.click(screen.getByRole("button", { name: "Confirmer mon compte" }));
     expect(screen.getByRole("alert")).toHaveTextContent("identiques");
     expect(api.calls.some((item) => item.path.endsWith("/confirm"))).toBe(false);
@@ -331,6 +335,7 @@ describe("Parcours web", () => {
     expect(window.location.hash).toBe("");
     expect(api.calls.some((item) => item.path.endsWith("/confirm"))).toBe(false);
     const user = await fillPasswords();
+    await user.click(await screen.findByRole("checkbox", { name: /J’accepte les conditions/ }));
     await user.click(screen.getByRole("button", { name: "Confirmer mon compte" }));
     expect(
       await screen.findByRole("heading", { name: "Votre email est vérifié." }),

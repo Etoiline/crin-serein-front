@@ -19,6 +19,17 @@ Le parcours des soins est également implémenté et validé.
 
 ## Fonctionnement connecté retenu
 
+La [gestion des CGU](../crin-serein-doc/cgu.md) propose **Administration → CGU**
+pour préparer et publier les versions. La confirmation d'inscription exige un
+accord explicite sur le texte affiché. Une modification importante ouvre une
+nouvelle demande d'accord avant le carnet ; les textes et l'historique du compte
+restent accessibles depuis le pied de page et Mon compte.
+
+La mise en œuvre et le titre **Administration** commun aux écrans sont validés
+le 17 octobre 2026. Les documents juridiques restent des brouillons ; leur
+intégration et les contrôles avant ouverture des inscriptions sont suivis dans les
+[travaux à terminer](../crin-serein-doc/a-faire.md).
+
 La première version nécessite une connexion à l'API. TanStack Query gérera le chargement
 et le cache des données pour accélérer leur affichage. L'interface présentera les états
 de chargement et les erreurs, et confirmera les enregistrements après réussite côté backend.

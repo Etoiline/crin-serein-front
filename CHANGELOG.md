@@ -1,5 +1,7 @@
 # Changelog
 
+- Add admin terms versioning, explicit signup acceptance, renewed agreement screens, and private acceptance history.
+- Keep the Administration title, size, and layout consistent across users and terms pages.
 - Add user editing dialogs for roles and account status with confirmed saves and permission-aware cache refresh.
 - Reject duplicate automatic reminders with clear editing guidance while preserving existing rules and form drafts.
 - Add an admin-only user list with role and username or email filters, pagination, and cache cleanup when permissions change.

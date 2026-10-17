@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router";
 
 import { ApiError } from "../../lib/api/client";
+import { AdminNavigation } from "../terms/AdminTermsPages";
 import type { UserRole } from "../auth/api";
 import { useAuth } from "../auth/context";
 import { AdminUserEditDialog } from "./AdminUserEditDialog";
@@ -64,6 +65,7 @@ export function AdminUsersPage() {
   return (
     <section className="admin-page" aria-labelledby="admin-page-title">
       <h1 id="admin-page-title">Administration</h1>
+      <AdminNavigation />
 
       <div className="admin-filters" role="group" aria-label="Filtres des utilisateurs">
         <div className="form-field">

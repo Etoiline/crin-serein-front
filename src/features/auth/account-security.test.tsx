@@ -38,6 +38,7 @@ function session(): AuthSession {
     csrf_token: CSRF,
     expires_at: "2026-10-09T10:00:00Z",
     idle_expires_at: "2026-10-08T11:00:00Z",
+    terms_acceptance_required: false,
   };
 }
 

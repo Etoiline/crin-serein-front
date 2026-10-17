@@ -26,6 +26,7 @@ export interface AuthSession {
   csrf_token: string;
   expires_at: string;
   idle_expires_at: string;
+  terms_acceptance_required: boolean;
 }
 
 export interface Registration {
@@ -65,7 +66,8 @@ export function parseSession(value: unknown): AuthSession {
     typeof value.csrf_token !== "string" ||
     !/^[A-Za-z0-9_-]{43}$/.test(value.csrf_token) ||
     !isDate(value.expires_at) ||
-    !isDate(value.idle_expires_at)
+    !isDate(value.idle_expires_at) ||
+    typeof value.terms_acceptance_required !== "boolean"
   ) {
     throw new ApiError("Le service Crin Serein a renvoyé une réponse inattendue.");
   }
@@ -81,6 +83,7 @@ export function parseSession(value: unknown): AuthSession {
     csrf_token: value.csrf_token,
     expires_at: value.expires_at,
     idle_expires_at: value.idle_expires_at,
+    terms_acceptance_required: value.terms_acceptance_required,
   };
 }
 
@@ -138,8 +141,17 @@ export async function requestEmail(
  * Le secret passe dans le corps JSON et reste distinct d'une session de connexion.
  * La réussite confirme le parcours ; elle ne connecte pas automatiquement le compte.
  */
-export async function setPassword(path: string, token: string, password: string): Promise<void> {
-  const result = await postApiJson(path, { token, password });
+export async function setPassword(
+  path: string,
+  token: string,
+  password: string,
+  termsVersionId?: string,
+): Promise<void> {
+  const result = await postApiJson(path, {
+    token,
+    password,
+    ...(termsVersionId ? { terms_version_id: termsVersionId, accepted: true } : {}),
+  });
   if (!isRecord(result) || typeof result.message !== "string") {
     throw new ApiError("Le service Crin Serein a renvoyé une réponse inattendue.");
   }

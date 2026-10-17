@@ -32,6 +32,7 @@ const SESSION: AuthSession = {
   csrf_token: "c".repeat(43),
   expires_at: "2099-01-01T10:00:00Z",
   idle_expires_at: "2099-01-01T10:00:00Z",
+  terms_acceptance_required: false,
 };
 const HORSES: Horse[] = [
   {

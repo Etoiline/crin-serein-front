@@ -47,6 +47,14 @@ const publicMessages: Record<string, string> = {
   admin_required: "Cet espace est réservé aux administrateurs.",
   user_not_found: "Cet utilisateur est introuvable.",
   last_admin_required: "Conservez au moins un administrateur actif et vérifié.",
+  terms_unavailable: "Les CGU ne sont pas encore disponibles. Réessayez après leur publication.",
+  terms_acceptance_required: "Acceptez les nouvelles CGU pour continuer.",
+  terms_changed: "Les CGU ont changé. Consultez la nouvelle version puis acceptez-la.",
+  terms_not_found: "Cette version des CGU est introuvable.",
+  terms_published: "Une version publiée ne peut plus être modifiée. Créez une nouvelle version.",
+  terms_version_exists: "Ce numéro de version des CGU existe déjà.",
+  terms_draft_changed:
+    "Ce brouillon a été modifié dans un autre onglet. Rechargez-le avant de continuer.",
   csrf_failed: "La demande a expiré. Réessayez ; si nécessaire, actualisez la page.",
   invalid_token: "Ce lien est invalide ou a expiré. Demandez un nouveau lien.",
   rate_limited: "Trop de tentatives. Patientez avant de réessayer.",
@@ -71,6 +79,8 @@ const publicMessages: Record<string, string> = {
 // Le transport signale une session refusée sans importer React ni son contexte.
 // AuthProvider écoute cet événement pour retirer l'identité et les caches privés.
 export const SESSION_EXPIRED_EVENT = "crin:session-expired";
+// Une obligation contractuelle garde l'identité ; elle déclenche une relecture et une purge métier.
+export const TERMS_REQUIRED_EVENT = "crin:terms-required";
 
 /**
  * Exécuter une demande bornée et retourner uniquement un JSON encore non validé.
@@ -124,6 +134,7 @@ export async function requestApiJson(
         path === "/care-types" ||
         path.startsWith("/care-events") ||
         path.startsWith("/admin/") ||
+        path.startsWith("/terms/") ||
         path.startsWith("/care-reminders") ||
         path.startsWith("/horses/") ||
         response.status === 401
@@ -142,6 +153,9 @@ export async function requestApiJson(
       // code unauthenticated d'un accès privé indique que son cookie est refusé.
       if (response.status === 401 && code === "unauthenticated" && notifyExpired) {
         window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+      }
+      if (response.status === 403 && code === "terms_acceptance_required" && !signal?.aborted) {
+        window.dispatchEvent(new Event(TERMS_REQUIRED_EVENT));
       }
       const retryAfter = Number(response.headers.get("Retry-After"));
       // Les champs servent à guider la correction, jamais à reprendre une valeur

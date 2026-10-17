@@ -11,6 +11,8 @@ import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation } from "rea
 
 import { ToastProvider } from "../components/ToastProvider";
 import { AdminUsersPage } from "../features/admin/AdminUsersPage";
+import { AdminTermsEditorPage, AdminTermsPage } from "../features/terms/AdminTermsPages";
+import { TermsAcceptancePage, TermsHistoryPage, TermsPage } from "../features/terms/TermsPages";
 import {
   AccountPage,
   EmailRequestPage,
@@ -85,6 +87,12 @@ function AccountPages() {
       }
     />
   );
+}
+
+/** Réserver les fonctions métier au compte ayant accepté les obligations applicables. */
+function AcceptedPages() {
+  const { session } = useAuth();
+  return session?.terms_acceptance_required ? <Navigate to="/accepter-cgu" replace /> : <Outlet />;
 }
 
 /** Masquer les pages administratives avant leur montage pour un rôle ordinaire.
@@ -162,7 +170,9 @@ function AppContent() {
                 <NavLink to="/rappels">Rappels</NavLink>
                 <NavLink to="/depenses">Dépenses</NavLink>
                 {auth.session.user.role === "admin" && (
-                  <NavLink to="/admin">Administration</NavLink>
+                  <NavLink to={auth.session.terms_acceptance_required ? "/admin/cgu" : "/admin"}>
+                    Administration
+                  </NavLink>
                 )}
                 <NavLink to="/mon-compte">Mon compte</NavLink>
                 <button
@@ -208,6 +218,9 @@ function AppContent() {
           </div>
         ) : (
           <Routes>
+            {/* Les documents légaux restent accessibles avec ou sans session. */}
+            <Route path="/cgu" element={<TermsPage />} />
+            <Route path="/cgu/:termsId" element={<TermsPage />} />
             {/* Un même parent protège les pages publiques, sans répéter le contrôle
                 dans chaque formulaire. Outlet ne monte que la page autorisée. */}
             <Route element={<VisitorPages />}>
@@ -228,18 +241,27 @@ function AppContent() {
             {/* replace évite de laisser une page privée inaccessible dans l'historique
                 après un refus de session. Le contenu utilise uniquement l'identité API. */}
             <Route element={<AccountPages />}>
+              <Route path="/accepter-cgu" element={<TermsAcceptancePage />} />
+              <Route path="/mon-compte/cgu" element={<TermsHistoryPage />} />
               <Route element={<AdminPages />}>
-                <Route path="/admin" element={<AdminUsersPage />} />
+                <Route path="/admin/cgu" element={<AdminTermsPage />} />
+                <Route path="/admin/cgu/nouvelle" element={<AdminTermsEditorPage create />} />
+                <Route path="/admin/cgu/:termsId" element={<AdminTermsEditorPage />} />
               </Route>
-              <Route path="/rappels" element={<RemindersPage />} />
-              <Route path="/depenses" element={<ExpensesPage />} />
-              <Route path="/soins" element={<CarePage />} />
-              <Route path="/soins/:horseId" element={<CarePage />} />
-              <Route path="/soins/:horseId/:careId" element={<CareDetailPage />} />
-              <Route path="/mes-chevaux" element={<HorseListPage />} />
-              <Route path="/mes-chevaux/ajouter" element={<HorseCreatePage />} />
-              <Route path="/mes-chevaux/:horseId" element={<HorseDetailPage />} />
-              <Route path="/mes-chevaux/:horseId/modifier" element={<HorseEditPage />} />
+              <Route element={<AcceptedPages />}>
+                <Route element={<AdminPages />}>
+                  <Route path="/admin" element={<AdminUsersPage />} />
+                </Route>
+                <Route path="/rappels" element={<RemindersPage />} />
+                <Route path="/depenses" element={<ExpensesPage />} />
+                <Route path="/soins" element={<CarePage />} />
+                <Route path="/soins/:horseId" element={<CarePage />} />
+                <Route path="/soins/:horseId/:careId" element={<CareDetailPage />} />
+                <Route path="/mes-chevaux" element={<HorseListPage />} />
+                <Route path="/mes-chevaux/ajouter" element={<HorseCreatePage />} />
+                <Route path="/mes-chevaux/:horseId" element={<HorseDetailPage />} />
+                <Route path="/mes-chevaux/:horseId/modifier" element={<HorseEditPage />} />
+              </Route>
               <Route path="/mon-compte" element={<AccountPage />} />
               <Route path="/mon-compte/mot-de-passe" element={<PasswordChangePage />} />
               <Route path="/mon-compte/email" element={<EmailChangePage />} />
@@ -257,7 +279,9 @@ function AppContent() {
           </Routes>
         )}
       </main>
-      <footer className="site-footer">Crin Serein · Le soin de chaque cheval.</footer>
+      <footer className="site-footer">
+        Crin Serein · Le soin de chaque cheval. · <Link to="/cgu">Conditions d’utilisation</Link>
+      </footer>
     </div>
   );
 }

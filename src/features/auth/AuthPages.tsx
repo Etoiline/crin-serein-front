@@ -5,12 +5,13 @@
  * le serveur. Les liens email sont lus en mémoire et consommés seulement sur clic.
  * Les contrôles locaux aident la saisie, tandis que l'API applique toute la politique.
  */
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { FormEvent, PropsWithChildren } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 
 import { ApiError } from "../../lib/api/client";
+import { getCurrentTerms, termsKeys } from "../terms/api";
 import { logIn, requestEmail, setPassword } from "./api";
 import { useAuth } from "./context";
 import { PasswordInput } from "./PasswordInput";
@@ -392,19 +393,37 @@ export function PasswordLinkPage({ verification = false }: { verification?: bool
  */
 function PasswordLinkForm({ token, verification }: { token: string; verification: boolean }) {
   const auth = useAuth();
+  const client = useQueryClient();
   const [password, setPasswordValue] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [validation, setValidation] = useState<string | null>(null);
   const validToken = /^[A-Za-z0-9_-]{43}$/.test(token);
+  const [acceptedVersion, setAcceptedVersion] = useState<string | null>(null);
+  const terms = useQuery({
+    queryKey: termsKeys.current,
+    queryFn: ({ signal }) => getCurrentTerms(signal),
+    enabled: verification && validToken,
+    retry: false,
+    staleTime: 0,
+  });
+  const document = terms.isError ? null : terms.data;
+  const accepted = !!document && acceptedVersion === document.id;
   const mutation = useMutation({
     mutationFn: () =>
       setPassword(
         verification ? "/auth/email-verification/confirm" : "/auth/password-reset/confirm",
         token,
         password,
+        verification ? document?.id : undefined,
       ),
     retry: false,
     gcTime: 0,
+    onError: (error) => {
+      if (verification && error instanceof ApiError && error.code === "terms_changed") {
+        setAcceptedVersion(null);
+        void client.invalidateQueries({ queryKey: termsKeys.current });
+      }
+    },
     onSuccess: async () => {
       setPasswordValue("");
       setConfirmation("");
@@ -416,7 +435,9 @@ function PasswordLinkForm({ token, verification }: { token: string; verification
   });
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const problem = passwordError(password, confirmation);
+    const problem =
+      passwordError(password, confirmation) ??
+      (verification && !accepted ? "Acceptez les CGU pour confirmer votre compte." : null);
     setValidation(problem);
     if (problem === null && !mutation.isPending && validToken) mutation.mutate();
   };
@@ -450,7 +471,51 @@ function PasswordLinkForm({ token, verification }: { token: string; verification
               setPasswordValue={setPasswordValue}
               setConfirmation={setConfirmation}
             />
-            <button className="primary-button" type="submit">
+            {verification && (
+              <div className="registration-terms">
+                {terms.isPending ? (
+                  <p role="status">Chargement des CGU…</p>
+                ) : terms.isError ? (
+                  <>
+                    <ErrorMessage error={terms.error} />
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={() => void terms.refetch()}
+                    >
+                      Recharger les CGU
+                    </button>
+                  </>
+                ) : document ? (
+                  <>
+                    <p>
+                      <Link to={`/cgu/${document.id}`} target="_blank" rel="noopener noreferrer">
+                        Lire les CGU version {document.version} (nouvel onglet)
+                      </Link>
+                    </p>
+                    <label className="checkbox-field">
+                      <input
+                        type="checkbox"
+                        required
+                        checked={accepted}
+                        onChange={(event) =>
+                          setAcceptedVersion(event.target.checked ? document.id : null)
+                        }
+                      />
+                      <span>
+                        J’accepte les conditions générales d’utilisation version {document.version}.
+                      </span>
+                    </label>
+                  </>
+                ) : (
+                  <p role="alert">
+                    Les CGU ne sont pas encore publiées. La confirmation de votre compte sera
+                    disponible après leur publication.
+                  </p>
+                )}
+              </div>
+            )}
+            <button className="primary-button" type="submit" disabled={verification && !accepted}>
               {mutation.isPending
                 ? "Confirmation en cours…"
                 : verification
@@ -501,6 +566,10 @@ export function AccountPage() {
         <span className="verified-badge">Email vérifié</span>
       </div>
       <div className="account-actions">
+        {session.terms_acceptance_required && (
+          <Link to="/accepter-cgu">Accepter les nouvelles CGU pour accéder à mon carnet</Link>
+        )}
+        <Link to="/mon-compte/cgu">CGU et historique de mes acceptations</Link>
         <Link to="/mon-compte/mot-de-passe">Changer mon mot de passe</Link>
         <Link to="/mon-compte/email">Changer mon email</Link>
       </div>

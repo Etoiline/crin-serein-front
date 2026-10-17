@@ -53,6 +53,7 @@ const SESSION: AuthSession = {
   csrf_token: CSRF,
   expires_at: "2026-10-10T10:00:00Z",
   idle_expires_at: "2026-10-09T11:00:00Z",
+  terms_acceptance_required: false,
 };
 
 /** Fournir une fiche complète connue pour distinguer saisie et réponse confirmée. */
