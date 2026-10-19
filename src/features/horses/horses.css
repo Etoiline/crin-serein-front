@@ -19,6 +19,80 @@
   margin-bottom: 30px;
   font-size: 14px;
 }
+/* Le filtre reste une projection du carnet ; ses commandes se replient sur mobile. */
+.horse-filter-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 20px;
+  padding: 24px 28px;
+  margin: 32px 0 24px;
+  border: 1px solid #dfdfd3;
+  border-radius: 16px;
+  background: #fffdfa;
+}
+.horse-filter-toolbar .form-field {
+  margin: 0;
+  min-width: 0;
+}
+.horse-filter-toolbar input,
+.horse-filter-toolbar select {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 13px;
+  border: 1px solid #b7c3b0;
+  border-radius: 9px;
+  color: #263c32;
+  background: #fff;
+  font: inherit;
+}
+.horse-search-control {
+  position: relative;
+}
+.horse-search-control input {
+  padding-right: 48px;
+}
+.horse-search-control input::-webkit-search-cancel-button {
+  appearance: none;
+}
+.horse-search-clear {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #637064;
+  font-size: 24px;
+  cursor: pointer;
+}
+.horse-search-clear:hover {
+  background: #edf0e6;
+}
+.horse-filter-reset {
+  min-height: 48px;
+  padding: 10px 15px;
+  border: 1px solid #ccd5c6;
+  border-radius: 9px;
+  background: #fff;
+  color: #315949;
+  font: inherit;
+  cursor: pointer;
+}
+.horse-filter-reset:hover:not(:disabled) {
+  background: #edf0e6;
+}
+.horse-filter-reset:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.horse-result-count {
+  color: #637064;
+  font-size: 14px;
+  line-height: 1.7;
+}
 .horse-list {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -236,8 +310,21 @@
   margin-top: 24px;
 }
 
+@media (max-width: 850px) {
+  .horse-filter-toolbar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .horse-filter-reset {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}
 /* Les colonnes deviennent une pile lisible sans réduire les cibles des actions. */
 @media (max-width: 600px) {
+  .horse-filter-toolbar {
+    grid-template-columns: 1fr;
+    padding: 22px;
+  }
   /* Trois onglets restent visibles, y compris sur un écran étroit. */
   .horse-tabs {
     gap: 0;

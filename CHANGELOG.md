@@ -1,5 +1,6 @@
 # Changelog
 
+- Add horse search by name, breed, and notes with combined sex filters, URL state, and reset controls.
 - Align reminder creation with the page title and keep view controls above the filters.
 - Add admin terms versioning, explicit signup acceptance, renewed agreement screens, and private acceptance history.
 - Keep the Administration title, size, and layout consistent across users and terms pages.

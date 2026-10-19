@@ -3,8 +3,10 @@
  * La garde commune attend la session ; chaque lecture dépend ensuite de l'API.
  * Un refus de lecture masque la fiche même si une ancienne réponse reste en
  * cache. Les champs non renseignés sont explicitement identifiés sans données fictives.
+ * La liste combine recherche textuelle et sexe dans l'adresse, sur le carnet complet.
  */
-import { Link, useParams } from "react-router";
+import { useId, useRef } from "react";
+import { Link, useParams, useSearchParams } from "react-router";
 
 import { ApiError } from "../../lib/api/client";
 import { horseAgeLabel } from "./age";
@@ -14,6 +16,8 @@ import { HorseDeleteAction } from "./HorseDeleteAction";
 import { HorseDetailTabs } from "./HorseDetailTabs";
 import { HorseForm } from "./HorseForm";
 import { useHorse, useHorses } from "./queries";
+import { filterHorses, parseHorseSexFilter } from "./search";
+import type { HorseSexFilter } from "./search";
 import "./horses.css";
 
 /** Afficher une date calendaire sans changement de jour lié au fuseau du navigateur. */
@@ -45,9 +49,32 @@ function LoadError({ error, retry }: { error: Error; retry: () => void }) {
   );
 }
 
-/** Afficher une liste réelle, son état vide et une entrée d'ajout commune. */
+/** Filtrer la liste réelle sans réduire le carnet utilisé par les soins et les rappels. */
 export function HorseListPage() {
   const query = useHorses();
+  const [params, setParams] = useSearchParams();
+  const search = params.get("q") ?? "";
+  const sex = parseHorseSexFilter(params.get("sexe"));
+  const filtered = !!search || params.has("sexe");
+  const prefix = `horse-filters-${useId()}`;
+  const searchInput = useRef<HTMLInputElement>(null);
+  const horses = filterHorses(query.data ?? [], search, sex);
+
+  function changeFilters(nextSearch: string, nextSex: HorseSexFilter) {
+    setParams(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        if (nextSearch) next.set("q", nextSearch);
+        else next.delete("q");
+        if (nextSex) next.set("sexe", nextSex);
+        else next.delete("sexe");
+        return next;
+      },
+      // La saisie ne doit pas créer une étape d'historique par caractère.
+      { replace: true },
+    );
+  }
+
   return (
     <section className="horse-page" aria-labelledby="horses-title">
       <div className="page-heading">
@@ -58,6 +85,63 @@ export function HorseListPage() {
           Ajouter un cheval
         </Link>
       </div>
+      <div className="horse-filter-toolbar" role="group" aria-label="Filtres des chevaux">
+        <div className="form-field">
+          <label htmlFor={`${prefix}-search`}>Rechercher un cheval</label>
+          <div className="horse-search-control">
+            <input
+              ref={searchInput}
+              id={`${prefix}-search`}
+              type="search"
+              value={search}
+              maxLength={200}
+              placeholder="Nom, race ou notes"
+              onChange={(event) => changeFilters(event.target.value, sex)}
+            />
+            {search && (
+              <button
+                className="horse-search-clear"
+                type="button"
+                aria-label="Effacer la recherche"
+                onClick={() => {
+                  changeFilters("", sex);
+                  searchInput.current?.focus();
+                }}
+              >
+                <span aria-hidden="true">×</span>
+              </button>
+            )}
+          </div>
+        </div>
+        <div className="form-field">
+          <label htmlFor={`${prefix}-sex`}>Filtrer par sexe</label>
+          <select
+            id={`${prefix}-sex`}
+            value={sex}
+            onChange={(event) => changeFilters(search, parseHorseSexFilter(event.target.value))}
+          >
+            <option value="">Tous les sexes</option>
+            <option value="mare">Jument</option>
+            <option value="gelding">Hongre</option>
+            <option value="stallion">Entier</option>
+            <option value="unknown">Non renseigné</option>
+          </select>
+        </div>
+        <button
+          className="horse-filter-reset"
+          type="button"
+          disabled={!filtered}
+          onClick={() => changeFilters("", "")}
+        >
+          Réinitialiser les filtres
+        </button>
+      </div>
+      {!query.isPending && !query.isError && query.data.length > 0 && (
+        <p className="horse-result-count" role="status">
+          {horses.length} {horses.length === 1 ? "cheval affiché" : "chevaux affichés"} sur{" "}
+          {query.data.length}
+        </p>
+      )}
       {query.isPending ? (
         <p className="page-status" role="status">
           Chargement de vos chevaux…
@@ -74,9 +158,14 @@ export function HorseListPage() {
           <h2>Votre carnet attend son premier cheval.</h2>
           <p>Ajoutez son nom ; vous pourrez compléter sa fiche à votre rythme.</p>
         </div>
+      ) : horses.length === 0 ? (
+        <div className="horse-empty">
+          <h2>Aucun cheval ne correspond à ces filtres.</h2>
+          <p>Modifiez votre recherche ou le sexe sélectionné.</p>
+        </div>
       ) : (
-        <ul className="horse-list">
-          {query.data.map((horse) => {
+        <ul className="horse-list" aria-label="Chevaux">
+          {horses.map((horse) => {
             const age = horseAgeLabel(horse);
             return (
               <li key={horse.id} className="horse-card">

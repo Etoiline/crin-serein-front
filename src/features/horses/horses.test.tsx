@@ -2,6 +2,7 @@
  * Vérifier le parcours visible, les confirmations serveur et le nettoyage des caches.
  * Le serveur HTTP est simulé, tandis que les composants, CSRF et AuthProvider
  * restent réels. Les réponses différées contrôlent les courses sans délais fixes.
+ * La recherche et le sexe filtrent l'affichage sans réduire le cache du compte.
  * PostgreSQL et le navigateur réel complètent ces tests de comportement web.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -171,9 +172,10 @@ function server(initial: Horse[] = [], signedIn = true) {
   return { state, calls, fetchMock };
 }
 
-/** Montrer le chemin réel du routeur dans le banc de test uniquement. */
+/** Montrer le chemin et les filtres réels du routeur dans le banc de test uniquement. */
 function CurrentRoute() {
-  return <span data-testid="route">{useLocation().pathname}</span>;
+  const location = useLocation();
+  return <span data-testid="route">{location.pathname + location.search}</span>;
 }
 
 /** Monter une session et un cache neufs, sans reprises silencieuses de mutations. */
@@ -205,6 +207,160 @@ describe("Contrats chevaux", () => {
     );
     expect(() => parseHorse(horse({ birth_date: "2015-04-12" }))).toThrow(ApiError);
     expect(parseHorse({ ...horse(), owner_id: "interne" })).toEqual(horse());
+  });
+});
+
+describe("Recherche et filtres des chevaux", () => {
+  const horses = [
+    horse({ name: "Éclair", notes: "Calme en extérieur, cœur sensible" }),
+    horse({
+      id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+      name: "Aurore",
+      sex: "mare",
+      breed: "Connemara",
+      notes: "Travail en carrière",
+    }),
+    horse({
+      id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+      name: "Atlas",
+      sex: "stallion",
+      breed: null,
+      notes: null,
+    }),
+    horse({
+      id: "ffffffff-ffff-4fff-8fff-ffffffffffff",
+      name: "Lune",
+      sex: null,
+      breed: "Ardennais",
+      notes: "Travail en extérieur",
+    }),
+  ];
+
+  it.each([
+    ["ECLAIR", "Éclair"],
+    ["francais", "Éclair"],
+    ["CARRIERE", "Aurore"],
+    ["coeur", "Éclair"],
+    ["  eclair   FRANÇAIS exterieur  ", "Éclair"],
+  ])("recherche %s dans le nom, la race et les notes", async (search, name) => {
+    server(horses);
+    const client = renderApp(`/mes-chevaux?q=${encodeURIComponent(search)}`);
+    const list = await screen.findByRole("list", { name: "Chevaux" });
+    expect(
+      within(list)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual([name]);
+    expect(screen.getByLabelText("Rechercher un cheval")).toHaveValue(search);
+    expect(screen.getByRole("status")).toHaveTextContent("1 cheval affiché sur 4");
+    expect(client.getQueryData(horseKeys.list(OWNER))).toEqual(horses);
+  });
+
+  it("combine les critères, efface seulement la recherche puis réinitialise les filtres", async () => {
+    const api = server(horses);
+    const client = renderApp();
+    const user = userEvent.setup();
+    await screen.findByRole("list", { name: "Chevaux" });
+    await user.selectOptions(screen.getByLabelText("Filtrer par sexe"), "mare");
+    await user.type(screen.getByLabelText("Rechercher un cheval"), "exterieur");
+    expect(screen.queryByRole("list", { name: "Chevaux" })).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Aucun cheval ne correspond à ces filtres." }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Votre carnet attend son premier cheval.")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("0 chevaux affichés sur 4");
+    expect(screen.getByTestId("route")).toHaveTextContent("sexe=mare");
+    expect(screen.getByTestId("route")).toHaveTextContent("q=exterieur");
+
+    await user.click(screen.getByRole("button", { name: "Effacer la recherche" }));
+    expect(screen.getByLabelText("Rechercher un cheval")).toHaveFocus();
+    expect(screen.getByLabelText("Filtrer par sexe")).toHaveValue("mare");
+    expect(within(screen.getByRole("list", { name: "Chevaux" })).getAllByRole("link")).toHaveLength(
+      1,
+    );
+    expect(screen.getByRole("link", { name: "Aurore" })).toBeInTheDocument();
+    expect(screen.getByTestId("route")).not.toHaveTextContent("q=");
+
+    await user.click(screen.getByRole("button", { name: "Réinitialiser les filtres" }));
+    expect(screen.getByLabelText("Filtrer par sexe")).toHaveValue("");
+    expect(within(screen.getByRole("list", { name: "Chevaux" })).getAllByRole("link")).toHaveLength(
+      4,
+    );
+    expect(screen.getByRole("button", { name: "Réinitialiser les filtres" })).toBeDisabled();
+    expect(screen.getByTestId("route")).toHaveTextContent(/^\/mes-chevaux$/);
+    expect(client.getQueryData(horseKeys.list(OWNER))).toEqual(horses);
+    expect(api.calls.filter((call) => call.path === "/api/horses")).toHaveLength(1);
+  });
+
+  it("filtre chaque sexe et les fiches non renseignées", async () => {
+    server(horses);
+    renderApp();
+    const user = userEvent.setup();
+    await screen.findByRole("list", { name: "Chevaux" });
+    for (const [sex, name] of [
+      ["mare", "Aurore"],
+      ["gelding", "Éclair"],
+      ["stallion", "Atlas"],
+      ["unknown", "Lune"],
+    ] as const) {
+      await user.selectOptions(screen.getByLabelText("Filtrer par sexe"), sex);
+      const list = screen.getByRole("list", { name: "Chevaux" });
+      expect(
+        within(list)
+          .getAllByRole("link")
+          .map((link) => link.textContent),
+      ).toEqual([name]);
+    }
+  });
+
+  it("restaure les critères de l'adresse et exige tous les mots saisis", async () => {
+    server(horses);
+    renderApp("/mes-chevaux?q=EXTERIEUR&sexe=unknown");
+    const user = userEvent.setup();
+    const list = await screen.findByRole("list", { name: "Chevaux" });
+    expect(
+      within(list)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(["Lune"]);
+    expect(screen.getByLabelText("Rechercher un cheval")).toHaveValue("EXTERIEUR");
+    expect(screen.getByLabelText("Filtrer par sexe")).toHaveValue("unknown");
+    await user.type(screen.getByLabelText("Rechercher un cheval"), " connemara");
+    expect(screen.queryByRole("list", { name: "Chevaux" })).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Aucun cheval ne correspond à ces filtres." }),
+    ).toBeInTheDocument();
+  });
+
+  it("ignore un sexe inconnu et permet de retirer le paramètre", async () => {
+    server(horses);
+    renderApp("/mes-chevaux?sexe=toString");
+    const user = userEvent.setup();
+    const list = await screen.findByRole("list", { name: "Chevaux" });
+    expect(within(list).getAllByRole("link")).toHaveLength(4);
+    expect(screen.getByLabelText("Filtrer par sexe")).toHaveValue("");
+    await user.click(screen.getByRole("button", { name: "Réinitialiser les filtres" }));
+    expect(screen.getByTestId("route")).toHaveTextContent(/^\/mes-chevaux$/);
+  });
+
+  it("distingue le carnet vide d'une recherche sans résultat et masque un cache refusé", async () => {
+    const api = server();
+    const client = renderApp("/mes-chevaux?q=ECLAIR&sexe=gelding");
+    expect(await screen.findByText("Votre carnet attend son premier cheval.")).toBeInTheDocument();
+    expect(screen.queryByText("Aucun cheval ne correspond à ces filtres.")).not.toBeInTheDocument();
+    api.state.horses = horses;
+    await act(async () => {
+      await client.refetchQueries({ queryKey: horseKeys.list(OWNER) });
+    });
+    expect(await screen.findByRole("link", { name: "Éclair" })).toBeInTheDocument();
+    api.state.readFailure = 403;
+    await act(async () => {
+      await client.refetchQueries({ queryKey: horseKeys.list(OWNER) });
+    });
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Chevaux" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Éclair" })).not.toBeInTheDocument();
+    expect(screen.queryByText("1 cheval affiché sur 4")).not.toBeInTheDocument();
   });
 });
 
