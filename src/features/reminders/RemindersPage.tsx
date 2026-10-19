@@ -1,5 +1,6 @@
 /**
  * Consulter les rappels en liste ou calendrier avec des filtres privés communs.
+ * L'ajout accompagne le titre de la page ; le choix de vue précède les filtres.
  * Un ajout unique ouvre le choix du mode en modale ; les refus masquent cache et brouillon.
  */
 import { useEffect, useId, useRef, useState } from "react";
@@ -108,6 +109,17 @@ export function RemindersPage({ horse }: { horse?: Horse }) {
       </button>
     </div>
   );
+  const addAction = !denied && (
+    <button
+      ref={addButton}
+      type="button"
+      className="primary-button"
+      disabled={adding || !eligible || !knownTypes.length}
+      onClick={() => openForm()}
+    >
+      Ajouter un rappel
+    </button>
+  );
   function openForm(reminder?: CareReminder, source?: HTMLElement) {
     trigger.current = source ?? addButton.current;
     setEditing(reminder);
@@ -159,10 +171,13 @@ export function RemindersPage({ horse }: { horse?: Horse }) {
       {!horse && (
         <div className="page-heading reminders-heading">
           <h1 id="reminders-title">Rappels</h1>
-          {viewSwitch}
+          {addAction}
         </div>
       )}
-      {horse && <div className="horse-reminders-view-heading">{viewSwitch}</div>}
+      <div className="reminder-actions">
+        {horse && addAction}
+        {viewSwitch}
+      </div>
       {errors.length > 0 && (
         <div className="reminder-load-error">
           <p className="form-message form-error" role="alert">
@@ -257,17 +272,6 @@ export function RemindersPage({ horse }: { horse?: Horse }) {
               Chargement des rappels…
             </p>
           )}
-          <div className="reminder-actions">
-            <button
-              ref={addButton}
-              type="button"
-              className="primary-button"
-              disabled={adding || !eligible || !knownTypes.length}
-              onClick={() => openForm()}
-            >
-              Ajouter un rappel
-            </button>
-          </div>
           {reminderForm()}
           {eligible &&
             history.data &&

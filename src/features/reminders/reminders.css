@@ -10,11 +10,18 @@
 }
 .reminder-actions {
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
   flex-wrap: wrap;
   align-items: center;
   gap: 14px;
   margin: 0 0 24px;
+}
+/* La marge garde le choix de vue à droite, même si l'accès masque l'ajout. */
+.reminder-actions .reminders-view-switch {
+  margin-left: auto;
+}
+.horse-reminders .reminder-actions {
+  margin-top: 10px;
 }
 .reminder-filters {
   display: grid;
@@ -404,9 +411,6 @@ html:has(.reminder-day-dialog[open], .reminder-form-dialog[open]) {
   }
   .reminder-mode-options {
     grid-template-columns: 1fr;
-  }
-  .reminder-actions {
-    justify-content: flex-start;
   }
   .reminder-form-columns {
     grid-template-columns: 1fr;

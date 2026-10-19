@@ -25,11 +25,6 @@
   cursor: default;
   opacity: 0.55;
 }
-.horse-reminders-view-heading {
-  display: flex;
-  justify-content: flex-end;
-  margin: 10px 0 24px;
-}
 .reminder-calendar {
   min-width: 0;
   padding: 26px;
@@ -327,12 +322,6 @@
   }
 }
 @media (max-width: 600px) {
-  .reminders-heading {
-    gap: 20px;
-  }
-  .horse-reminders-view-heading {
-    justify-content: flex-start;
-  }
   .reminder-calendar {
     padding: 18px 10px;
   }

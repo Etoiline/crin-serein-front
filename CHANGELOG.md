@@ -1,5 +1,6 @@
 # Changelog
 
+- Align reminder creation with the page title and keep view controls above the filters.
 - Add admin terms versioning, explicit signup acceptance, renewed agreement screens, and private acceptance history.
 - Keep the Administration title, size, and layout consistent across users and terms pages.
 - Add user editing dialogs for roles and account status with confirmed saves and permission-aware cache refresh.
