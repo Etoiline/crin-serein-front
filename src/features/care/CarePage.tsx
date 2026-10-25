@@ -31,16 +31,23 @@ export function CarePage() {
     nextHorse: string,
     nextType: string,
     nextSearch: string,
-    options?: { replace?: boolean },
+    options?: { replace?: boolean; clearPeriod?: boolean },
   ) {
-    const params = new URLSearchParams();
+    const params = new URLSearchParams(search);
+    params.delete("page");
+    if (options?.clearPeriod) {
+      params.delete("annee");
+      params.delete("mois");
+    }
     if (nextType) params.set("type", nextType);
+    else params.delete("type");
     if (nextSearch) params.set("q", nextSearch);
+    else params.delete("q");
     navigate(
       "/soins" +
         (nextHorse ? "/" + encodeURIComponent(nextHorse) : "") +
         (params.size ? "?" + params.toString() : ""),
-      options,
+      { replace: options?.replace ?? false },
     );
   }
   return (

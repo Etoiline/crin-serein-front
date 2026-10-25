@@ -1,15 +1,25 @@
 /**
- * Présenter douze barres mensuelles avec les mêmes montants au clavier et au toucher.
+ * Présenter douze liens mensuels avec les mêmes montants au clavier et au toucher.
+ * Chaque lien conserve les filtres du bilan pour ouvrir l'historique du mois.
  * Le tableau dépliable fournit une lecture complète indépendante du graphique.
  */
 import { useId, useState } from "react";
 import type { CSSProperties } from "react";
+import { Link } from "react-router";
 
 import { EXPENSE_MONTHS, expenseChartCeiling, expensePriceLabel } from "./expenses";
 import type { ExpenseMonth } from "./expenses";
 
 /** Convertir uniquement une proportion bornée en nombre, jamais une somme monétaire. */
-export function ExpenseChart({ months, year }: { months: ExpenseMonth[]; year: number }) {
+export function ExpenseChart({
+  months,
+  year,
+  careLink,
+}: {
+  months: ExpenseMonth[];
+  year: number;
+  careLink: string;
+}) {
   const [activeMonth, setActiveMonth] = useState<number | null>(null);
   const readoutId = `expense-month-${useId()}`;
   const ceiling = expenseChartCeiling(months);
@@ -27,7 +37,7 @@ export function ExpenseChart({ months, year }: { months: ExpenseMonth[]; year: n
               <strong>{expensePriceLabel(selected.cents)}</strong>
             </>
           ) : (
-            <span>Sélectionnez un mois pour voir son montant.</span>
+            <span>Ouvrez un mois pour consulter ses soins.</span>
           )}
         </figcaption>
         <div className="expenses-plot">
@@ -50,14 +60,14 @@ export function ExpenseChart({ months, year }: { months: ExpenseMonth[]; year: n
                 const amount = expensePriceLabel(month.cents);
                 return (
                   <li key={month.index}>
-                    <button
-                      type="button"
+                    <Link
+                      to={`${careLink}&mois=${month.index + 1}`}
                       className="expenses-month"
                       data-active={activeMonth === month.index || undefined}
-                      aria-label={`${labels[0]} ${year} : ${amount}, ${month.pricedCount} ${month.pricedCount === 1 ? "soin avec un prix" : "soins avec un prix"}`}
+                      aria-label={`${labels[0]} ${year} : ${amount}, ${month.pricedCount} ${month.pricedCount === 1 ? "soin avec un prix" : "soins avec un prix"} — Voir les soins`}
+                      aria-describedby={readoutId}
                       onFocus={() => setActiveMonth(month.index)}
                       onMouseEnter={() => setActiveMonth(month.index)}
-                      onClick={() => setActiveMonth(month.index)}
                       style={
                         {
                           "--bar-height": `${Number((month.cents * 10000n) / ceiling) / 100}%`,
@@ -75,7 +85,7 @@ export function ExpenseChart({ months, year }: { months: ExpenseMonth[]; year: n
                       <span className="expenses-month-initial" aria-hidden="true">
                         {labels[2]}
                       </span>
-                    </button>
+                    </Link>
                   </li>
                 );
               })}

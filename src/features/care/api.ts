@@ -176,10 +176,14 @@ export async function listCareEvents(
   signal?: AbortSignal,
   search = "",
   offset = 0,
+  year?: number,
+  month?: number,
 ): Promise<CarePage> {
   const params = new URLSearchParams({ offset: String(offset), limit: String(CARE_PAGE_SIZE) });
   if (typeId) params.set("care_type_id", typeId);
   if (search) params.set("q", search);
+  if (year !== undefined) params.set("year", String(year));
+  if (month !== undefined) params.set("month", String(month));
   const path = (horseId ? collectionPath(horseId) : "/care-events") + "?" + params.toString();
   const result = await getApiJson(path, signal);
   signal?.throwIfAborted();
@@ -199,6 +203,11 @@ export async function listCareEvents(
   const events = data.items.map((value) => parseCareEvent(value, horseId || undefined));
   if (
     events.some((care) => typeId && care.care_type_id !== typeId) ||
+    events.some(
+      (care) =>
+        (year !== undefined && Number(care.care_date.slice(0, 4)) !== year) ||
+        (month !== undefined && Number(care.care_date.slice(5, 7)) !== month),
+    ) ||
     new Set(events.map((care) => care.id)).size !== events.length
   )
     throw unexpected();

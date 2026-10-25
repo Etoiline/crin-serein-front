@@ -120,6 +120,10 @@ export function HorseDetailTabs({ horse, children }: { horse: Horse; children: R
                 setParams((previous) => {
                   const next = new URLSearchParams(previous);
                   next.delete("page");
+                  if (options?.clearPeriod) {
+                    next.delete("annee");
+                    next.delete("mois");
+                  }
                   if (typeId) next.set("type", typeId);
                   else next.delete("type");
                   if (search) next.set("q", search);

@@ -1,5 +1,6 @@
 # Changelog
 
+- Open paginated care histories from annual and monthly expenses while preserving filters, periods, and detail navigation.
 - Paginate reminder lists and daily agendas, load bounded monthly calendars, and preserve complete counters and navigation.
 - Paginate care lists with preserved navigation and keep complete expense totals through server aggregates.
 - Redesign the public welcome page with a responsive notebook preview, clearer feature summaries, and a collapsible service status.

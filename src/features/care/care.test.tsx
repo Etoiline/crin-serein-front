@@ -159,6 +159,11 @@ function server(initial: CareEvent[] = []) {
     const query = url.searchParams.get("q");
     const matchesSearch = (event: CareEvent) =>
       !query || state.searchResults[query]?.includes(event.id);
+    const matchesPeriod = (event: CareEvent) =>
+      (!url.searchParams.has("year") ||
+        Number(event.care_date.slice(0, 4)) === Number(url.searchParams.get("year"))) &&
+      (!url.searchParams.has("month") ||
+        Number(event.care_date.slice(5, 7)) === Number(url.searchParams.get("month")));
     calls.push({ path, search: url.search, options });
     const failure = (status: number, fields: string[] = []) =>
       Response.json(
@@ -201,7 +206,10 @@ function server(initial: CareEvent[] = []) {
     if (path === "/api/care-events") {
       const selected = url.searchParams.get("care_type_id");
       const snapshot = state.events.filter(
-        (event) => (!selected || event.care_type_id === selected) && matchesSearch(event),
+        (event) =>
+          (!selected || event.care_type_id === selected) &&
+          matchesSearch(event) &&
+          matchesPeriod(event),
       );
       await state.readGate;
       return state.readFailure
@@ -229,7 +237,8 @@ function server(initial: CareEvent[] = []) {
           (event) =>
             event.horse_id === requestedHorse.id &&
             (!selected || event.care_type_id === selected) &&
-            matchesSearch(event),
+            matchesSearch(event) &&
+            matchesPeriod(event),
         );
         await state.readGate;
         return state.readFailure
@@ -302,6 +311,46 @@ async function openForm(code = "marechal") {
 }
 
 describe("Onglet soins de la fiche cheval", () => {
+  it("garde la période en changeant de type puis réinitialise uniquement les soins du cheval", async () => {
+    server([
+      care(),
+      care({ id: OWNER, care_type_id: typeId("cure"), care_date: "2020-02-29" }),
+      care({ id: SECOND_HORSE, care_date: "2019-12-31" }),
+    ]);
+    renderApp(`/mes-chevaux/${HORSE}?onglet=soins&annee=2020&mois=2&rappel_page=3`);
+    const user = userEvent.setup();
+    expect(await screen.findByRole("link", { name: /Voir le soin Cure/ })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Voir le soin Maréchal/ })).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Filtrer les soins par type"), typeId("cure"));
+    expect(screen.getByTestId("care-route")).toHaveTextContent("annee=2020&mois=2&rappel_page=3");
+    await user.click(screen.getByRole("button", { name: "Réinitialiser le filtre" }));
+    const list = await screen.findByRole("list", { name: "Historique des soins" });
+    expect(within(list).getAllByRole("link")).toHaveLength(3);
+    expect(screen.getByTestId("care-route")).toHaveTextContent(
+      `/mes-chevaux/${HORSE}?onglet=soins&rappel_page=3`,
+    );
+  });
+
+  it.each([
+    "annee=0",
+    "annee=10000",
+    "annee=oops",
+    "mois=2",
+    "annee=2020&mois=13",
+    "annee=2020&mois=",
+  ])("refuse une période invalide sans charger un historique élargi : %s", async (period) => {
+    const api = server([care()]);
+    renderApp(`/soins?${period}`);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Choisissez une période valide");
+    expect(screen.queryByRole("list", { name: "Historique des soins" })).not.toBeInTheDocument();
+    expect(api.calls.some((call) => call.path.endsWith("care-events"))).toBe(false);
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Retirer le filtre de période" }));
+    expect(await screen.findByRole("list", { name: "Historique des soins" })).toBeInTheDocument();
+    expect(screen.getByTestId("care-route")).toHaveTextContent(/^\/soins$/);
+  });
+
   it("charge les soins à l'ouverture de l'onglet puis permet de rejoindre la vue générale", async () => {
     const api = server([
       care({ notes: "Soin de Serein" }),
@@ -884,6 +933,16 @@ describe("Détail d’un soin", () => {
 });
 
 describe("Contrats de soins", () => {
+  it.each([
+    [2019, 1],
+    [2020, 2],
+  ])("refuse un soin hors de la période demandée : %i/%i", async (year, month) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(carePage([care()]))));
+    await expect(listCareEvents(HORSE, "", undefined, "", 0, year, month)).rejects.toThrow(
+      ApiError,
+    );
+  });
+
   it("refuse les réponses partielles, croisées et les prix approximatifs", () => {
     expect(() => parseCareType({ id: CARE })).toThrow(ApiError);
     for (const changes of [

@@ -58,6 +58,7 @@ export function ExpensesPage() {
   const years = expenseYears(expenses.data?.years ?? [], currentYear, year ?? currentYear);
   const careSearch = new URLSearchParams();
   if (typeId) careSearch.set("type", typeId);
+  if (year !== null) careSearch.set("annee", String(year));
   const careLink =
     "/soins" +
     (horseId ? "/" + encodeURIComponent(horseId) : "") +
@@ -75,7 +76,7 @@ export function ExpensesPage() {
     <section className="expenses-page" aria-labelledby="expenses-page-title">
       <div className="page-heading expenses-page-heading">
         <h1 id="expenses-page-title">Dépenses</h1>
-        {!denied && (
+        {!denied && !invalidFilter && (
           <Link className="primary-button" to={careLink}>
             Voir les soins
           </Link>
@@ -207,6 +208,7 @@ export function ExpensesPage() {
                     key={`${horseId}:${typeId}:${year}`}
                     months={summary.months}
                     year={year!}
+                    careLink={careLink}
                   />
                 ) : (
                   <p className="expenses-no-data" role="status">

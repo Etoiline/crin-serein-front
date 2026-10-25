@@ -1,5 +1,5 @@
 /**
- * Isoler les historiques par compte, cheval, type et recherche et confirmer les écritures.
+ * Isoler les historiques par compte, cheval, type, recherche et période et confirmer les écritures.
  * Les réponses tardives ne doivent pas recréer de cache après déconnexion ou
  * navigation ; une mutation n'est jamais rejouée automatiquement.
  * Les écritures rechargent aussi les rappels calculés depuis cet historique.
@@ -30,13 +30,23 @@ export const careKeys = {
   horse: horseKeys.care,
   detail: (ownerId: string, horseId: string, careId: string) =>
     [...horseKeys.care(ownerId, horseId), "detail", careId] as const,
-  history: (ownerId: string, horseId: string, typeId = "", search = "", offset = 0) =>
+  history: (
+    ownerId: string,
+    horseId: string,
+    typeId = "",
+    search = "",
+    offset = 0,
+    year?: number,
+    month?: number,
+  ) =>
     [
       ...horseKeys.care(ownerId, horseId || "all"),
       "list",
       typeId,
       canonicalCareSearch(search),
       offset,
+      year ?? null,
+      month ?? null,
     ] as const,
 };
 
@@ -62,12 +72,28 @@ export function useCareTypes() {
 }
 
 /** Laisser l'API appliquer le filtre et distinguer son état vide d'un échec. */
-export function useCareEvents(horseId: string, typeId: string, search = "", offset = 0) {
+export function useCareEvents(
+  horseId: string,
+  typeId: string,
+  search = "",
+  offset = 0,
+  year?: number,
+  month?: number,
+  enabled = true,
+) {
   const { session } = useAuth();
   return useQuery({
-    queryKey: careKeys.history(session?.user.id ?? "", horseId, typeId, search, offset),
-    queryFn: ({ signal }) => listCareEvents(horseId, typeId, signal, search, offset),
-    enabled: session !== null,
+    queryKey: careKeys.history(
+      session?.user.id ?? "",
+      horseId,
+      typeId,
+      search,
+      offset,
+      year,
+      month,
+    ),
+    queryFn: ({ signal }) => listCareEvents(horseId, typeId, signal, search, offset, year, month),
+    enabled: session !== null && enabled,
     retry: false,
     staleTime: 0,
   });

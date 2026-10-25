@@ -8,6 +8,23 @@
 .care-section {
   margin-top: 24px;
 }
+/* Rendre explicite la période reçue des dépenses et permettre de l'élargir. */
+.care-period {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  padding: 16px 20px;
+  margin-bottom: 20px;
+  border: 1px solid #dfdfd3;
+  border-radius: 12px;
+  background: #fffdfa;
+}
+.care-period p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
 /* Garder les commandes et le total lisibles sur mobile comme dans l'onglet cheval. */
 .care-pagination {
   display: flex;

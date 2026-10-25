@@ -12,6 +12,7 @@ import App from "../../app/App";
 import { AuthProvider } from "../auth/AuthProvider";
 import type { AuthSession } from "../auth/api";
 import type { CareEvent, CareType } from "../care/api";
+import { orderCareEvents } from "../care/api";
 import type { Horse } from "../horses/api";
 
 const YEAR = new Date().getUTCFullYear();
@@ -138,11 +139,24 @@ function server(events = EVENTS) {
     if (state.failures[path]) return failure(state.failures[path]!);
     if (path === "/api/horses") return Response.json(state.horses);
     if (path === "/api/care-types") return Response.json(TYPES);
-    if (path === "/api/care-events") {
+    const historyHorse = state.horses.find((item) => path === `/api/horses/${item.id}/care-events`);
+    if (path === "/api/care-events" || historyHorse) {
       const offset = Number(url.searchParams.get("offset"));
+      const selected = orderCareEvents(
+        state.events.filter(
+          (item) =>
+            (!historyHorse || item.horse_id === historyHorse.id) &&
+            (!url.searchParams.has("care_type_id") ||
+              item.care_type_id === url.searchParams.get("care_type_id")) &&
+            (!url.searchParams.has("year") ||
+              Number(item.care_date.slice(0, 4)) === Number(url.searchParams.get("year"))) &&
+            (!url.searchParams.has("month") ||
+              Number(item.care_date.slice(5, 7)) === Number(url.searchParams.get("month"))),
+        ),
+      );
       return Response.json({
-        items: state.events.slice(offset, offset + 25),
-        total: state.events.length,
+        items: selected.slice(offset, offset + 25),
+        total: selected.length,
         offset,
         limit: 25,
       });
@@ -229,6 +243,93 @@ function renderApp(path = "/depenses") {
 }
 
 describe("Page des dépenses", () => {
+  it.each(["", HORSE])("conserve l'année et le type en ouvrant les soins : %s", async (horseId) => {
+    const api = server();
+    renderApp(`/depenses?type=${TYPE}&annee=${YEAR - 1}${horseId ? `&cheval=${horseId}` : ""}`);
+    await screen.findByLabelText("Total des dépenses");
+    await userEvent.setup().click(screen.getByRole("link", { name: "Voir les soins" }));
+    const list = await screen.findByRole("list", { name: "Historique des soins" });
+    expect(within(list).getAllByRole("link")).toHaveLength(1);
+    expect(screen.getByRole("group", { name: "Période des soins" })).toHaveTextContent(
+      `Année ${YEAR - 1}`,
+    );
+    expect(screen.getByTestId("expenses-route")).toHaveTextContent(
+      `/soins${horseId ? `/${horseId}` : ""}?type=${TYPE}&annee=${YEAR - 1}`,
+    );
+    expect(
+      api.fetchMock.mock.calls.some(([path]) => {
+        const url = new URL(String(path), "http://localhost");
+        return (
+          url.pathname.endsWith("care-events") && url.searchParams.get("year") === String(YEAR - 1)
+        );
+      }),
+    ).toBe(true);
+  });
+
+  it("ouvre un mois au clavier, pagine ses soins et conserve la période au retour du détail", async () => {
+    const api = server([
+      ...Array.from({ length: 30 }, (_, index) => care(index + 1, `${YEAR}-02-01`, "1.00")),
+      care(31, `${YEAR}-03-01`, "2.00"),
+      care(32, `${YEAR - 1}-02-01`, "3.00"),
+      care(33, `${YEAR}-02-01`, "4.00", SECOND_HORSE),
+      care(34, `${YEAR}-02-01`, "5.00", HORSE, SECOND_TYPE),
+    ]);
+    renderApp(`/depenses?cheval=${HORSE}&type=${TYPE}&annee=${YEAR}`);
+    await screen.findByLabelText("Total des dépenses");
+    const february = screen.getByRole("link", { name: /^Février.*30,00/ });
+    expect(february).toHaveAttribute("href", `/soins/${HORSE}?type=${TYPE}&annee=${YEAR}&mois=2`);
+    const user = userEvent.setup();
+    act(() => february.focus());
+    await user.keyboard("{Enter}");
+    let list = await screen.findByRole("list", { name: "Historique des soins" });
+    expect(within(list).getAllByRole("link")).toHaveLength(25);
+    expect(screen.getByRole("group", { name: "Période des soins" })).toHaveTextContent(
+      `Février ${YEAR}`,
+    );
+    await user.click(screen.getByRole("button", { name: "Suivant" }));
+    list = await screen.findByRole("list", { name: "Historique des soins" });
+    expect(within(list).getAllByRole("link")).toHaveLength(5);
+    await user.click(within(list).getAllByRole("link")[0]!);
+    await user.click(await screen.findByRole("link", { name: "← Retour aux soins" }));
+    expect(
+      await screen.findByRole("navigation", { name: "Pagination des soins" }),
+    ).toHaveTextContent("Page 2 sur 2 · 30 soins");
+    expect(screen.getByTestId("expenses-route")).toHaveTextContent(`annee=${YEAR}&mois=2&page=2`);
+    await user.selectOptions(screen.getByLabelText("Filtrer les soins par cheval"), SECOND_HORSE);
+    list = await screen.findByRole("list", { name: "Historique des soins" });
+    expect(within(list).getAllByRole("link")).toHaveLength(1);
+    expect(screen.getByTestId("expenses-route")).toHaveTextContent(
+      `/soins/${SECOND_HORSE}?type=${TYPE}&annee=${YEAR}&mois=2`,
+    );
+    expect(screen.getByTestId("expenses-route")).not.toHaveTextContent("page=");
+    expect(
+      api.fetchMock.mock.calls
+        .filter(([path]) =>
+          new URL(String(path), "http://localhost").pathname.endsWith("care-events"),
+        )
+        .every(([path]) => {
+          const params = new URL(String(path), "http://localhost").searchParams;
+          return params.get("year") === String(YEAR) && params.get("month") === "2";
+        }),
+    ).toBe(true);
+    await user.click(screen.getByRole("button", { name: "Retirer le filtre de période" }));
+    expect(screen.getByTestId("expenses-route")).toHaveTextContent(
+      `/soins/${SECOND_HORSE}?type=${TYPE}`,
+    );
+    expect(screen.queryByRole("group", { name: "Période des soins" })).not.toBeInTheDocument();
+  });
+
+  it("ouvre aussi un mois sans dépense avec un état vide limité à la période", async () => {
+    server([care(1, `${YEAR}-02-01`, "1.00")]);
+    renderApp();
+    await screen.findByLabelText("Total des dépenses");
+    await userEvent.setup().click(screen.getByRole("link", { name: /^Janvier.*0,00/ }));
+    expect(
+      await screen.findByText("Aucun soin pour cette période et ces filtres."),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("expenses-route")).toHaveTextContent(`/soins?annee=${YEAR}&mois=1`);
+  });
+
   it("conserve les dépenses au-delà de la première page sans télécharger l'historique", async () => {
     const api = server(
       Array.from({ length: 30 }, (_, index) => care(index + 1, `${YEAR}-01-01`, "0.10")),
@@ -248,7 +349,7 @@ describe("Page des dépenses", () => {
     ).toBe(false);
   });
 
-  it("ouvre l'année courante et donne les douze montants au clic, au clavier et dans le tableau", async () => {
+  it("ouvre l'année courante et donne les douze montants au survol, au clavier et dans le tableau", async () => {
     server();
     renderApp();
     expect(await screen.findByLabelText("Total des dépenses")).toHaveTextContent("305,30 €");
@@ -258,14 +359,15 @@ describe("Page des dépenses", () => {
       screen.getByText("1 soin sans prix n’est pas inclus dans ce total."),
     ).toBeInTheDocument();
     const chart = screen.getByRole("figure", { name: `Dépenses mensuelles de ${YEAR}` });
-    expect(within(chart).getAllByRole("button")).toHaveLength(12);
-    const january = within(chart).getByRole("button", { name: /^Janvier.*225,10/ });
+    expect(within(chart).getAllByRole("link")).toHaveLength(12);
+    const january = within(chart).getByRole("link", { name: /^Janvier.*225,10/ });
     const user = userEvent.setup();
-    await user.click(january);
+    await user.hover(january);
+    act(() => january.focus());
     expect(january).toHaveFocus();
     expect(within(chart).getByText(`Janvier ${YEAR}`)).toBeInTheDocument();
     await user.keyboard("{Tab}");
-    expect(within(chart).getByRole("button", { name: /^Février.*80,20/ })).toHaveFocus();
+    expect(within(chart).getByRole("link", { name: /^Février.*80,20/ })).toHaveFocus();
     expect(within(chart).getByText(`Février ${YEAR}`)).toBeInTheDocument();
     await user.click(screen.getByText("Voir les montants par mois"));
     const table = screen.getByRole("table", { name: `Détail des dépenses de ${YEAR}` });
@@ -287,10 +389,10 @@ describe("Page des dépenses", () => {
     expect(screen.getByTestId("expenses-route")).toHaveTextContent(`cheval=${HORSE}`);
     expect(screen.getByTestId("expenses-route")).toHaveTextContent(`type=${TYPE}`);
     expect(screen.getByTestId("expenses-route")).toHaveTextContent(`annee=${YEAR - 1}`);
-    expect(screen.getByRole("button", { name: /^Décembre.*90,50/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /^Décembre.*90,50/ })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Voir les soins" })).toHaveAttribute(
       "href",
-      `/soins/${HORSE}?type=${TYPE}`,
+      `/soins/${HORSE}?type=${TYPE}&annee=${YEAR - 1}`,
     );
     await user.selectOptions(screen.getByLabelText("Cheval"), "");
     await user.selectOptions(screen.getByLabelText("Type de soin"), "");
@@ -416,7 +518,7 @@ describe("Page des dépenses", () => {
     await screen.findByText("Le soin a été modifié.");
     await user.click(screen.getByRole("link", { name: "Dépenses" }));
     expect(await screen.findByLabelText("Total des dépenses")).toHaveTextContent("135,25 €");
-    expect(screen.getByRole("button", { name: /^Janvier.*135,25/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /^Janvier.*135,25/ })).toBeInTheDocument();
   });
 
   it("protège l'accès direct sans session", async () => {

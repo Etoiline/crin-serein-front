@@ -15,6 +15,7 @@ import { CareForm } from "./CareForm";
 import { CareOverviewList } from "./CareOverviewList";
 import { useCareEvents, useCareTypes } from "./queries";
 import { useSettledCareSearch } from "./search";
+import { carePeriod, carePeriodLabel } from "./period";
 import "./care.css";
 
 /** Distinguer un refus privé d'une panne temporaire relançable. */
@@ -41,7 +42,7 @@ export function CareSection({
     horseId: string,
     typeId: string,
     search: string,
-    options?: { replace?: boolean },
+    options?: { replace?: boolean; clearPeriod?: boolean },
   ) => void;
   fixedHorse?: boolean;
   heading?: ReactNode;
@@ -49,6 +50,7 @@ export function CareSection({
 }) {
   const location = useLocation();
   const [params, setParams] = useSearchParams();
+  const period = carePeriod(params);
   const pageValue = params.get("page") ?? "1";
   const pageNumber = Number(pageValue);
   // Borner aussi une adresse saisie à la main avant de calculer l'offset de l'API.
@@ -61,7 +63,15 @@ export function CareSection({
   const [adding, setAdding] = useState(false);
   const types = useCareTypes();
   const settledSearch = useSettledCareSearch(search);
-  const history = useCareEvents(horseId, filter, settledSearch.search, page * CARE_PAGE_SIZE);
+  const history = useCareEvents(
+    horseId,
+    filter,
+    settledSearch.search,
+    page * CARE_PAGE_SIZE,
+    period.year,
+    period.month,
+    period.valid,
+  );
   const prefix = `care-section-${useId()}`;
   const addButton = useRef<HTMLButtonElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
@@ -85,7 +95,14 @@ export function CareSection({
   // Après suppression du dernier soin d'une page, rejoindre la dernière page
   // existante sans laisser un historique vide ni ajouter d'entrée au retour.
   useEffect(() => {
-    if (denied || settledSearch.pending || history.isError || !history.data || page <= lastPage)
+    if (
+      !period.valid ||
+      denied ||
+      settledSearch.pending ||
+      history.isError ||
+      !history.data ||
+      page <= lastPage
+    )
       return;
     setParams(
       (previous) => {
@@ -96,7 +113,16 @@ export function CareSection({
       },
       { replace: true },
     );
-  }, [denied, settledSearch.pending, history.isError, history.data, page, lastPage, setParams]);
+  }, [
+    period.valid,
+    denied,
+    settledSearch.pending,
+    history.isError,
+    history.data,
+    page,
+    lastPage,
+    setParams,
+  ]);
   // Une cible fournie place le déclencheur dans l'en-tête du cheval ; null le
   // retire lorsque l'onglet est masqué. L'absence de cible garde l'affichage local.
   const externalAddAction = addActionContainer !== undefined;
@@ -107,7 +133,7 @@ export function CareSection({
       ref={addButton}
       className="primary-button"
       type="button"
-      disabled={adding || readyTypes.length === 0 || settledSearch.pending}
+      disabled={adding || readyTypes.length === 0 || settledSearch.pending || !period.valid}
       onClick={(event) => {
         returnFocus.current = event.currentTarget;
         setAdding(true);
@@ -126,6 +152,34 @@ export function CareSection({
         <div className="page-heading care-page-heading">
           {heading}
           {!externalAddAction && addAction}
+        </div>
+      )}
+      {!denied && (period.year !== undefined || !period.valid) && (
+        <div className="care-period" role="group" aria-label="Période des soins">
+          {period.valid ? (
+            <p>
+              Période : <strong>{carePeriodLabel(period.year!, period.month)}</strong>
+            </p>
+          ) : (
+            <p className="form-error" role="alert">
+              Choisissez une période valide : une année de 1 à 9999 et, si nécessaire, un mois de 1
+              à 12.
+            </p>
+          )}
+          <button
+            className="care-secondary-button"
+            type="button"
+            disabled={adding}
+            onClick={() => {
+              const next = new URLSearchParams(params);
+              next.delete("annee");
+              next.delete("mois");
+              next.delete("page");
+              setParams(next);
+            }}
+          >
+            Retirer le filtre de période
+          </button>
         </div>
       )}
       <div className={`care-filter-toolbar${fixedHorse ? " care-filter-fixed-horse" : ""}`}>
@@ -198,9 +252,13 @@ export function CareSection({
           className="care-secondary-button"
           type="button"
           disabled={
-            (adding && !denied) || (!search && (fixedHorse ? !filter : !horseId && !filter))
+            (adding && !denied) ||
+            (!params.has("annee") &&
+              !params.has("mois") &&
+              !search &&
+              (fixedHorse ? !filter : !horseId && !filter))
           }
-          onClick={() => onFiltersChange(fixedHorse ? horseId : "", "", "")}
+          onClick={() => onFiltersChange(fixedHorse ? horseId : "", "", "", { clearPeriod: true })}
         >
           {fixedHorse ? "Réinitialiser le filtre" : "Réinitialiser les filtres"}
         </button>
@@ -243,7 +301,7 @@ export function CareSection({
           )}
         </div>
       )}
-      {!denied && (
+      {!denied && period.valid && (
         <>
           {adding && readyTypes.length > 0 && (
             <CareForm
@@ -254,7 +312,7 @@ export function CareSection({
               onCancel={() => setAdding(false)}
               onSaved={(saved) => {
                 setAdding(false);
-                onFiltersChange(horseId ? saved.horse_id : "", "", "");
+                onFiltersChange(horseId ? saved.horse_id : "", "", "", { clearPeriod: true });
               }}
             />
           )}
@@ -268,13 +326,15 @@ export function CareSection({
             (records.length === 0 ? (
               <div className="care-empty">
                 <p>
-                  {settledSearch.search
-                    ? "Aucun soin ne correspond à votre recherche."
-                    : filter
-                      ? "Aucun soin pour ce type."
-                      : horseId
-                        ? "Aucun soin enregistré pour ce cheval."
-                        : "Aucun soin enregistré pour le moment."}
+                  {period.year !== undefined
+                    ? "Aucun soin pour cette période et ces filtres."
+                    : settledSearch.search
+                      ? "Aucun soin ne correspond à votre recherche."
+                      : filter
+                        ? "Aucun soin pour ce type."
+                        : horseId
+                          ? "Aucun soin enregistré pour ce cheval."
+                          : "Aucun soin enregistré pour le moment."}
                 </p>
               </div>
             ) : (

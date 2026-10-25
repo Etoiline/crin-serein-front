@@ -154,9 +154,13 @@ que soit la page d'historique affichée, sans télécharger l'historique complet
 Le cache est actualisé après les écritures confirmées ; les montants restent
 des centimes entiers exacts.
 Le prix d'une cure est affecté au mois de début. Un prix absent est exclu et signalé ;
-0 € reste compté. Les montants des mois sont consultables au clic, au clavier,
-au toucher et dans un tableau dépliable. **Voir les soins** conserve le cheval
-et le type dans la liste.
+0 € reste compté. Les montants des mois restent consultables au survol, au clavier
+et dans un tableau dépliable. **Voir les soins** conserve le cheval, le type et
+l'année dans la liste. Chaque mois du graphique est un lien vers ses soins,
+avec les mêmes filtres et une pagination par 25. `annee` et `mois` conservent
+la période au retour d'un détail et pendant la navigation. Un bandeau permet
+de retirer uniquement la période ; réinitialiser les filtres retire aussi celle-ci.
+Ces deux accès depuis les dépenses sont demandés et validés le 25 octobre 2026.
 
 La [documentation des dépenses](../crin-serein-doc/depenses.md) décrit les états
 vides, les protections, les paramètres d'adresse et les vérifications automatisées
