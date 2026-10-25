@@ -21,7 +21,7 @@ import {
   RegistrationPage,
 } from "../features/auth/AuthPages";
 import { useAuth } from "../features/auth/context";
-import { ApiStatus } from "../features/connection/ApiStatus";
+import { WelcomePage } from "../features/welcome/WelcomePage";
 import { CarePage } from "../features/care/CarePage";
 import { CareDetailPage } from "../features/care/CareDetailPage";
 import { ExpensesPage } from "../features/expenses/ExpensesPage";
@@ -107,32 +107,6 @@ function AdminPages() {
       <p>Cet espace est réservé aux administrateurs.</p>
       <Link to="/mes-chevaux">Retour à mes chevaux</Link>
     </section>
-  );
-}
-
-/** Présenter l'entrée du parcours aux visiteurs autorisés par la garde commune. */
-function WelcomePage() {
-  return (
-    <>
-      <section className="welcome" aria-labelledby="welcome-title">
-        <p className="eyebrow">Le suivi, en toute sérénité</p>
-        <h1 id="welcome-title">
-          Le carnet de soins
-          <br />
-          de vos chevaux.
-        </h1>
-        <p className="welcome-description">
-          Historique des soins et prochaines échéances, réunis au même endroit.
-        </p>
-        <div className="welcome-actions">
-          <Link className="primary-button" to="/inscription">
-            Créer mon compte
-          </Link>
-          <Link to="/connexion">J’ai déjà un compte</Link>
-        </div>
-      </section>
-      <ApiStatus />
-    </>
   );
 }
 

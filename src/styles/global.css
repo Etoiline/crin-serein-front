@@ -80,9 +80,6 @@ input {
 main {
   flex: 1;
 }
-.welcome {
-  padding: clamp(64px, 10vh, 120px) 0 64px;
-}
 .eyebrow {
   margin: 0 0 17px;
   font-size: 12px;
@@ -98,31 +95,6 @@ h1 {
   font-weight: 400;
   letter-spacing: -2.5px;
   line-height: 1.1;
-}
-.welcome-description {
-  max-width: 510px;
-  margin: 26px 0 0;
-  color: #637064;
-  font-size: 18px;
-  line-height: 1.65;
-}
-.welcome-note {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin-top: 42px;
-  color: #687163;
-  font-size: 14px;
-  line-height: 1.6;
-}
-.welcome-note p {
-  margin: 0;
-}
-.note-line {
-  flex-shrink: 0;
-  width: 28px;
-  height: 1px;
-  background: #83927a;
 }
 
 /* L'état est indiqué par un texte en plus de la couleur, et les changements sont annoncés. */
@@ -232,13 +204,6 @@ h1 {
   color: #315949;
   cursor: pointer;
   padding: 9px 0;
-}
-.welcome-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 24px;
-  margin-top: 34px;
 }
 /* Une hauteur commune donne des cibles confortables aux liens d'action et boutons.
  * L'état disabled matérialise une demande en cours ; le fieldset interdit aussi
@@ -637,17 +602,8 @@ h1 {
     font-size: 10px;
     padding: 7px 10px;
   }
-  .welcome {
-    padding: 60px 0 44px;
-  }
   h1 {
     letter-spacing: -1.5px;
-  }
-  .welcome-description {
-    font-size: 16px;
-  }
-  .welcome-note {
-    margin-top: 28px;
   }
   .connection {
     align-items: stretch;

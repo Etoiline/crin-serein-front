@@ -44,13 +44,25 @@ Les décisions communes sont décrites dans le document `web-mobile.md` du dép�
 - Actions privées depuis Mon compte : changement de mot de passe et d'email avec suivi des deux boîtes.
 - Restauration de session depuis `/auth/me`, cookie HttpOnly et jeton CSRF pour les mutations.
 - Annulation des lectures et retrait du cache lors d'une déconnexion ou d'un changement de compte.
-- Accueil provisoire et vérification réelle de la disponibilité de l'API.
+- Accueil public présentant le carnet et disponibilité réelle du service dans un détail dépliable.
 - États de chargement et d'erreur, nouvelle tentative et annulation des requêtes réseau.
 - Dépendances figées dans `package.json` et verrouillées dans `pnpm-lock.yaml`.
 - Contrôles ESLint, Prettier, TypeScript et tests Vitest avec Testing Library.
 
 Les [choix fonctionnels et la mise en œuvre de l'authentification](../crin-serein-doc/authentification.md)
 ont été validés par l'utilisateur le 8 octobre 2026.
+
+### Accueil public
+
+L’accueil des visiteurs associe une introduction, les accès au compte et un aperçu
+illustratif de fiche cheval. Cet exemple est identifié comme fictif et ne charge
+aucune donnée privée. Quatre repères présentent les chevaux, les soins, les rappels
+et les dépenses. La composition passe de deux colonnes à une seule sur petit écran.
+Le contrôle réel de disponibilité reste accessible sous **Disponibilité du service**.
+Le composant et ses styles sont regroupés dans `src/features/welcome/`.
+
+### Carnet privé
+
 **Mes chevaux** propose une liste privée, l'ajout, la fiche, sa modification et sa suppression.
 Le bouton **Supprimer le cheval** ouvre une confirmation nommée avec **Annuler** au focus.
 La suppression est définitive ; son succès ramène au carnet avec une notification.
