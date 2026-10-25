@@ -10,13 +10,15 @@ import { ApiError } from "../../lib/api/client";
 import { useCareTypes } from "../care/queries";
 import { useHorses } from "../horses/queries";
 import type { Horse } from "../horses/api";
+import { REMINDERS_PAGE_SIZE } from "./api";
 import type { CareReminder, GeneralReminder } from "./api";
 import { GeneralReminderSettings } from "./GeneralReminderSettings";
 import { ReminderForm } from "./ReminderForm";
 import { ReminderList } from "./ReminderList";
 import { ReminderCalendar } from "./ReminderCalendar";
 import { calendarToday, isCalendarMonth } from "./calendar";
-import { useReminders, useGeneralReminders } from "./queries";
+import { useReminders, useGeneralReminders, useReminderCalendar } from "./queries";
+import { ReminderPagination } from "./ReminderPagination";
 import "../care/care.css";
 import "./reminders.css";
 
@@ -31,6 +33,15 @@ export function RemindersPage({ horse }: { horse?: Horse }) {
   const viewKey = horse ? "rappel_vue" : "vue";
   const monthKey = horse ? "rappel_mois" : "mois";
   const calendarView = search.get(viewKey) === "calendrier";
+  const pageKey = horse ? "rappel_page" : "page";
+  const pageValue = search.get(pageKey) ?? "1";
+  const pageNumber = Number(pageValue);
+  const page =
+    /^[1-9]\d*$/.test(pageValue) &&
+    Number.isSafeInteger(pageNumber) &&
+    (pageNumber - 1) * REMINDERS_PAGE_SIZE <= 2_147_483_647
+      ? pageNumber - 1
+      : 0;
   const monthValue = search.get(monthKey) ?? "";
   const month = isCalendarMonth(monthValue) ? monthValue : calendarToday().slice(0, 7);
   const prefix = `reminder-filters-${useId()}`;
@@ -52,12 +63,19 @@ export function RemindersPage({ horse }: { horse?: Horse }) {
     !!typeId && types.data !== undefined && !knownTypes.some((type) => type.id === typeId);
   const eligible =
     !parentDenied && dependenciesReady && knownHorses.length > 0 && !invalidHorse && !invalidType;
-  const history = useReminders(horseId, typeId, eligible);
+  const history = useReminders(
+    horseId,
+    typeId,
+    eligible && !calendarView,
+    page * REMINDERS_PAGE_SIZE,
+  );
+  const calendar = useReminderCalendar(horseId, typeId, month, eligible && calendarView);
+  const active = calendarView ? calendar : history;
   const general = useGeneralReminders(eligible && !horse);
-  const denied = parentDenied || isInaccessible(history.error) || isInaccessible(general.error);
+  const denied = parentDenied || isInaccessible(active.error) || isInaccessible(general.error);
   const errors = [
     ...new Set(
-      [horses, types, history, general]
+      [horses, types, active, general]
         .filter((query) => query.isError)
         .map((query) => query.error!.message),
     ),
@@ -67,6 +85,7 @@ export function RemindersPage({ horse }: { horse?: Horse }) {
     if (horse) {
       setSearch((previous) => {
         const params = new URLSearchParams(previous);
+        params.delete(pageKey);
         if (nextType) params.set("rappel_type", nextType);
         else params.delete("rappel_type");
         return params;
@@ -74,11 +93,23 @@ export function RemindersPage({ horse }: { horse?: Horse }) {
       return;
     }
     const params = new URLSearchParams(search);
+    params.delete(pageKey);
     if (nextHorse) params.set("cheval", nextHorse);
     else params.delete("cheval");
     if (nextType) params.set("type", nextType);
     else params.delete("type");
     setSearch(params);
+  }
+  function changePage(nextPage: number, replace = false) {
+    setSearch(
+      (previous) => {
+        const params = new URLSearchParams(previous);
+        if (nextPage > 0) params.set(pageKey, String(nextPage + 1));
+        else params.delete(pageKey);
+        return params;
+      },
+      { replace },
+    );
   }
   function changeCalendar(nextView: boolean, nextMonth = month) {
     setSearch((previous) => {
@@ -190,7 +221,7 @@ export function RemindersPage({ horse }: { horse?: Horse }) {
               onClick={() => {
                 void horses.refetch();
                 void types.refetch();
-                if (eligible) void history.refetch();
+                if (eligible) void active.refetch();
                 if (eligible && !horse) void general.refetch();
               }}
             >
@@ -267,17 +298,19 @@ export function RemindersPage({ horse }: { horse?: Horse }) {
               </Link>
             </div>
           )}
-          {eligible && history.isPending && (
+          {eligible && active.isPending && (
             <p className="page-status" role="status">
               Chargement des rappels…
             </p>
           )}
           {reminderForm()}
           {eligible &&
-            history.data &&
             (calendarView ? (
               <ReminderCalendar
-                records={history.data}
+                key={`${horseId}:${typeId}`}
+                data={calendar.data}
+                horseId={horseId}
+                typeId={typeId}
                 horses={knownHorses}
                 types={knownTypes}
                 fixedHorse={!!horse}
@@ -287,15 +320,26 @@ export function RemindersPage({ horse }: { horse?: Horse }) {
                 onEdit={openForm}
               />
             ) : (
-              <ReminderList
-                fixedHorse={!!horse}
-                records={history.data}
-                horses={knownHorses}
-                types={knownTypes}
-                disabled={adding || !eligible || knownTypes.length === 0}
-                filtered={!!horseId || !!typeId}
-                onEdit={openForm}
-              />
+              history.data && (
+                <>
+                  <ReminderList
+                    fixedHorse={!!horse}
+                    records={history.data.items}
+                    horses={knownHorses}
+                    types={knownTypes}
+                    disabled={adding || !eligible || knownTypes.length === 0}
+                    filtered={!!horseId || !!typeId}
+                    onEdit={openForm}
+                  />
+                  <ReminderPagination
+                    page={page}
+                    total={history.data.total}
+                    busy={history.isFetching || history.isError}
+                    disabled={adding}
+                    onChange={changePage}
+                  />
+                </>
+              )
             ))}
           {!horse &&
             eligible &&
@@ -315,7 +359,7 @@ export function RemindersPage({ horse }: { horse?: Horse }) {
                 />
               </details>
             )}
-          {eligible && history.isFetching && !history.isPending && (
+          {eligible && active.isFetching && !active.isPending && (
             <p className="field-help" role="status">
               Actualisation des rappels…
             </p>

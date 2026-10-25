@@ -180,7 +180,13 @@ function server(initial: CareEvent[] = []) {
       );
     if (path === "/api/auth/me") return state.session ? Response.json(state.session) : failure(401);
     if (path === "/api/auth/csrf") return Response.json({ csrf_token: CSRF });
-    if (path === "/api/care-reminders") return Response.json([]);
+    if (path === "/api/care-reminders")
+      return Response.json({
+        items: [],
+        total: 0,
+        offset: Number(url.searchParams.get("offset")),
+        limit: 25,
+      });
     if (path === "/api/auth/logout") {
       state.session = null;
       return new Response(null, { status: 204 });

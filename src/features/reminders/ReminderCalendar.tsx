@@ -1,9 +1,9 @@
-/** Afficher les échéances par mois et ouvrir la journée complète depuis le lien des autres rappels. */
+/** Lire le résumé mensuel et ouvrir les pages de la journée ou des rappels sans date. */
 import { useId, useRef, useState } from "react";
 
 import type { CareType } from "../care/api";
 import type { Horse } from "../horses/api";
-import type { CareReminder } from "./api";
+import type { CareReminder, ReminderCalendarData } from "./api";
 import {
   adjacentCalendarMonth,
   calendarDayLabel,
@@ -11,14 +11,16 @@ import {
   calendarToday,
   calendarWeeks,
 } from "./calendar";
-import { ReminderList } from "./ReminderList";
+import { ReminderAgenda } from "./ReminderAgenda";
 import { ReminderDayDialog } from "./ReminderDayDialog";
 import "./calendar.css";
 
 const WEEKDAYS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
 
 export function ReminderCalendar({
-  records,
+  data,
+  horseId,
+  typeId,
   horses,
   types,
   month,
@@ -27,7 +29,9 @@ export function ReminderCalendar({
   disabled,
   fixedHorse = false,
 }: {
-  records: CareReminder[];
+  data: ReminderCalendarData | undefined;
+  horseId: string;
+  typeId: string;
   horses: Horse[];
   types: CareType[];
   month: string;
@@ -38,6 +42,7 @@ export function ReminderCalendar({
 }) {
   const today = calendarToday();
   const [selection, setSelection] = useState(today);
+  const [undatedOpen, setUndatedOpen] = useState(false);
   const [modal, setModal] = useState<{ day: string; trigger: HTMLAnchorElement } | null>(null);
   const selectedButton = useRef<HTMLButtonElement>(null);
   const selectedDay = selection.startsWith(`${month}-`)
@@ -46,25 +51,22 @@ export function ReminderCalendar({
       ? today
       : `${month}-01`;
   const prefix = `reminder-calendar-${useId()}`;
-  const byDate = new Map<string, CareReminder[]>();
-  const undated = records.filter((record) => record.due_date === null);
-  for (const record of records) {
-    if (record.due_date !== null) {
-      const group = byDate.get(record.due_date) ?? [];
-      group.push(record);
-      byDate.set(record.due_date, group);
-    }
-  }
-  const monthRecords = records.filter((record) => record.due_date?.startsWith(`${month}-`));
-  const selectedRecords = byDate.get(selectedDay) ?? [];
+  const byDate = new Map((data?.days ?? []).map((day) => [day.day, day]));
+  const undatedTotal = data?.undated_total ?? 0;
+  const monthTotal = (data?.days ?? []).reduce((total, day) => total + day.total, 0);
+  const selectedTotal = byDate.get(selectedDay)?.total ?? 0;
   const previous = adjacentCalendarMonth(month, -1);
   const next = adjacentCalendarMonth(month, 1);
   const monthLabel = calendarMonthLabel(month);
 
-  function dayList(values: CareReminder[]) {
+  function dayList(dueDate: string, undated = false) {
     return (
-      <ReminderList
-        records={values}
+      <ReminderAgenda
+        key={dueDate || "undated"}
+        horseId={horseId}
+        typeId={typeId}
+        dueDate={dueDate}
+        undated={undated}
         horses={horses}
         types={types}
         disabled={disabled}
@@ -80,10 +82,11 @@ export function ReminderCalendar({
         <div className="reminder-calendar-toolbar">
           <div aria-live="polite" aria-atomic="true">
             <h2 id={`${prefix}-month`}>{monthLabel}</h2>
-            <p>
-              {monthRecords.length}{" "}
-              {monthRecords.length === 1 ? "rappel ce mois-ci" : "rappels ce mois-ci"}
-            </p>
+            {data && (
+              <p>
+                {monthTotal} {monthTotal === 1 ? "rappel ce mois-ci" : "rappels ce mois-ci"}
+              </p>
+            )}
           </div>
           <div
             className="reminder-calendar-navigation"
@@ -156,7 +159,9 @@ export function ReminderCalendar({
             {calendarWeeks(month).map((week, index) => (
               <tr key={index}>
                 {week.map((day, column) => {
-                  const values = day ? (byDate.get(day) ?? []) : [];
+                  const summary = day ? byDate.get(day) : undefined;
+                  const values = summary?.items ?? [];
+                  const count = summary?.total ?? 0;
                   return (
                     <td
                       key={day ?? `empty-${column}`}
@@ -169,18 +174,18 @@ export function ReminderCalendar({
                             type="button"
                             className="reminder-calendar-day"
                             data-today={day === today}
-                            data-overflow={values.length > 2}
+                            data-overflow={count > 2}
                             aria-current={day === today ? "date" : undefined}
                             aria-pressed={selectedDay === day}
                             aria-controls={`${prefix}-agenda`}
-                            aria-label={`Voir les rappels du ${calendarDayLabel(day)} : ${values.length} ${values.length === 1 ? "rappel" : "rappels"}`}
-                            disabled={disabled}
+                            aria-label={`Voir les rappels du ${calendarDayLabel(day)} : ${count} ${count === 1 ? "rappel" : "rappels"}`}
+                            disabled={disabled || !data}
                             onClick={() => setSelection(day)}
                           >
                             <span className="reminder-calendar-day-header">
                               <time dateTime={day}>{Number(day.slice(-2))}</time>
-                              {values.length > 0 && (
-                                <span className="reminder-calendar-day-count">{values.length}</span>
+                              {count > 0 && (
+                                <span className="reminder-calendar-day-count">{count}</span>
                               )}
                             </span>
                             <span className="reminder-calendar-events" aria-hidden="true">
@@ -216,13 +221,13 @@ export function ReminderCalendar({
                               })}
                             </span>
                           </button>
-                          {values.length > 2 && (
+                          {count > 2 && (
                             <a
                               className="reminder-calendar-more"
                               href={`#${prefix}-dialog`}
                               aria-haspopup="dialog"
                               aria-controls={`${prefix}-dialog`}
-                              aria-label={`+ ${values.length - 2} ${values.length === 3 ? "autre" : "autres"} : tous les rappels du ${calendarDayLabel(day)}`}
+                              aria-label={`+ ${count - 2} ${count === 3 ? "autre" : "autres"} : tous les rappels du ${calendarDayLabel(day)}`}
                               aria-disabled={disabled || undefined}
                               tabIndex={disabled ? -1 : undefined}
                               onClick={(event) => {
@@ -232,10 +237,10 @@ export function ReminderCalendar({
                                 setModal({ day, trigger: event.currentTarget });
                               }}
                             >
-                              + {values.length - 2}
+                              + {count - 2}
                               <span className="reminder-calendar-more-label">
                                 {" "}
-                                {values.length === 3 ? "autre" : "autres"}
+                                {count === 3 ? "autre" : "autres"}
                               </span>
                             </a>
                           )}
@@ -248,7 +253,7 @@ export function ReminderCalendar({
             ))}
           </tbody>
         </table>
-        {monthRecords.length === 0 && (
+        {data && monthTotal === 0 && (
           <p className="reminder-calendar-empty" role="status">
             Aucun rappel pour ce mois avec les filtres actuels.
           </p>
@@ -262,41 +267,51 @@ export function ReminderCalendar({
         <div className="reminder-calendar-agenda-heading" aria-live="polite" aria-atomic="true">
           <h2 id={`${prefix}-day`}>Rappels du {calendarDayLabel(selectedDay)}</h2>
           <p>
-            {selectedRecords.length} {selectedRecords.length === 1 ? "rappel" : "rappels"}
+            {selectedTotal} {selectedTotal === 1 ? "rappel" : "rappels"}
           </p>
         </div>
-        {selectedRecords.length ? (
-          dayList(selectedRecords)
+        {!data ? null : selectedTotal ? (
+          dayList(selectedDay)
         ) : (
           <p className="reminder-group-empty">Aucun rappel pour cette journée.</p>
         )}
       </section>
-      {undated.length > 0 && (
-        <details className="reminder-calendar-undated">
+      {undatedTotal > 0 && (
+        <details
+          open={undatedOpen}
+          className="reminder-calendar-undated"
+          onToggle={(event) => setUndatedOpen(event.currentTarget.open)}
+        >
           <summary>
-            {undated.length} {undated.length === 1 ? "rappel sans date" : "rappels sans date"}
+            {undatedTotal} {undatedTotal === 1 ? "rappel sans date" : "rappels sans date"}
           </summary>
           <p>Ces rappels attendent un premier soin ou un ajustement de fréquence.</p>
-          {dayList(undated)}
+          {undatedOpen && dayList("", true)}
         </details>
       )}
-      {modal && !disabled && modal.day.startsWith(`${month}-`) && (
+      {modal && data && !disabled && modal.day.startsWith(`${month}-`) && (
         <ReminderDayDialog
           id={`${prefix}-dialog`}
           day={modal.day}
-          records={byDate.get(modal.day) ?? []}
-          horses={horses}
-          types={types}
-          fixedHorse={fixedHorse}
+          total={byDate.get(modal.day)?.total ?? 0}
           opener={modal.trigger}
           fallbackFocus={selectedButton}
           onClose={() => setModal(null)}
-          onEdit={(reminder) => {
-            // Le formulaire existant est hors de la modale : libérer la page avant de l'ouvrir.
-            setModal(null);
-            onEdit(reminder, modal.trigger);
-          }}
-        />
+        >
+          <ReminderAgenda
+            horseId={horseId}
+            typeId={typeId}
+            dueDate={modal.day}
+            horses={horses}
+            types={types}
+            fixedHorse={fixedHorse}
+            disabled={false}
+            onEdit={(reminder) => {
+              setModal(null);
+              onEdit(reminder, modal.trigger);
+            }}
+          />
+        </ReminderDayDialog>
       )}
     </div>
   );

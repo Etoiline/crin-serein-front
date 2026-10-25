@@ -195,6 +195,15 @@ formulaire adapté ; la fréquence et le dernier soin restent dans ce formulaire
 La fiche du cheval garde la même liste sans son nom. Les réglages généraux sont
 repliés sous la liste et l'ajout est commun aux deux modes.
 
+Les listes chargent 25 rappels par page avec un total filtré. `page` conserve la
+page générale, `rappel_page` celle de l'onglet du cheval, sans modifier les filtres
+des soins. Changer un filtre ou enregistrer un rappel revient à la première
+page ; une dernière page vidée par désactivation rejoint la précédente.
+Le calendrier lit uniquement le résumé du mois demandé, avec deux aperçus et
+le compteur complet de chaque journée. Les listes d'une journée et des rappels
+sans date sont également paginées ; le panneau sans date se charge à l'ouverture.
+Les écritures rechargent les pages et les compteurs depuis le serveur.
+
 La vue **Calendrier** est implémentée avec un sélecteur
 **Liste / Calendrier**, la navigation mensuelle et le retour à **Aujourd’hui**.
 Elle réutilise les filtres, les échéances effectives et les réglages validés.

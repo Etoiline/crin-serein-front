@@ -1,5 +1,5 @@
 /** Vérifier les contrats des rappels et leurs libellés sans dépendre d'un serveur réel. */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   orderReminders,
@@ -8,6 +8,8 @@ import {
   parseAllSchedules,
   reminderDateStatus,
   reminderFrequencyLabel,
+  listReminders,
+  getReminderCalendar,
 } from "./api";
 import type { CareReminder } from "./api";
 
@@ -32,6 +34,83 @@ function reminder(changes: Partial<CareReminder> = {}): CareReminder {
 }
 
 describe("Contrat des rappels", () => {
+  it("transmet la page et la journée sans réordonner un fragment de liste", async () => {
+    const item = reminder();
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(Response.json({ items: [item], total: 26, offset: 25, limit: 25 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const page = await listReminders(HORSE, item.care_type_id, undefined, 25, item.due_date!);
+    expect(page.items).toEqual([item]);
+    const url = new URL(String(fetchMock.mock.calls[0]?.[0]), "http://localhost");
+    expect(url.searchParams.get("offset")).toBe("25");
+    expect(url.searchParams.get("limit")).toBe("25");
+    expect(url.searchParams.get("due_date")).toBe(item.due_date);
+  });
+
+  it.each([
+    { total: -1 },
+    { total: 0.5 },
+    { offset: 25 },
+    { limit: 100 },
+    { items: [reminder(), reminder()] },
+  ])("refuse une page incohérente ou des identifiants dupliqués : %o", async (change) => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValue(
+          Response.json({ items: [reminder()], total: 1, offset: 0, limit: 25, ...change }),
+        ),
+    );
+    await expect(listReminders(HORSE, "")).rejects.toThrow("réponse inattendue");
+  });
+
+  it("refuse les lignes d'une autre journée ou d'un autre panneau", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockImplementation(() =>
+          Promise.resolve(Response.json({ items: [reminder()], total: 1, offset: 0, limit: 25 })),
+        ),
+    );
+    await expect(listReminders(HORSE, "", undefined, 0, "2024-02-29")).rejects.toThrow();
+    await expect(listReminders(HORSE, "", undefined, 0, "", true)).rejects.toThrow();
+  });
+
+  it("garde les compteurs du mois indépendants des deux aperçus", async () => {
+    const first = reminder({ due_date: "2024-02-29" });
+    const second = { ...first, id: HORSE };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        Response.json({
+          month: "2024-02",
+          days: [{ day: "2024-02-29", total: 30, items: [first, second] }],
+          undated_total: 31,
+        }),
+      ),
+    );
+    const calendar = await getReminderCalendar(HORSE, "", "2024-02");
+    expect(calendar.days[0]?.total).toBe(30);
+    expect(calendar.days[0]?.items).toHaveLength(2);
+    expect(calendar.undated_total).toBe(31);
+  });
+
+  it.each([
+    { month: "2024-03", days: [] },
+    { undated_total: -1, days: [] },
+    { days: [{ day: "2024-03-01", total: 1, items: [reminder({ due_date: "2024-03-01" })] }] },
+    { days: [{ day: "2024-02-29", total: 30, items: [] }] },
+  ])("refuse un résumé mensuel incomplet ou hors sélection : %o", async (change) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(Response.json({ month: "2024-02", undated_total: 0, ...change })),
+    );
+    await expect(getReminderCalendar(HORSE, "", "2024-02")).rejects.toThrow("réponse inattendue");
+  });
+
   it("contrôle les aperçus groupés sans exposer les propriétés internes", () => {
     const preview = {
       horse_id: HORSE,

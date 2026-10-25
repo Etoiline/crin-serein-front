@@ -39,6 +39,23 @@ export interface CareReminder extends ReminderInput {
   general_reminder_id: string | null;
 }
 
+export const REMINDERS_PAGE_SIZE = 25;
+
+/** Compter toute la sélection indépendamment de la page chargée. */
+export interface ReminderPage {
+  items: CareReminder[];
+  total: number;
+  offset: number;
+  limit: number;
+}
+
+/** Un mois transporte au plus deux aperçus par jour, avec les vrais compteurs. */
+export interface ReminderCalendarData {
+  month: string;
+  days: { day: string; total: number; items: CareReminder[] }[];
+  undated_total: number;
+}
+
 export interface GeneralReminder {
   id: string;
   care_type_id: string;
@@ -167,24 +184,111 @@ export function orderReminders(records: CareReminder[]): CareReminder[] {
   });
 }
 
-/** Consulter tous les chevaux du compte, ou appliquer les deux filtres en SQL. */
-export async function listReminders(horseId: string, typeId: string, signal?: AbortSignal) {
-  const params = new URLSearchParams();
+/** Lire une page après les filtres SQL de cheval, type et date effective. */
+export async function listReminders(
+  horseId: string,
+  typeId: string,
+  signal?: AbortSignal,
+  offset = 0,
+  dueDate = "",
+  undated = false,
+): Promise<ReminderPage> {
+  const params = new URLSearchParams({
+    offset: String(offset),
+    limit: String(REMINDERS_PAGE_SIZE),
+  });
   if (horseId) params.set("horse_id", horseId);
   if (typeId) params.set("care_type_id", typeId);
+  if (dueDate) params.set("due_date", dueDate);
+  if (undated) params.set("undated", "true");
   const result = await getApiJson(
     "/care-reminders" + (params.size ? "?" + params.toString() : ""),
     signal,
   );
   signal?.throwIfAborted();
-  if (!Array.isArray(result)) throw unexpected();
-  const reminders = result.map((value) => parseReminder(value, horseId || undefined));
+  if (typeof result !== "object" || result === null) throw unexpected();
+  const data = result as Record<string, unknown>;
   if (
-    new Set(reminders.map((item) => item.id)).size !== reminders.length ||
-    reminders.some((item) => typeId && item.care_type_id !== typeId)
+    !Array.isArray(data.items) ||
+    typeof data.total !== "number" ||
+    !Number.isSafeInteger(data.total) ||
+    data.total < 0 ||
+    data.offset !== offset ||
+    data.limit !== REMINDERS_PAGE_SIZE ||
+    data.items.length > REMINDERS_PAGE_SIZE ||
+    (data.items.length > 0 && offset + data.items.length > data.total)
   )
     throw unexpected();
-  return orderReminders(reminders);
+  const reminders = data.items.map((value) => parseReminder(value, horseId || undefined));
+  if (
+    new Set(reminders.map((item) => item.id)).size !== reminders.length ||
+    reminders.some(
+      (item) =>
+        (typeId && item.care_type_id !== typeId) ||
+        (dueDate && item.due_date !== dueDate) ||
+        (undated && item.due_date !== null),
+    )
+  )
+    throw unexpected();
+  // Conserver l'ordre global choisi par le serveur, y compris entre deux pages.
+  return { items: reminders, total: data.total, offset, limit: REMINDERS_PAGE_SIZE };
+}
+
+/** Contrôler les compteurs et les aperçus du mois sans charger ses listes complètes. */
+export async function getReminderCalendar(
+  horseId: string,
+  typeId: string,
+  month: string,
+  signal?: AbortSignal,
+): Promise<ReminderCalendarData> {
+  const params = new URLSearchParams({ month });
+  if (horseId) params.set("horse_id", horseId);
+  if (typeId) params.set("care_type_id", typeId);
+  const result = await getApiJson("/care-reminders/calendar?" + params.toString(), signal);
+  signal?.throwIfAborted();
+  if (typeof result !== "object" || result === null) throw unexpected();
+  const data = result as Record<string, unknown>;
+  if (
+    data.month !== month ||
+    !Array.isArray(data.days) ||
+    data.days.length > 31 ||
+    typeof data.undated_total !== "number" ||
+    !Number.isSafeInteger(data.undated_total) ||
+    data.undated_total < 0
+  )
+    throw unexpected();
+  const identities = new Set<string>();
+  const days = data.days.map((value: unknown) => {
+    if (typeof value !== "object" || value === null) throw unexpected();
+    const day = value as Record<string, unknown>;
+    if (
+      !validDate(day.day) ||
+      !day.day.startsWith(month + "-") ||
+      typeof day.total !== "number" ||
+      !Number.isSafeInteger(day.total) ||
+      day.total < 1 ||
+      !Array.isArray(day.items) ||
+      day.items.length !== Math.min(2, day.total)
+    )
+      throw unexpected();
+    const items = day.items.map((item) => parseReminder(item, horseId || undefined));
+    for (const item of items) {
+      if (
+        identities.has(item.id) ||
+        item.due_date !== day.day ||
+        (typeId && item.care_type_id !== typeId)
+      )
+        throw unexpected();
+      identities.add(item.id);
+    }
+    return { day: day.day, total: day.total, items };
+  });
+  if (
+    new Set(days.map((day) => day.day)).size !== days.length ||
+    !Number.isSafeInteger(days.reduce((total, day) => total + day.total, 0))
+  )
+    throw unexpected();
+  return { month, days, undated_total: data.undated_total };
 }
 
 /** Confirmer seulement une échéance complète correspondant au formulaire envoyé. */

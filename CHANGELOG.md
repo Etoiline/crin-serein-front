@@ -1,5 +1,6 @@
 # Changelog
 
+- Paginate reminder lists and daily agendas, load bounded monthly calendars, and preserve complete counters and navigation.
 - Paginate care lists with preserved navigation and keep complete expense totals through server aggregates.
 - Redesign the public welcome page with a responsive notebook preview, clearer feature summaries, and a collapsible service status.
 - Update frontend dependencies and adopt TypeScript 7 with the official TypeScript 6 API compatibility package for ESLint.

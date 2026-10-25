@@ -1,35 +1,25 @@
-/** Présenter toute une journée dans un dialogue natif et rendre le focus à son lien. */
+/** Présenter les pages d'une journée dans un dialogue natif et rendre le focus à son lien. */
 import { useEffect, useRef } from "react";
-import type { RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 
-import type { CareType } from "../care/api";
-import type { Horse } from "../horses/api";
-import type { CareReminder } from "./api";
 import { calendarDayLabel } from "./calendar";
-import { ReminderList } from "./ReminderList";
 
 export function ReminderDayDialog({
   id,
   day,
-  records,
-  horses,
-  types,
-  fixedHorse,
+  total,
+  children,
   opener,
   fallbackFocus,
   onClose,
-  onEdit,
 }: {
   id: string;
   day: string;
-  records: CareReminder[];
-  horses: Horse[];
-  types: CareType[];
-  fixedHorse: boolean;
+  total: number;
+  children: ReactNode;
   opener: HTMLAnchorElement;
   fallbackFocus: RefObject<HTMLButtonElement | null>;
   onClose: () => void;
-  onEdit: (reminder: CareReminder) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const close = useRef<HTMLButtonElement>(null);
@@ -80,21 +70,14 @@ export function ReminderDayDialog({
         <div>
           <h2 id={`${id}-title`}>Rappels du {calendarDayLabel(day)}</h2>
           <p id={`${id}-count`}>
-            {records.length} {records.length === 1 ? "rappel" : "rappels"}
+            {total} {total === 1 ? "rappel" : "rappels"}
           </p>
         </div>
         <button ref={close} type="button" className="reminder-secondary-button" onClick={onClose}>
           Fermer
         </button>
       </div>
-      <ReminderList
-        records={records}
-        horses={horses}
-        types={types}
-        fixedHorse={fixedHorse}
-        disabled={false}
-        onEdit={(reminder) => onEdit(reminder)}
-      />
+      {children}
     </dialog>
   );
 }

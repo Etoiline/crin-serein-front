@@ -13,7 +13,7 @@ import { AuthProvider } from "../auth/AuthProvider";
 import type { AuthSession } from "../auth/api";
 import type { Horse } from "../horses/api";
 import type { CareReminder, ReminderInput, ReminderSchedule, GeneralReminder } from "./api";
-import { ALL_HORSES } from "./api";
+import { ALL_HORSES, orderReminders } from "./api";
 import { reminderKeys } from "./queries";
 import { calendarMonthLabel, calendarToday } from "./calendar";
 
@@ -281,16 +281,51 @@ function server(initial: CareReminder[] = []) {
       await state.previewGate;
       return Response.json(snapshot);
     }
-    if (path === "/api/care-reminders") {
+    if (path === "/api/care-reminders" || path === "/api/care-reminders/calendar") {
       const selectedHorse = url.searchParams.get("horse_id"),
         selectedType = url.searchParams.get("care_type_id");
-      const snapshot = effectiveRecords().filter(
-        (item) =>
-          (!selectedHorse || item.horse_id === selectedHorse) &&
-          (!selectedType || item.care_type_id === selectedType),
+      const snapshot = orderReminders(
+        effectiveRecords().filter(
+          (item) =>
+            (!selectedHorse || item.horse_id === selectedHorse) &&
+            (!selectedType || item.care_type_id === selectedType),
+        ),
       );
       await state.readGate;
-      return state.failures[path] ? failure(state.failures[path]!) : Response.json(snapshot);
+      if (state.failures[path]) return failure(state.failures[path]!);
+      if (path === "/api/care-reminders/calendar") {
+        const month = url.searchParams.get("month")!;
+        const byDay = new Map<string, CareReminder[]>();
+        for (const item of snapshot) {
+          if (item.due_date?.startsWith(month + "-")) {
+            const group = byDay.get(item.due_date) ?? [];
+            group.push(item);
+            byDay.set(item.due_date, group);
+          }
+        }
+        return Response.json({
+          month,
+          days: [...byDay].map(([day, items]) => ({
+            day,
+            total: items.length,
+            items: items.slice(0, 2),
+          })),
+          undated_total: snapshot.filter((item) => item.due_date === null).length,
+        });
+      }
+      const day = url.searchParams.get("due_date");
+      const selected = snapshot.filter(
+        (item) =>
+          (!day || item.due_date === day) &&
+          (url.searchParams.get("undated") !== "true" || item.due_date === null),
+      );
+      const offset = Number(url.searchParams.get("offset"));
+      return Response.json({
+        items: selected.slice(offset, offset + 25),
+        total: selected.length,
+        offset,
+        limit: 25,
+      });
     }
     const target = state.horses.find((item) => path === `/api/horses/${item.id}/care-reminders`);
     const existing = state.records.find(
@@ -427,6 +462,161 @@ beforeAll(() => {
 });
 
 describe("Rappels de soins", () => {
+  it.each([
+    ["/rappels", "page"],
+    [`/mes-chevaux/${HORSE}?onglet=rappels&type=${OTHER_TYPE}&q=notes&page=7`, "rappel_page"],
+  ])(
+    "pagine 25 rappels et garde indépendants les filtres des soins : %s",
+    async (path, pageKey) => {
+      const api = server(Array.from({ length: 31 }, (_, index) => reminder(index + 1)));
+      renderApp(path);
+      const user = userEvent.setup();
+      let list = await screen.findByRole("list", { name: "Rappels" });
+      expect(within(list).getAllByRole("listitem")).toHaveLength(25);
+      await user.click(screen.getByRole("button", { name: "Suivant" }));
+      list = await screen.findByRole("list", { name: "Rappels" });
+      expect(within(list).getAllByRole("listitem")).toHaveLength(6);
+      expect(screen.getByTestId("reminder-route")).toHaveTextContent(`${pageKey}=2`);
+      expect(screen.getByRole("navigation", { name: "Pagination des rappels" })).toHaveTextContent(
+        "Page 2 sur 2 · 31 rappels",
+      );
+      expect(
+        api.calls.some(
+          (call) =>
+            call.path === "/api/care-reminders" &&
+            new URLSearchParams(call.search).get("offset") === "25",
+        ),
+      ).toBe(true);
+      await user.click(within(list).getAllByRole("button")[0]!);
+      await user.click(await screen.findByRole("button", { name: "Annuler" }));
+      expect(screen.getByTestId("reminder-route")).toHaveTextContent(`${pageKey}=2`);
+      await user.selectOptions(screen.getByLabelText("Filtrer les rappels par type"), OTHER_TYPE);
+      expect(await screen.findByText("Aucun rappel pour cette sélection.")).toBeInTheDocument();
+      expect(screen.getByTestId("reminder-route")).not.toHaveTextContent(`${pageKey}=2`);
+      if (pageKey === "rappel_page") {
+        expect(screen.getByTestId("reminder-route")).toHaveTextContent(
+          `type=${OTHER_TYPE}&q=notes&page=7`,
+        );
+      }
+    },
+  );
+
+  it("récupère la page précédente après désactivation du dernier rappel", async () => {
+    server(Array.from({ length: 26 }, (_, index) => reminder(index + 1)));
+    renderApp("/rappels?page=2");
+    const user = userEvent.setup();
+    await user.click(
+      within(await screen.findByRole("list", { name: "Rappels" })).getByRole("button"),
+    );
+    await user.click(await screen.findByRole("button", { name: "Désactiver le rappel" }));
+    await user.click(screen.getByRole("button", { name: "Confirmer la désactivation" }));
+    await screen.findByText("Le rappel a été désactivé.");
+    await waitFor(() =>
+      expect(screen.getByTestId("reminder-route")).toHaveTextContent(/^\/rappels$/),
+    );
+    expect(
+      within(await screen.findByRole("list", { name: "Rappels" })).getAllByRole("listitem"),
+    ).toHaveLength(25);
+    expect(
+      screen.queryByRole("navigation", { name: "Pagination des rappels" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("garde le compteur mensuel complet et pagine une journée de 30 rappels", async () => {
+    const api = server(
+      Array.from({ length: 30 }, (_, index) => reminder(index + 1, { due_date: "2024-02-29" })),
+    );
+    renderApp("/rappels?vue=calendrier&mois=2024-02");
+    const user = userEvent.setup();
+    await screen.findByText("30 rappels ce mois-ci");
+    expect(api.calls.some((call) => call.path === "/api/care-reminders")).toBe(false);
+    const more = screen.getByRole("link", {
+      name: "+ 28 autres : tous les rappels du jeudi 29 février 2024",
+    });
+    await user.click(more);
+    const dialog = screen.getByRole("dialog", { name: "Rappels du jeudi 29 février 2024" });
+    expect(
+      within(await within(dialog).findByRole("list", { name: "Rappels" })).getAllByRole("listitem"),
+    ).toHaveLength(25);
+    expect(within(dialog).getByText("30 rappels", { exact: true })).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Suivant" }));
+    expect(
+      within(await within(dialog).findByRole("list", { name: "Rappels" })).getAllByRole("listitem"),
+    ).toHaveLength(5);
+    expect(
+      api.calls
+        .filter((call) => call.path === "/api/care-reminders")
+        .every((call) => new URLSearchParams(call.search).get("due_date") === "2024-02-29"),
+    ).toBe(true);
+    await user.click(within(dialog).getByRole("button", { name: "Fermer" }));
+    expect(more).toHaveFocus();
+  });
+
+  it("charge les rappels sans date seulement à l'ouverture puis par pages de 25", async () => {
+    const horses = Array.from({ length: 30 }, (_, index) => ({
+      ...horse,
+      id: index === 0 ? HORSE : `10000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+    }));
+    const api = server(
+      horses.map((item, index) =>
+        reminder(index + 1, {
+          horse_id: item.id,
+          automatic: true,
+          due_date: null,
+          frequency_interval: 1,
+          frequency_unit: "years",
+        }),
+      ),
+    );
+    api.state.horses = horses;
+    renderApp("/rappels?vue=calendrier&mois=2024-02");
+    const user = userEvent.setup();
+    const summary = await screen.findByText("30 rappels sans date");
+    expect(api.calls.some((call) => call.path === "/api/care-reminders")).toBe(false);
+    await user.click(summary);
+    const panel = summary.closest("details")!;
+    expect(
+      within(await within(panel).findByRole("list", { name: "Rappels" })).getAllByRole("listitem"),
+    ).toHaveLength(25);
+    await user.click(within(panel).getByRole("button", { name: "Suivant" }));
+    expect(
+      within(await within(panel).findByRole("list", { name: "Rappels" })).getAllByRole("listitem"),
+    ).toHaveLength(5);
+    expect(
+      api.calls
+        .filter((call) => call.path === "/api/care-reminders")
+        .every((call) => new URLSearchParams(call.search).get("undated") === "true"),
+    ).toBe(true);
+  });
+
+  it("ignore le retour tardif d'un mois quitté pendant son chargement", async () => {
+    const api = server([
+      reminder(1, { due_date: "2026-10-29" }),
+      reminder(2, { due_date: "2026-12-01" }),
+    ]);
+    renderApp("/rappels?vue=calendrier&mois=2026-10");
+    await screen.findByText("1 rappel ce mois-ci");
+    const user = userEvent.setup();
+    const gate = deferred();
+    api.state.readGate = gate.promise;
+    await user.click(screen.getByRole("button", { name: "Mois suivant" }));
+    await waitFor(() =>
+      expect(
+        api.calls.some((call) => new URLSearchParams(call.search).get("month") === "2026-11"),
+      ).toBe(true),
+    );
+    api.state.readGate = null;
+    await user.click(screen.getByRole("button", { name: "Mois suivant" }));
+    await screen.findByRole("button", {
+      name: "Voir les rappels du mardi 1 décembre 2026 : 1 rappel",
+    });
+    await act(async () => gate.resolve());
+    expect(
+      screen.getByRole("table", { name: "Calendrier des rappels — Décembre 2026" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("1 rappel ce mois-ci")).toBeInTheDocument();
+  });
+
   it.each(["Fermer", "Annuler", "Échap"])(
     "ouvre l'ajout en modale puis rend le focus après %s sans enregistrer",
     async (action) => {
@@ -587,7 +777,7 @@ describe("Rappels de soins", () => {
     const grid = await screen.findByRole("table", {
       name: "Calendrier des rappels — Octobre 2026",
     });
-    expect(screen.getByText("4 rappels ce mois-ci")).toBeInTheDocument();
+    expect(await screen.findByText("4 rappels ce mois-ci")).toBeInTheDocument();
     const day = within(grid).getByRole("button", {
       name: "Voir les rappels du jeudi 29 octobre 2026 : 3 rappels",
     });
@@ -598,7 +788,7 @@ describe("Rappels de soins", () => {
     expect(more.closest("button")).toBeNull();
     await user.click(day);
     const agenda = screen.getByRole("region", { name: "Rappels du jeudi 29 octobre 2026" });
-    const list = within(agenda).getByRole("list", { name: "Rappels" });
+    const list = await within(agenda).findByRole("list", { name: "Rappels" });
     expect(within(list).getAllByRole("listitem")).toHaveLength(3);
     expect(within(list).getAllByText("Automatique", { exact: true })).toHaveLength(1);
     expect(within(list).getAllByText("Ponctuel", { exact: true })).toHaveLength(2);
@@ -635,8 +825,10 @@ describe("Rappels de soins", () => {
       }),
     );
     expect(
-      screen.getByRole("region", { name: "Rappels du jeudi 15 octobre 2026" }),
-    ).toHaveTextContent("Automatique");
+      await within(
+        screen.getByRole("region", { name: "Rappels du jeudi 15 octobre 2026" }),
+      ).findByText("Automatique", { exact: true }),
+    ).toBeInTheDocument();
     await user.click(screen.getByText("1 rappel sans date"));
     expect(await screen.findByText("En attente du premier soin")).toBeVisible();
     expect(writes(api)).toHaveLength(0);
@@ -785,13 +977,13 @@ describe("Rappels de soins", () => {
     const api = server([1, 2, 3].map((index) => reminder(index, { due_date: "2026-10-29" })));
     const client = renderApp("/rappels?vue=calendrier&mois=2026-10");
     await screen.findByRole("table", { name: "Calendrier des rappels — Octobre 2026" });
-    await userEvent
-      .setup()
-      .click(
-        screen.getByRole("link", { name: /autre : tous les rappels du jeudi 29 octobre 2026/ }),
-      );
+    await userEvent.setup().click(
+      await screen.findByRole("link", {
+        name: /autre : tous les rappels du jeudi 29 octobre 2026/,
+      }),
+    );
     expect(screen.getByRole("dialog")).toBeInTheDocument();
-    api.state.failures["/api/care-reminders"] = 403;
+    api.state.failures["/api/care-reminders/calendar"] = 403;
     await act(async () => {
       await client.invalidateQueries({ queryKey: reminderKeys.all(OWNER) });
     });
@@ -1372,7 +1564,10 @@ describe("Rappels de soins", () => {
     await screen.findByText("Le rappel a été modifié.");
     expect(api.state.records).toHaveLength(1);
     expect(api.state.records[0]!.id).toBe(saved.id);
-    expect(client.getQueryData(reminderKeys.list(OWNER, "", OTHER_TYPE))).toEqual([]);
+    expect(
+      client.getQueryData<{ items: CareReminder[] }>(reminderKeys.list(OWNER, "", OTHER_TYPE))
+        ?.items ?? [],
+    ).toEqual([]);
     expect(await screen.findByRole("list", { name: "Rappels" })).toHaveTextContent("Automatique");
   });
 
@@ -1673,7 +1868,7 @@ describe("Rappels de soins", () => {
     expect(screen.queryByRole("button", { name: "Ajouter un rappel" })).not.toBeInTheDocument();
   });
 
-  it("annule une ancienne lecture avant d'insérer la création confirmée", async () => {
+  it("annule une ancienne lecture avant de relire la page après création confirmée", async () => {
     const api = server();
     const client = renderApp();
     const user = await openForm();
@@ -1685,6 +1880,7 @@ describe("Rappels de soins", () => {
     await waitFor(() =>
       expect(api.calls.filter((call) => call.path === "/api/care-reminders")).toHaveLength(2),
     );
+    api.state.readGate = null;
     await fillForm(user);
     await user.click(screen.getByRole("button", { name: "Enregistrer le rappel" }));
     await screen.findByText("Le rappel a été ajouté.");
@@ -1708,7 +1904,12 @@ describe("Rappels de soins", () => {
     await screen.findByRole("heading", { name: /^Bonjour/ });
     await act(async () => gate.resolve());
     expect(screen.queryByText("Le rappel a été ajouté.")).not.toBeInTheDocument();
-    expect(client.getQueryData(reminderKeys.list(OWNER, "", ""))).toEqual([]);
+    expect(client.getQueryData(reminderKeys.list(OWNER, "", ""))).toEqual({
+      items: [],
+      total: 0,
+      offset: 0,
+      limit: 25,
+    });
     await user.click(screen.getByRole("link", { name: "Rappels" }));
     expect(await screen.findByRole("list", { name: "Rappels" })).toHaveTextContent("Serein");
   });

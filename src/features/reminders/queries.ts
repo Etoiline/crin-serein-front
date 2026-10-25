@@ -1,8 +1,9 @@
 /**
- * Isoler les rappels par compte et filtres et publier uniquement les créations confirmées.
+ * Isoler les rappels par compte, filtres, page, journée et mois affiché.
  * Une navigation ou déconnexion empêche une réponse tardive de repeupler le cache.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 
 import { useToast } from "../../components/toast-context";
@@ -14,7 +15,7 @@ import {
   deleteReminder,
   listReminders,
   listGeneralReminders,
-  orderReminders,
+  getReminderCalendar,
   previewReminder,
   previewAllReminders,
   saveAllReminders,
@@ -30,8 +31,26 @@ import type {
 
 export const reminderKeys = {
   all: (ownerId: string) => [...horseKeys.all(ownerId), "reminders"] as const,
-  list: (ownerId: string, horseId: string, typeId: string) =>
-    [...horseKeys.all(ownerId), "reminders", "list", horseId, typeId] as const,
+  list: (
+    ownerId: string,
+    horseId: string,
+    typeId: string,
+    offset = 0,
+    dueDate = "",
+    undated = false,
+  ) =>
+    [
+      ...horseKeys.all(ownerId),
+      "reminders",
+      "list",
+      horseId,
+      typeId,
+      offset,
+      dueDate,
+      undated,
+    ] as const,
+  calendar: (ownerId: string, horseId: string, typeId: string, month: string) =>
+    [...horseKeys.all(ownerId), "reminders", "calendar", horseId, typeId, month] as const,
   general: (ownerId: string) => [...horseKeys.all(ownerId), "reminders", "general"] as const,
   preview: (
     ownerId: string,
@@ -44,14 +63,51 @@ export const reminderKeys = {
 };
 
 /** Attendre un carnet et un catalogue autorisés avant d'interroger les échéances. */
-export function useReminders(horseId: string, typeId: string, enabled: boolean) {
+export function useReminders(
+  horseId: string,
+  typeId: string,
+  enabled: boolean,
+  offset = 0,
+  dueDate = "",
+  undated = false,
+) {
   const { session } = useAuth();
   return useQuery({
-    queryKey: reminderKeys.list(session?.user.id ?? "", horseId, typeId),
-    queryFn: ({ signal }) => listReminders(horseId, typeId, signal),
+    queryKey: reminderKeys.list(session?.user.id ?? "", horseId, typeId, offset, dueDate, undated),
+    queryFn: ({ signal }) => listReminders(horseId, typeId, signal, offset, dueDate, undated),
     enabled: session !== null && enabled,
     retry: false,
     staleTime: 0,
+  });
+}
+
+/** Charger uniquement le résumé du mois affiché, avec les mêmes filtres privés. */
+export function useReminderCalendar(
+  horseId: string,
+  typeId: string,
+  month: string,
+  enabled: boolean,
+) {
+  const { session } = useAuth();
+  return useQuery({
+    queryKey: reminderKeys.calendar(session?.user.id ?? "", horseId, typeId, month),
+    queryFn: ({ signal }) => getReminderCalendar(horseId, typeId, month, signal),
+    enabled: session !== null && enabled,
+    retry: false,
+    staleTime: 0,
+  });
+}
+
+/** Une écriture peut déplacer toutes les pages et les dates du calendrier. */
+function refreshReminderQueries(client: QueryClient, ownerId: string) {
+  const isList = (key: readonly unknown[]) => key[3] === "list" || key[3] === "calendar";
+  void client.resetQueries({
+    queryKey: reminderKeys.all(ownerId),
+    predicate: ({ queryKey }) => isList(queryKey),
+  });
+  void client.invalidateQueries({
+    queryKey: reminderKeys.all(ownerId),
+    predicate: ({ queryKey }) => !isList(queryKey),
   });
 }
 
@@ -129,29 +185,7 @@ export function useSaveReminder(
       const affected = { queryKey: reminderKeys.all(ownerId) };
       await client.cancelQueries(affected);
       if (!isCurrent()) return;
-      for (const [key, previous] of client.getQueriesData<CareReminder[]>(affected)) {
-        if (previous === undefined || key[3] !== "list") continue;
-        const records = previous.filter(
-          (item) =>
-            !saved.some(
-              (reminder) =>
-                reminder.id === item.id ||
-                (item.automatic &&
-                  reminder.automatic &&
-                  reminder.horse_id === item.horse_id &&
-                  reminder.care_type_id === item.care_type_id),
-            ),
-        );
-        for (const reminder of saved) {
-          if (
-            (!key[4] || key[4] === reminder.horse_id) &&
-            (!key[5] || key[5] === reminder.care_type_id)
-          )
-            records.push(reminder);
-        }
-        client.setQueryData(key, orderReminders(records));
-      }
-      void client.invalidateQueries(affected);
+      refreshReminderQueries(client, ownerId);
       toast.success(
         horseId === ALL_HORSES
           ? "Le rappel général a été enregistré. Les rappels spécifiques sont conservés."
@@ -187,22 +221,7 @@ export function useDeleteReminder(
       };
       await client.cancelQueries(affected);
       if (!isCurrent()) return;
-      for (const [key, previous] of client.getQueriesData<CareReminder[]>(affected)) {
-        if (key[3] !== "list" || !previous) continue;
-        client.setQueryData(
-          key,
-          previous.filter(
-            (item) =>
-              item.id !== reminderId &&
-              !(
-                horseId === ALL_HORSES &&
-                item.source === "general" &&
-                item.general_reminder_id === reminderId
-              ),
-          ),
-        );
-      }
-      void client.invalidateQueries(affected);
+      refreshReminderQueries(client, ownerId);
       toast.success(
         horseId === ALL_HORSES
           ? "Le rappel général a été désactivé."
