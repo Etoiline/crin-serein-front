@@ -38,7 +38,7 @@ jobs:
       - name: Installer pnpm déclaré dans package.json
         uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # Version 6.1.0 figée.
         with:
-          # Lire pnpm 12.4.1 depuis packageManager, sans installer encore les dépendances.
+          # Lire pnpm 12.15.0 depuis packageManager, sans installer encore les dépendances.
           run_install: false
           cache: true
           cache_dependency_path: pnpm-lock.yaml

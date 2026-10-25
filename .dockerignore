@@ -1,0 +1,10 @@
+# Garder les secrets, les builds locaux et les outils hors du contexte d'image.
+.git
+node_modules
+dist
+coverage
+.env
+.env.*
+.secrets
+.tmp
+*.log

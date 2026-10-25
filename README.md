@@ -213,13 +213,36 @@ envoie désormais un `PUT` avec son identité ; le `POST` sert uniquement à la 
 Ce correctif est validé par l'utilisateur le 16 octobre 2026.
 Le contrôle complet du frontend passe avec 272 tests, lint, formatage et build.
 
+## Entretien des dépendances
+
+Les dépendances sont mises à jour le 25 octobre 2026 avec leurs versions stables
+compatibles : React `19.3.1`, React Router `8.5.0`, TanStack Query `5.104.5`,
+Vite `8.3.5` et Vitest `5.0.5`, ainsi que les outils de lint, de formatage et de test.
+Le manifeste conserve des versions exactes ; le verrou pnpm renouvelle aussi les
+dépendances transitives.
+
+Le typage et le build utilisent TypeScript `7.0.2`, fourni par l'alias
+`@typescript/native`. L'alias `typescript` pointe sur `@typescript/typescript6`
+`6.0.2` pour fournir l'API JavaScript attendue par typescript-eslint `8.72.0`.
+Cette [installation côte à côte documentée par Microsoft](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/)
+permet à `tsc` d'utiliser le compilateur 7 tout en conservant le lint.
+
+Node.js `26.12.1`, les types Node `26.6.5` et pnpm `12.15.0` sont alignés entre le
+développement, la CI et Docker. `devEngines.runtime` permet à pnpm d'installer le
+runtime du projet et de l'utiliser pour ses commandes et scripts.
+
 ## Démarrage local
 
-Utiliser Node.js 24, à partir de `24.15.0`, et pnpm `12.4.1`.
+Utiliser Node.js `26.12.1` et pnpm `12.15.0`. L'installation pnpm récupère aussi le
+runtime Node déclaré dans `devEngines.runtime` lorsqu'il manque.
 
 ```powershell
 # Installer exactement les dépendances décrites par le verrou du dépôt.
 pnpm install --frozen-lockfile
+
+# Confirmer les versions du runtime du projet et du compilateur natif.
+pnpm exec node --version
+pnpm exec tsc --version
 
 # Démarrer sur un port distinct de celui d'AionFit.
 pnpm dev
@@ -280,7 +303,7 @@ Le guide détaillé se trouve dans `crin-serein-doc/guides/developper-le-fronten
 ## Vérifications automatiques
 
 Le [workflow frontend](.github/workflows/ci.yml) exécute `pnpm validate` sur chaque push
-et pull request. Il lit la contrainte Node.js et pnpm `12.4.1` depuis `package.json`,
+et pull request. Il lit la contrainte Node.js et pnpm `12.15.0` depuis `package.json`,
 restaure le cache du verrou puis installe avec `pnpm install --frozen-lockfile`.
 Les tests simulent l'API et ne nécessitent aucun secret ni backend en fonctionnement.
 Les permissions du jeton se limitent à la lecture des sources ; le workflow ne publie rien.

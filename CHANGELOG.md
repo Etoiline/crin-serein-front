@@ -1,5 +1,7 @@
 # Changelog
 
+- Update frontend dependencies and adopt TypeScript 7 with the official TypeScript 6 API compatibility package for ESLint.
+- Align local scripts, CI, and Docker builds on Node 26.12.1 and pnpm 12.15.0 with locked runtimes and dependencies.
 - Add horse search by name, breed, and notes with combined sex filters, URL state, and reset controls.
 - Align reminder creation with the page title and keep view controls above the filters.
 - Add admin terms versioning, explicit signup acceptance, renewed agreement screens, and private acceptance history.
