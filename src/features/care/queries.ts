@@ -10,6 +10,7 @@ import { useEffect, useRef } from "react";
 import { useToast } from "../../components/toast-context";
 import type { AuthSession } from "../auth/api";
 import { SESSION_QUERY_KEY, useAuth } from "../auth/context";
+import { expenseKeys } from "../expenses/queries";
 import { horseKeys } from "../horses/queries";
 import {
   createCareEvent,
@@ -17,11 +18,10 @@ import {
   getCareEvent,
   listCareEvents,
   listCareTypes,
-  orderCareEvents,
   updateCareEvent,
 } from "./api";
 import type { CareEvent, CareInput } from "./api";
-import { canonicalCareSearch, careMatchesSearch } from "./search";
+import { canonicalCareSearch } from "./search";
 
 /** La suppression du cheval peut retirer tous ses soins sous un seul préfixe. */
 export const careKeys = {
@@ -30,12 +30,13 @@ export const careKeys = {
   horse: horseKeys.care,
   detail: (ownerId: string, horseId: string, careId: string) =>
     [...horseKeys.care(ownerId, horseId), "detail", careId] as const,
-  history: (ownerId: string, horseId: string, typeId = "", search = "") =>
+  history: (ownerId: string, horseId: string, typeId = "", search = "", offset = 0) =>
     [
       ...horseKeys.care(ownerId, horseId || "all"),
       "list",
       typeId,
       canonicalCareSearch(search),
+      offset,
     ] as const,
 };
 
@@ -61,11 +62,11 @@ export function useCareTypes() {
 }
 
 /** Laisser l'API appliquer le filtre et distinguer son état vide d'un échec. */
-export function useCareEvents(horseId: string, typeId: string, search = "") {
+export function useCareEvents(horseId: string, typeId: string, search = "", offset = 0) {
   const { session } = useAuth();
   return useQuery({
-    queryKey: careKeys.history(session?.user.id ?? "", horseId, typeId, search),
-    queryFn: ({ signal }) => listCareEvents(horseId, typeId, signal, search),
+    queryKey: careKeys.history(session?.user.id ?? "", horseId, typeId, search, offset),
+    queryFn: ({ signal }) => listCareEvents(horseId, typeId, signal, search, offset),
     enabled: session !== null,
     retry: false,
     staleTime: 0,
@@ -127,26 +128,16 @@ export function useSaveCareEvent(
         client.cancelQueries(affected),
         client.cancelQueries({ queryKey: detailKey, exact: true }),
         client.cancelQueries({ queryKey: [...horseKeys.all(ownerId), "reminders"] }),
+        client.cancelQueries({ queryKey: expenseKeys.all(ownerId) }),
       ]);
       if (!isCurrent()) return;
       client.setQueryData(detailKey, care);
-      // Une réponse de lecture lancée avant l'écriture ne doit plus remplacer
-      // le soin confirmé. Le type et le texte recherché restent appliqués ensemble.
-      for (const [key, previous] of client.getQueriesData<CareEvent[]>({
-        queryKey: affected.queryKey,
-        predicate: affected.predicate,
-      })) {
-        if (previous === undefined) continue;
-        const typeId = key[5];
-        const search = typeof key[6] === "string" ? key[6] : "";
-        const events = previous.filter((item) => item.id !== care.id);
-        if ((!typeId || typeId === care.care_type_id) && careMatchesSearch(care, search))
-          events.push(care);
-        client.setQueryData(key, orderCareEvents(events));
-      }
-      void client.invalidateQueries(affected);
+      // Une écriture peut déplacer toutes les pages. Les réinitialiser évite
+      // d'inventer une position ou un total à partir d'un historique incomplet.
+      void client.resetQueries(affected);
       void client.invalidateQueries({ queryKey: detailKey, exact: true });
       void client.invalidateQueries({ queryKey: [...horseKeys.all(ownerId), "reminders"] });
+      void client.invalidateQueries({ queryKey: expenseKeys.all(ownerId) });
       toast.success(careId === undefined ? "Le soin a été ajouté." : "Le soin a été modifié.");
       done(care);
     },
@@ -168,14 +159,13 @@ export function useDeleteCareEvent(horseId: string, careId: string, done?: () =>
         client.cancelQueries(affected),
         client.cancelQueries({ queryKey: detailKey, exact: true }),
         client.cancelQueries({ queryKey: [...horseKeys.all(ownerId), "reminders"] }),
+        client.cancelQueries({ queryKey: expenseKeys.all(ownerId) }),
       ]);
       if (!isCurrent()) return;
       client.removeQueries({ queryKey: detailKey, exact: true });
-      client.setQueriesData<CareEvent[]>(affected, (previous) =>
-        previous?.filter((care) => care.id !== careId),
-      );
-      void client.invalidateQueries(affected);
+      void client.resetQueries(affected);
       void client.invalidateQueries({ queryKey: [...horseKeys.all(ownerId), "reminders"] });
+      void client.invalidateQueries({ queryKey: expenseKeys.all(ownerId) });
       toast.success("Le soin a été supprimé.");
       done?.();
     },

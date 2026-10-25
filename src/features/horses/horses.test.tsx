@@ -96,7 +96,8 @@ function server(initial: Horse[] = [], signedIn = true) {
   };
   const calls: Array<{ path: string; options: RequestInit | undefined }> = [];
   const fetchMock = vi.fn<typeof fetch>(async (input, options) => {
-    const path = new URL(String(input), "http://localhost").pathname;
+    const url = new URL(String(input), "http://localhost");
+    const path = url.pathname;
     calls.push({ path, options });
     if (path === "/api/auth/me")
       return state.session
@@ -106,7 +107,13 @@ function server(initial: Horse[] = [], signedIn = true) {
     // Le lien de la fiche ouvre la page des soins, sans charger ses données
     // avant la navigation. Ces scénarios restent centrés sur les chevaux.
     if (path === "/api/care-types") return Response.json([{ id: ID, code: "cure", label: "Cure" }]);
-    if (path.endsWith("/care-events") && options?.method === "GET") return Response.json([]);
+    if (path.endsWith("/care-events") && options?.method === "GET")
+      return Response.json({
+        items: [],
+        total: 0,
+        offset: Number(url.searchParams.get("offset")),
+        limit: 25,
+      });
     if (path === "/api/auth/logout") {
       state.session = null;
       return new Response(null, { status: 204 });

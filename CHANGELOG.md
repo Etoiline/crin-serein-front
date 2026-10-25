@@ -1,5 +1,6 @@
 # Changelog
 
+- Paginate care lists with preserved navigation and keep complete expense totals through server aggregates.
 - Redesign the public welcome page with a responsive notebook preview, clearer feature summaries, and a collapsible service status.
 - Update frontend dependencies and adopt TypeScript 7 with the official TypeScript 6 API compatibility package for ESLint.
 - Align local scripts, CI, and Docker builds on Node 26.12.1 and pnpm 12.15.0 with locked runtimes and dependencies.

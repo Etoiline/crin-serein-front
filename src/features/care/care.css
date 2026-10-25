@@ -8,6 +8,19 @@
 .care-section {
   margin-top: 24px;
 }
+/* Garder les commandes et le total lisibles sur mobile comme dans l'onglet cheval. */
+.care-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 24px;
+}
+.care-pagination span {
+  color: #637064;
+  text-align: center;
+}
 .care-filter-toolbar {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr)) auto;

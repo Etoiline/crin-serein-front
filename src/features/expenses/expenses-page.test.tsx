@@ -134,11 +134,55 @@ function server(events = EVENTS) {
       state.session = null;
       return new Response(null, { status: 204 });
     }
-    if (path === "/api/care-events") await state.gate;
+    if (path === "/api/care-events/expenses") await state.gate;
     if (state.failures[path]) return failure(state.failures[path]!);
     if (path === "/api/horses") return Response.json(state.horses);
     if (path === "/api/care-types") return Response.json(TYPES);
-    if (path === "/api/care-events") return Response.json(state.events);
+    if (path === "/api/care-events") {
+      const offset = Number(url.searchParams.get("offset"));
+      return Response.json({
+        items: state.events.slice(offset, offset + 25),
+        total: state.events.length,
+        offset,
+        limit: 25,
+      });
+    }
+    if (path === "/api/care-events/expenses") {
+      const year = Number(url.searchParams.get("year"));
+      const horseId = url.searchParams.get("horse_id") ?? "";
+      const typeId = url.searchParams.get("care_type_id") ?? "";
+      // Ce double HTTP produit le contrat agrégé ; le SQL réel est vérifié au backend.
+      const months = Array.from({ length: 12 }, (_, index) => ({
+        month: index + 1,
+        cents: 0n,
+        care_count: 0,
+        priced_count: 0,
+      }));
+      for (const event of state.events) {
+        if (
+          (horseId && event.horse_id !== horseId) ||
+          (typeId && event.care_type_id !== typeId) ||
+          Number(event.care_date.slice(0, 4)) !== year
+        )
+          continue;
+        const month = months[Number(event.care_date.slice(5, 7)) - 1]!;
+        month.care_count++;
+        if (event.price !== null) {
+          month.priced_count++;
+          month.cents += BigInt(event.price.replace(".", ""));
+        }
+      }
+      return Response.json({
+        year,
+        years: [...new Set(state.events.map((item) => Number(item.care_date.slice(0, 4))))],
+        months: months.map((month) => ({
+          month: month.month,
+          total: `${month.cents / 100n}.${String(month.cents % 100n).padStart(2, "0")}`,
+          care_count: month.care_count,
+          priced_count: month.priced_count,
+        })),
+      });
+    }
     const horse = state.horses.find((item) => path === `/api/horses/${item.id}`);
     if (horse) return Response.json(horse);
     const detail = state.events.find(
@@ -185,6 +229,25 @@ function renderApp(path = "/depenses") {
 }
 
 describe("Page des dépenses", () => {
+  it("conserve les dépenses au-delà de la première page sans télécharger l'historique", async () => {
+    const api = server(
+      Array.from({ length: 30 }, (_, index) => care(index + 1, `${YEAR}-01-01`, "0.10")),
+    );
+    renderApp();
+    expect(await screen.findByLabelText("Total des dépenses")).toHaveTextContent("3,00 €");
+    expect(screen.getByText("30 soins avec un prix")).toBeInTheDocument();
+    expect(
+      api.fetchMock.mock.calls.some(([path]) =>
+        String(path).startsWith("/api/care-events/expenses?"),
+      ),
+    ).toBe(true);
+    expect(
+      api.fetchMock.mock.calls.some(
+        ([path]) => new URL(String(path), "http://localhost").pathname === "/api/care-events",
+      ),
+    ).toBe(false);
+  });
+
   it("ouvre l'année courante et donne les douze montants au clic, au clavier et dans le tableau", async () => {
     server();
     renderApp();
@@ -235,9 +298,12 @@ describe("Page des dépenses", () => {
     await user.click(screen.getByRole("button", { name: "Réinitialiser les filtres" }));
     expect(screen.getByLabelText("Total des dépenses")).toHaveTextContent("305,30 €");
     expect(screen.getByTestId("expenses-route")).toHaveTextContent(/^\/depenses$/);
-    expect(api.fetchMock.mock.calls.filter(([path]) => path === "/api/care-events")).toHaveLength(
-      1,
-    );
+    expect(api.fetchMock.mock.calls.some(([path]) => path === "/api/care-events")).toBe(false);
+    expect(
+      api.fetchMock.mock.calls.some(([path]) =>
+        String(path).includes(`horse_id=${HORSE}&care_type_id=${TYPE}`),
+      ),
+    ).toBe(true);
   });
 
   it("restaure les filtres d'une adresse directe", async () => {
@@ -296,7 +362,7 @@ describe("Page des dépenses", () => {
     expect(screen.queryByLabelText("Total des dépenses")).not.toBeInTheDocument();
   });
 
-  it.each(["/api/horses", "/api/care-types", "/api/care-events"])(
+  it.each(["/api/horses", "/api/care-types", "/api/care-events/expenses"])(
     "masque aussi les montants et options en cache après un refus de %s",
     async (path) => {
       const api = server();
@@ -321,7 +387,7 @@ describe("Page des dépenses", () => {
     const api = server();
     const client = renderApp(`/depenses?cheval=${HORSE}&type=${TYPE}&annee=${YEAR - 1}`);
     await screen.findByLabelText("Total des dépenses");
-    api.state.failures["/api/care-events"] = 503;
+    api.state.failures["/api/care-events/expenses"] = 503;
     await act(async () => {
       await client.invalidateQueries();
     });
@@ -330,7 +396,7 @@ describe("Page des dépenses", () => {
     expect(
       screen.getByText("Les montants affichés proviennent de la dernière lecture réussie."),
     ).toBeInTheDocument();
-    api.state.failures["/api/care-events"] = 0;
+    api.state.failures["/api/care-events/expenses"] = 0;
     await userEvent.setup().click(screen.getByRole("button", { name: "Réessayer" }));
     await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
     expect(screen.getByLabelText("Année")).toHaveValue(String(YEAR - 1));
@@ -370,10 +436,14 @@ describe("Page des dépenses", () => {
     api.state.gate = gate.promise;
     const client = renderApp();
     await waitFor(() =>
-      expect(api.fetchMock.mock.calls.some(([path]) => path === "/api/care-events")).toBe(true),
+      expect(
+        api.fetchMock.mock.calls.some(([path]) =>
+          String(path).startsWith("/api/care-events/expenses?"),
+        ),
+      ).toBe(true),
     );
-    const requestSignal = api.fetchMock.mock.calls.find(
-      ([path]) => path === "/api/care-events",
+    const requestSignal = api.fetchMock.mock.calls.find(([path]) =>
+      String(path).startsWith("/api/care-events/expenses?"),
     )![1]!.signal;
     await userEvent.setup().click(screen.getByRole("button", { name: "Se déconnecter" }));
     await screen.findByRole("heading", { name: "Bienvenue." });

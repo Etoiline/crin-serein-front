@@ -119,6 +119,7 @@ export function HorseDetailTabs({ horse, children }: { horse: Horse; children: R
                 // Une confirmation tardive ne doit pas rouvrir un onglet quitté.
                 setParams((previous) => {
                   const next = new URLSearchParams(previous);
+                  next.delete("page");
                   if (typeId) next.set("type", typeId);
                   else next.delete("type");
                   if (search) next.set("q", search);

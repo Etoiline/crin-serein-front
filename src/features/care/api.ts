@@ -32,6 +32,16 @@ export interface CareEvent extends CareInput {
   updated_at: string;
 }
 
+/** Garder le total filtré indépendant des seuls soins de la page chargée. */
+export interface CarePage {
+  items: CareEvent[];
+  total: number;
+  offset: number;
+  limit: number;
+}
+
+export const CARE_PAGE_SIZE = 25;
+
 const isUuid = (value: unknown): value is string =>
   typeof value === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
 const unexpected = () => new ApiError("Le service Crin Serein a renvoyé une réponse inattendue.");
@@ -165,23 +175,34 @@ export async function listCareEvents(
   typeId: string,
   signal?: AbortSignal,
   search = "",
-): Promise<CareEvent[]> {
-  const params = new URLSearchParams();
+  offset = 0,
+): Promise<CarePage> {
+  const params = new URLSearchParams({ offset: String(offset), limit: String(CARE_PAGE_SIZE) });
   if (typeId) params.set("care_type_id", typeId);
   if (search) params.set("q", search);
-  const path =
-    (horseId ? collectionPath(horseId) : "/care-events") +
-    (params.size ? "?" + params.toString() : "");
+  const path = (horseId ? collectionPath(horseId) : "/care-events") + "?" + params.toString();
   const result = await getApiJson(path, signal);
   signal?.throwIfAborted();
-  if (!Array.isArray(result)) throw unexpected();
-  const events = result.map((value) => parseCareEvent(value, horseId || undefined));
+  if (typeof result !== "object" || result === null) throw unexpected();
+  const data = result as Record<string, unknown>;
+  if (
+    !Array.isArray(data.items) ||
+    typeof data.total !== "number" ||
+    !Number.isSafeInteger(data.total) ||
+    data.total < 0 ||
+    data.offset !== offset ||
+    data.limit !== CARE_PAGE_SIZE ||
+    data.items.length > CARE_PAGE_SIZE ||
+    (data.items.length > 0 && offset + data.items.length > data.total)
+  )
+    throw unexpected();
+  const events = data.items.map((value) => parseCareEvent(value, horseId || undefined));
   if (
     events.some((care) => typeId && care.care_type_id !== typeId) ||
     new Set(events.map((care) => care.id)).size !== events.length
   )
     throw unexpected();
-  return orderCareEvents(events);
+  return { items: orderCareEvents(events), total: data.total, offset, limit: CARE_PAGE_SIZE };
 }
 
 /** Accepter seulement le soin complet renvoyé après création par le serveur. */

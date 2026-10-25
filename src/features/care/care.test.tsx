@@ -18,13 +18,14 @@ import { horseKeys } from "../horses/queries";
 import { reminderKeys } from "../reminders/queries";
 import {
   carePriceLabel,
+  CARE_PAGE_SIZE,
   getCareEvent,
   listCareEvents,
   orderCareEvents,
   parseCareEvent,
   parseCareType,
 } from "./api";
-import type { CareEvent, CareInput, CareType } from "./api";
+import type { CareEvent, CareInput, CarePage, CareType } from "./api";
 import { careKeys } from "./queries";
 
 const OWNER = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -90,6 +91,16 @@ function care(changes: Partial<CareEvent> = {}): CareEvent {
     created_at: "2020-01-03T10:00:00.000001Z",
     updated_at: "2020-01-03T10:00:00.000001Z",
     ...changes,
+  };
+}
+
+/** Simuler une page serveur bornée, avec son total avant découpage. */
+function carePage(events: CareEvent[], offset = 0): CarePage {
+  return {
+    items: orderCareEvents(events).slice(offset, offset + CARE_PAGE_SIZE),
+    total: events.length,
+    offset,
+    limit: CARE_PAGE_SIZE,
   };
 }
 
@@ -187,7 +198,9 @@ function server(initial: CareEvent[] = []) {
         (event) => (!selected || event.care_type_id === selected) && matchesSearch(event),
       );
       await state.readGate;
-      return state.readFailure ? failure(state.readFailure) : Response.json(snapshot);
+      return state.readFailure
+        ? failure(state.readFailure)
+        : Response.json(carePage(snapshot, Number(url.searchParams.get("offset"))));
     }
     const requestedHorse = state.horses.find((item) =>
       path.startsWith(`/api/horses/${item.id}/care-events`),
@@ -213,7 +226,9 @@ function server(initial: CareEvent[] = []) {
             matchesSearch(event),
         );
         await state.readGate;
-        return state.readFailure ? failure(state.readFailure) : Response.json(snapshot);
+        return state.readFailure
+          ? failure(state.readFailure)
+          : Response.json(carePage(snapshot, Number(url.searchParams.get("offset"))));
       }
       await state.writeGate;
       if (state.writeFailure) return failure(state.writeFailure, state.writeFields);
@@ -381,7 +396,7 @@ describe("Onglet soins de la fiche cheval", () => {
     const api = server();
     const client = renderApp(`/mes-chevaux/${HORSE}?onglet=soins`);
     const user = await openForm("cure");
-    client.setQueryData(careKeys.history(OWNER, ""), []);
+    client.setQueryData(careKeys.history(OWNER, ""), carePage([]));
     const remindersKey = reminderKeys.list(OWNER, "", "");
     client.setQueryData(remindersKey, []);
     await user.type(screen.getByLabelText(/Prix/), "45,50");
@@ -393,9 +408,7 @@ describe("Onglet soins de la fiche cheval", () => {
       price: "45.50",
       end_date: null,
     });
-    expect(client.getQueryData<CareEvent[]>(careKeys.history(OWNER, ""))?.[0]?.horse_id).toBe(
-      HORSE,
-    );
+    expect(client.getQueryData(careKeys.history(OWNER, ""))).toBeUndefined();
     expect(screen.getByRole("tab", { name: "Soins" })).toHaveAttribute("aria-selected", "true");
     expect(client.getQueryState(remindersKey)?.isInvalidated).toBe(true);
   });
@@ -626,8 +639,10 @@ describe("Vue globale des soins", () => {
     const request = api.calls.find((call) => call.options?.method === "POST")!;
     expect(request.path).toBe("/api/horses/" + SECOND_HORSE + "/care-events");
     expect(JSON.parse(String(request.options?.body))).not.toHaveProperty("horse_id");
-    expect(client.getQueryData<CareEvent[]>(careKeys.history(OWNER, ""))?.[0]?.horse_id).toBe(
-      SECOND_HORSE,
+    await waitFor(() =>
+      expect(client.getQueryData<CarePage>(careKeys.history(OWNER, ""))?.items[0]?.horse_id).toBe(
+        SECOND_HORSE,
+      ),
     );
     expect(screen.getByText("40,50 €")).toBeInTheDocument();
     expect(screen.getByLabelText("Filtrer les soins par cheval")).toHaveValue("");
@@ -640,8 +655,8 @@ describe("Vue globale des soins", () => {
     api.state.horses.push({ ...horse, id: SECOND_HORSE, name: "Rivage" });
     const client = renderApp("/soins");
     await screen.findByRole("list", { name: "Historique des soins" });
-    client.setQueryData(careKeys.history(OWNER, HORSE), [first]);
-    client.setQueryData(careKeys.history(OWNER, SECOND_HORSE), [second]);
+    client.setQueryData(careKeys.history(OWNER, HORSE), carePage([first]));
+    client.setQueryData(careKeys.history(OWNER, SECOND_HORSE), carePage([second]));
     const remindersKey = reminderKeys.list(OWNER, "", "");
     client.setQueryData(remindersKey, []);
     const user = userEvent.setup();
@@ -651,12 +666,14 @@ describe("Vue globale des soins", () => {
     const gate = deferred();
     api.state.writeGate = gate.promise;
     await user.click(screen.getByRole("button", { name: "Supprimer définitivement" }));
-    expect(client.getQueryData(careKeys.history(OWNER, ""))).toHaveLength(2);
+    expect(client.getQueryData<CarePage>(careKeys.history(OWNER, ""))?.items).toHaveLength(2);
     await act(async () => gate.resolve());
     expect(await screen.findByText("Le soin a été supprimé.")).toBeInTheDocument();
-    expect(client.getQueryData(careKeys.history(OWNER, ""))).toEqual([second]);
-    expect(client.getQueryData(careKeys.history(OWNER, HORSE))).toEqual([]);
-    expect(client.getQueryData(careKeys.history(OWNER, SECOND_HORSE))).toEqual([second]);
+    await waitFor(() =>
+      expect(client.getQueryData(careKeys.history(OWNER, ""))).toEqual(carePage([second])),
+    );
+    expect(client.getQueryData(careKeys.history(OWNER, HORSE))).toBeUndefined();
+    expect(client.getQueryData(careKeys.history(OWNER, SECOND_HORSE))).toEqual(carePage([second]));
     expect(client.getQueryState(remindersKey)?.isInvalidated).toBe(true);
   });
 });
@@ -739,8 +756,8 @@ describe("Détail d’un soin", () => {
     const client = renderApp(`/soins/${HORSE}/${CARE}`);
     const user = userEvent.setup();
     const modify = await screen.findByRole("button", { name: "Modifier le soin" });
-    client.setQueryData(careKeys.history(OWNER, ""), [initial]);
-    client.setQueryData(careKeys.history(OWNER, HORSE, typeId("marechal")), [initial]);
+    client.setQueryData(careKeys.history(OWNER, ""), carePage([initial]));
+    client.setQueryData(careKeys.history(OWNER, HORSE, typeId("marechal")), carePage([initial]));
     const remindersKey = reminderKeys.list(OWNER, "", "");
     const previewKey = reminderKeys.preview(OWNER, HORSE, typeId("marechal"), 6, "weeks");
     client.setQueryData(remindersKey, []);
@@ -769,10 +786,8 @@ describe("Détail d’un soin", () => {
     expect(client.getQueryData<CareEvent>(careKeys.detail(OWNER, HORSE, CARE))?.price).toBe(
       "120.30",
     );
-    expect(client.getQueryData<CareEvent[]>(careKeys.history(OWNER, ""))?.[0]?.price).toBe(
-      "120.30",
-    );
-    expect(client.getQueryData(careKeys.history(OWNER, HORSE, typeId("marechal")))).toEqual([]);
+    expect(client.getQueryData(careKeys.history(OWNER, ""))).toBeUndefined();
+    expect(client.getQueryData(careKeys.history(OWNER, HORSE, typeId("marechal")))).toBeUndefined();
     expect(api.calls.filter((call) => call.options?.method === "PUT")).toHaveLength(1);
   });
 
@@ -897,7 +912,7 @@ describe("Contrats de soins", () => {
   it("refuse une réponse de filtre contenant un autre type de soin", async () => {
     server([care()]);
     // Le double ignore volontairement le filtre pour provoquer un contrat incohérent.
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json([care()])));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(carePage([care()]))));
     await expect(listCareEvents(HORSE, typeId("cure"))).rejects.toThrow(ApiError);
   });
 
@@ -929,7 +944,7 @@ describe("Ajout et historique web", () => {
     expect(screen.getByRole("button", { name: "Enregistrement en cours…" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Annuler" })).toBeDisabled();
     expect(screen.queryByText("Le soin a été ajouté.")).not.toBeInTheDocument();
-    expect(client.getQueryData(careKeys.history(OWNER, HORSE))).toEqual([]);
+    expect(client.getQueryData(careKeys.history(OWNER, HORSE))).toEqual(carePage([]));
     const request = api.calls.find((call) => call.options?.method === "POST")!;
     expect(request.path).toBe(`/api/horses/${HORSE}/care-events`);
     expect(JSON.parse(String(request.options?.body))).toEqual({
@@ -1196,7 +1211,11 @@ describe("Recherche des soins", () => {
     const gate = deferred();
     api.state.readGate = gate.promise;
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "camille" } });
-    await waitFor(() => expect(api.calls.some((call) => call.search === "?q=camille")).toBe(true));
+    await waitFor(() =>
+      expect(
+        api.calls.some((call) => new URLSearchParams(call.search).get("q") === "camille"),
+      ).toBe(true),
+    );
     api.state.readGate = null;
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "argile" } });
     expect(await screen.findByRole("link", { name: /Voir le soin Cure/ })).toBeInTheDocument();
@@ -1207,40 +1226,147 @@ describe("Recherche des soins", () => {
     expect(screen.getByRole("searchbox")).toHaveValue("argile");
     expect(
       client
-        .getQueryData<CareEvent[]>(careKeys.history(OWNER, HORSE, "", "argile"))
-        ?.map((item) => item.id),
+        .getQueryData<CarePage>(careKeys.history(OWNER, HORSE, "", "argile"))
+        ?.items.map((item) => item.id),
     ).toEqual([OWNER]);
   });
 
-  it("actualise les recherches en cache lorsqu'une modification change le professionnel", async () => {
+  it("retire les pages devenues périmées lorsqu'une modification change la recherche", async () => {
     const api = server([care({ professional: "Camille", product: "Argile" })]);
     api.state.searchResults.camille = [CARE];
     api.state.searchResults.elodie = [CARE];
     const client = renderApp(`/mes-chevaux/${HORSE}?onglet=soins&q=camille`);
     const user = userEvent.setup();
     await user.click(await screen.findByRole("link", { name: /Voir le soin Maréchal/ }));
-    client.setQueryData(careKeys.history(OWNER, "", "", "elodie"), []);
-    client.setQueryData(careKeys.history(OWNER, "", "", "absent"), []);
-    client.setQueryData(careKeys.history(OWNER, "", typeId("cure"), "elodie"), []);
+    client.setQueryData(careKeys.history(OWNER, "", "", "elodie"), carePage([]));
+    client.setQueryData(careKeys.history(OWNER, "", "", "absent"), carePage([]));
+    client.setQueryData(careKeys.history(OWNER, "", typeId("cure"), "elodie"), carePage([]));
     await user.click(await screen.findByRole("button", { name: "Modifier le soin" }));
     await user.clear(screen.getByLabelText(/Professionnel/));
     await user.type(screen.getByLabelText(/Professionnel/), "Élodie");
     api.state.searchResults.camille = [];
     await user.click(screen.getByRole("button", { name: "Enregistrer les modifications" }));
     await screen.findByText("Le soin a été modifié.");
-    expect(client.getQueryData(careKeys.history(OWNER, HORSE, "", "camille"))).toEqual([]);
+    expect(client.getQueryData(careKeys.history(OWNER, HORSE, "", "camille"))).toBeUndefined();
+    expect(client.getQueryData(careKeys.history(OWNER, "", "", "elodie"))).toBeUndefined();
+    expect(client.getQueryData(careKeys.history(OWNER, "", "", "absent"))).toBeUndefined();
     expect(
-      client.getQueryData<CareEvent[]>(careKeys.history(OWNER, "", "", "elodie"))?.[0]
-        ?.professional,
-    ).toBe("Élodie");
-    expect(client.getQueryData(careKeys.history(OWNER, "", "", "absent"))).toEqual([]);
-    expect(client.getQueryData(careKeys.history(OWNER, "", typeId("cure"), "elodie"))).toEqual([]);
+      client.getQueryData(careKeys.history(OWNER, "", typeId("cure"), "elodie")),
+    ).toBeUndefined();
     await user.click(screen.getByRole("link", { name: "← Retour aux soins" }));
     expect(
       await screen.findByText("Aucun soin ne correspond à votre recherche."),
     ).toBeInTheDocument();
     expect(screen.getByRole("searchbox")).toHaveValue("camille");
   });
+});
+
+describe("Pagination des soins", () => {
+  const events = Array.from({ length: 26 }, (_, index) =>
+    care({
+      id: `00000000-0000-4000-8000-${String(index + 100).padStart(12, "0")}`,
+      professional: "Camille",
+    }),
+  );
+
+  it.each([
+    `/soins?type=${typeId("marechal")}&q=camille`,
+    `/mes-chevaux/${HORSE}?onglet=soins&type=${typeId("marechal")}&q=camille`,
+  ])(
+    "charge 25 soins, conserve la page au retour du détail et réinitialise les filtres : %s",
+    async (path) => {
+      const api = server(events);
+      api.state.searchResults.camille = events.map((item) => item.id);
+      renderApp(path);
+      const user = userEvent.setup();
+      let list = await screen.findByRole("list", { name: "Historique des soins" });
+      expect(within(list).getAllByRole("link")).toHaveLength(25);
+      let pagination = screen.getByRole("navigation", { name: "Pagination des soins" });
+      expect(within(pagination).getByRole("button", { name: "Précédent" })).toBeDisabled();
+      await user.click(within(pagination).getByRole("button", { name: "Suivant" }));
+      list = await screen.findByRole("list", { name: "Historique des soins" });
+      expect(within(list).getAllByRole("link")).toHaveLength(1);
+      expect(screen.getByTestId("care-route")).toHaveTextContent("page=2");
+      pagination = screen.getByRole("navigation", { name: "Pagination des soins" });
+      expect(pagination).toHaveTextContent("Page 2 sur 2 · 26 soins");
+      expect(within(pagination).getByRole("button", { name: "Suivant" })).toBeDisabled();
+      expect(
+        api.calls.some((call) => new URLSearchParams(call.search).get("offset") === "25"),
+      ).toBe(true);
+      await user.click(within(list).getByRole("link"));
+      await user.click(await screen.findByRole("link", { name: "← Retour aux soins" }));
+      expect(
+        await screen.findByRole("navigation", { name: "Pagination des soins" }),
+      ).toHaveTextContent("Page 2 sur 2");
+      expect(screen.getByRole("searchbox")).toHaveValue("camille");
+      await user.click(screen.getByRole("button", { name: "Effacer la recherche" }));
+      await waitFor(() =>
+        expect(screen.getByRole("navigation", { name: "Pagination des soins" })).toHaveTextContent(
+          "Page 1 sur 2",
+        ),
+      );
+      expect(screen.getByTestId("care-route")).not.toHaveTextContent("page=");
+      expect(screen.getByLabelText("Filtrer les soins par type")).toHaveValue(typeId("marechal"));
+      await user.click(screen.getByRole("button", { name: "Suivant" }));
+      await screen.findByText(/Page 2 sur 2/);
+      await user.selectOptions(
+        screen.getByLabelText("Filtrer les soins par type"),
+        typeId("vaccin"),
+      );
+      expect(await screen.findByText("Aucun soin pour ce type.")).toBeInTheDocument();
+      expect(screen.getByTestId("care-route")).not.toHaveTextContent("page=");
+    },
+  );
+
+  it("revient à la page précédente après suppression du dernier soin de la dernière page", async () => {
+    server(events);
+    renderApp("/soins?page=2");
+    const user = userEvent.setup();
+    const list = await screen.findByRole("list", { name: "Historique des soins" });
+    await user.click(within(list).getByRole("link"));
+    await user.click(await screen.findByRole("button", { name: /Supprimer le soin/ }));
+    await user.click(screen.getByRole("button", { name: "Supprimer définitivement" }));
+    await screen.findByText("Le soin a été supprimé.");
+    await waitFor(() => expect(screen.getByTestId("care-route")).toHaveTextContent(/^\/soins$/));
+    expect(
+      within(await screen.findByRole("list", { name: "Historique des soins" })).getAllByRole(
+        "link",
+      ),
+    ).toHaveLength(25);
+    expect(
+      screen.queryByRole("navigation", { name: "Pagination des soins" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it.each(["100", "-1", "invalide", "99999999999999999999"])(
+    "récupère une adresse hors limites : page=%s",
+    async (page) => {
+      const api = server(events);
+      renderApp(`/soins?page=${page}`);
+      const expected = page === "100" ? "Page 2 sur 2" : "Page 1 sur 2";
+      await waitFor(() =>
+        expect(screen.getByRole("navigation", { name: "Pagination des soins" })).toHaveTextContent(
+          expected,
+        ),
+      );
+      expect(
+        api.calls
+          .filter((call) => call.path === "/api/care-events")
+          .every((call) => Number(new URLSearchParams(call.search).get("offset")) >= 0),
+      ).toBe(true);
+    },
+  );
+
+  it.each([{ total: -1 }, { total: 0.5 }, { offset: 25 }, { limit: 100 }, { items: events }])(
+    "refuse les métadonnées de page incohérentes : %o",
+    async (change) => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue(Response.json({ ...carePage([care()]), ...change })),
+      );
+      await expect(listCareEvents(HORSE, "")).rejects.toThrow(ApiError);
+    },
+  );
 });
 
 describe("Modification et suppression web", () => {
@@ -1286,7 +1412,8 @@ describe("Modification et suppression web", () => {
     await act(async () => {
       gate.resolve();
     });
-    expect(client.getQueryData<CareEvent[]>(careKeys.history(OWNER, HORSE))?.[0]?.price).toBe(
+    expect(client.getQueryData(careKeys.history(OWNER, HORSE))).toBeUndefined();
+    expect(client.getQueryData<CareEvent>(careKeys.detail(OWNER, HORSE, CARE))?.price).toBe(
       "120.30",
     );
     expect(screen.getByText(/120,30\s€/)).toBeInTheDocument();
@@ -1322,7 +1449,7 @@ describe("Modification et suppression web", () => {
       professional: "Camille",
       notes: "Observation",
     });
-    expect(client.getQueryData<CareEvent[]>(careKeys.history(OWNER, HORSE))?.[0]?.price).toBeNull();
+    expect(client.getQueryData(careKeys.history(OWNER, HORSE))).toBeUndefined();
     await user.click(screen.getByRole("link", { name: "← Retour aux soins" }));
     expect(await screen.findByRole("tab", { name: "Soins" })).toHaveAttribute(
       "aria-selected",
@@ -1348,7 +1475,7 @@ describe("Modification et suppression web", () => {
     await waitFor(() =>
       expect(api.calls.some((call) => call.options?.method === "DELETE")).toBe(true),
     );
-    expect(client.getQueryData(careKeys.history(OWNER, HORSE))).toHaveLength(1);
+    expect(client.getQueryData<CarePage>(careKeys.history(OWNER, HORSE))?.items).toHaveLength(1);
     expect(screen.getByRole("button", { name: "Annuler" })).toBeDisabled();
     fireEvent(screen.getByRole("dialog"), new Event("cancel", { cancelable: true }));
     expect(screen.getByRole("dialog")).toBeInTheDocument();
@@ -1374,7 +1501,7 @@ describe("Modification et suppression web", () => {
     await user.click(screen.getByRole("button", { name: "Supprimer définitivement" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("indisponible");
     expect(screen.getByRole("dialog")).toBeInTheDocument();
-    expect(client.getQueryData(careKeys.history(OWNER, HORSE))).toHaveLength(1);
+    expect(client.getQueryData<CarePage>(careKeys.history(OWNER, HORSE))?.items).toHaveLength(1);
     expect(screen.queryByText("Le soin a été supprimé.")).not.toBeInTheDocument();
   });
 });

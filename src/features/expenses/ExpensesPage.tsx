@@ -1,16 +1,17 @@
 /**
  * Afficher les dépenses privées avec des filtres combinés conservés dans l'adresse.
- * Réutiliser la lecture de tous les soins maintient les totaux à jour après une
- * écriture confirmée et conserve les protections de compte et d'annulation existantes.
+ * Les agrégats SQL portent sur tous les soins filtrés, indépendamment des pages
+ * de l'historique ; chaque sélection possède sa lecture annulable et son cache privé.
  */
 import { useId } from "react";
 import { Link, useSearchParams } from "react-router";
 
 import { ApiError } from "../../lib/api/client";
-import { useCareEvents, useCareTypes } from "../care/queries";
+import { useCareTypes } from "../care/queries";
 import { useHorses } from "../horses/queries";
 import { ExpenseChart } from "./ExpenseChart";
-import { expensePriceLabel, expenseYears, parseExpenseYear, summarizeExpenses } from "./expenses";
+import { expensePriceLabel, expenseYears, parseExpenseYear } from "./expenses";
+import { useExpenses } from "./queries";
 import "./expenses.css";
 
 /** Masquer aussi les données connues lorsque le serveur refuse leur accès. */
@@ -29,24 +30,32 @@ export function ExpensesPage() {
   const prefix = `expense-filter-${useId()}`;
   const horses = useHorses();
   const types = useCareTypes();
-  const history = useCareEvents("", "");
-  const queries = [horses, types, history];
-  const denied = queries.some((query) => isInaccessible(query.error));
-  const errors = [
-    ...new Set(queries.filter((query) => query.isError).map((query) => query.error!.message)),
-  ];
-  const readyHorses = denied ? [] : (horses.data ?? []);
-  const readyTypes = denied ? [] : (types.data ?? []);
-  const records = denied ? [] : (history.data ?? []);
-  const ready =
-    !denied && horses.data !== undefined && types.data !== undefined && history.data !== undefined;
+  const readyHorses = horses.data ?? [];
+  const readyTypes = types.data ?? [];
   const unknownHorse =
     !!horseId && horses.data !== undefined && !readyHorses.some((horse) => horse.id === horseId);
   const unknownType =
     !!typeId && types.data !== undefined && !readyTypes.some((type) => type.id === typeId);
   const invalidFilter = year === null || unknownHorse || unknownType;
-  const years = expenseYears(records, currentYear, year ?? currentYear);
-  const summary = summarizeExpenses(records, { horseId, typeId, year: year ?? currentYear });
+  const expenses = useExpenses(
+    horseId,
+    typeId,
+    year,
+    !invalidFilter &&
+      horses.data !== undefined &&
+      types.data !== undefined &&
+      !isInaccessible(horses.error) &&
+      !isInaccessible(types.error),
+  );
+  const queries = [horses, types, expenses];
+  const denied = queries.some((query) => isInaccessible(query.error));
+  const errors = [
+    ...new Set(queries.filter((query) => query.isError).map((query) => query.error!.message)),
+  ];
+  const summary = expenses.data?.summary;
+  const ready =
+    !denied && horses.data !== undefined && types.data !== undefined && summary !== undefined;
+  const years = expenseYears(expenses.data?.years ?? [], currentYear, year ?? currentYear);
   const careSearch = new URLSearchParams();
   if (typeId) careSearch.set("type", typeId);
   const careLink =
@@ -82,7 +91,9 @@ export function ExpensesPage() {
               className="expenses-reset"
               type="button"
               onClick={() => {
-                for (const query of queries) void query.refetch();
+                void horses.refetch();
+                void types.refetch();
+                if (!invalidFilter) void expenses.refetch();
               }}
             >
               Réessayer
@@ -160,7 +171,7 @@ export function ExpensesPage() {
                   : "Ce type de soin est indisponible."}
             </p>
           )}
-          {queries.some((query) => query.isPending) && (
+          {!invalidFilter && queries.some((query) => query.isPending) && (
             <p className="page-status" role="status">
               Chargement des dépenses…
             </p>

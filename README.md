@@ -79,6 +79,10 @@ trois champs ; la recherche se combine avec le cheval et le type. La saisie
 attend une pause de 300 ms avant la lecture, et `q` conserve le texte dans l'adresse.
 La croix efface seulement la recherche ; la réinitialisation efface aussi le type
 et le cheval dans la vue générale. Dans l'onglet, le cheval reste fixe.
+Les deux listes chargent 25 soins par page avec **Précédent**, **Suivant** et le
+total filtré. `page` conserve la page au retour d'un détail ; changer un filtre
+ou ajouter un soin revient à la première. Une dernière page devenue vide après
+suppression rejoint automatiquement la précédente.
 Chaque fiche possède les onglets **Informations** et **Soins**. Ce dernier affiche
 et gère uniquement les soins de ce cheval, avec un filtre par type et le cheval
 fixé dans le formulaire. `?onglet=soins&type={typeId}` permet de rouvrir ce panneau.
@@ -144,8 +148,11 @@ de soin et année. L'année courante est sélectionnée par défaut. `cheval`, `
 et `annee` conservent la sélection dans l'adresse ; réinitialiser rétablit tous
 les chevaux, tous les types et l'année courante.
 
-La page réutilise la lecture privée de tous les soins et son cache, actualisé
-après les écritures confirmées. Les sommes utilisent les centimes entiers exacts.
+La page lit les douze agrégats SQL de `/care-events/expenses`, avec les filtres
+de cheval, type et année. Les totaux couvrent tous les soins concernés, quelle
+que soit la page d'historique affichée, sans télécharger l'historique complet.
+Le cache est actualisé après les écritures confirmées ; les montants restent
+des centimes entiers exacts.
 Le prix d'une cure est affecté au mois de début. Un prix absent est exclu et signalé ;
 0 € reste compté. Les montants des mois sont consultables au clic, au clavier,
 au toucher et dans un tableau dépliable. **Voir les soins** conserve le cheval

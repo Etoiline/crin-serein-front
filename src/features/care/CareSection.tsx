@@ -6,10 +6,11 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { useLocation } from "react-router";
+import { useLocation, useSearchParams } from "react-router";
 
 import { ApiError } from "../../lib/api/client";
 import type { Horse } from "../horses/api";
+import { CARE_PAGE_SIZE } from "./api";
 import { CareForm } from "./CareForm";
 import { CareOverviewList } from "./CareOverviewList";
 import { useCareEvents, useCareTypes } from "./queries";
@@ -47,10 +48,20 @@ export function CareSection({
   addActionContainer?: HTMLElement | null;
 }) {
   const location = useLocation();
+  const [params, setParams] = useSearchParams();
+  const pageValue = params.get("page") ?? "1";
+  const pageNumber = Number(pageValue);
+  // Borner aussi une adresse saisie à la main avant de calculer l'offset de l'API.
+  const page =
+    /^[1-9]\d*$/.test(pageValue) &&
+    Number.isSafeInteger(pageNumber) &&
+    (pageNumber - 1) * CARE_PAGE_SIZE <= 2_147_483_647
+      ? pageNumber - 1
+      : 0;
   const [adding, setAdding] = useState(false);
   const types = useCareTypes();
   const settledSearch = useSettledCareSearch(search);
-  const history = useCareEvents(horseId, filter, settledSearch.search);
+  const history = useCareEvents(horseId, filter, settledSearch.search, page * CARE_PAGE_SIZE);
   const prefix = `care-section-${useId()}`;
   const addButton = useRef<HTMLButtonElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
@@ -68,7 +79,24 @@ export function CareSection({
   }, [adding, focusAdd]);
   const denied = isInaccessible(types.error) || isInaccessible(history.error);
   const readyTypes = types.data ?? [];
-  const records = history.data ?? [];
+  const records = history.data?.items ?? [];
+  const total = history.data?.total ?? 0;
+  const lastPage = Math.max(0, Math.ceil(total / CARE_PAGE_SIZE) - 1);
+  // Après suppression du dernier soin d'une page, rejoindre la dernière page
+  // existante sans laisser un historique vide ni ajouter d'entrée au retour.
+  useEffect(() => {
+    if (denied || settledSearch.pending || history.isError || !history.data || page <= lastPage)
+      return;
+    setParams(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        if (lastPage > 0) next.set("page", String(lastPage + 1));
+        else next.delete("page");
+        return next;
+      },
+      { replace: true },
+    );
+  }, [denied, settledSearch.pending, history.isError, history.data, page, lastPage, setParams]);
   // Une cible fournie place le déclencheur dans l'en-tête du cheval ; null le
   // retire lorsque l'onglet est masqué. L'absence de cible garde l'affichage local.
   const externalAddAction = addActionContainer !== undefined;
@@ -259,6 +287,40 @@ export function CareSection({
               />
             ))
           )}
+          {!settledSearch.pending &&
+            history.data !== undefined &&
+            (total > CARE_PAGE_SIZE || page > 0) && (
+              <nav className="care-pagination" aria-label="Pagination des soins">
+                <button
+                  className="care-secondary-button"
+                  type="button"
+                  disabled={page === 0 || history.isFetching || adding}
+                  onClick={() => {
+                    const next = new URLSearchParams(params);
+                    if (page > 1) next.set("page", String(page));
+                    else next.delete("page");
+                    setParams(next);
+                  }}
+                >
+                  Précédent
+                </button>
+                <span role="status">
+                  Page {page + 1} sur {lastPage + 1} · {total} soins
+                </span>
+                <button
+                  className="care-secondary-button"
+                  type="button"
+                  disabled={page >= lastPage || history.isFetching || adding}
+                  onClick={() => {
+                    const next = new URLSearchParams(params);
+                    next.set("page", String(page + 2));
+                    setParams(next);
+                  }}
+                >
+                  Suivant
+                </button>
+              </nav>
+            )}
           {(history.isFetching || types.isFetching) && !history.isPending && !types.isPending && (
             <p className="field-help" role="status">
               Actualisation des soins…
