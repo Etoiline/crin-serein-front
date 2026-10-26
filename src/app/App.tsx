@@ -11,6 +11,11 @@ import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation } from "rea
 
 import { ToastProvider } from "../components/ToastProvider";
 import { AdminUsersPage } from "../features/admin/AdminUsersPage";
+import {
+  AccountDataPage,
+  AccountDeletionPage,
+  AccountDeletionReceiptPage,
+} from "../features/auth/AccountDataPages";
 import { AdminTermsEditorPage, AdminTermsPage } from "../features/terms/AdminTermsPages";
 import { TermsAcceptancePage, TermsHistoryPage, TermsPage } from "../features/terms/TermsPages";
 import {
@@ -21,6 +26,8 @@ import {
   RegistrationPage,
 } from "../features/auth/AuthPages";
 import { useAuth } from "../features/auth/context";
+import { isDemoMode } from "../features/demo/config";
+import { DemoNotice } from "../features/demo/DemoNotice";
 import { WelcomePage } from "../features/welcome/WelcomePage";
 import { CarePage } from "../features/care/CarePage";
 import { CareDetailPage } from "../features/care/CareDetailPage";
@@ -95,6 +102,11 @@ function AcceptedPages() {
   return session?.terms_acceptance_required ? <Navigate to="/accepter-cgu" replace /> : <Outlet />;
 }
 
+/** Fermer aussi les accès directs aux formulaires personnels dans le build de démo. */
+function PersonalAccountPages() {
+  return isDemoMode() ? <Navigate to="/mon-compte" replace /> : <Outlet />;
+}
+
 /** Masquer les pages administratives avant leur montage pour un rôle ordinaire.
  * L'API recontrôle séparément le rôle en base à chaque lecture de la liste.
  */
@@ -161,15 +173,18 @@ function AppContent() {
             ) : (
               <>
                 <Link to="/connexion">Connexion</Link>
-                <Link className="nav-signup" to="/inscription">
-                  Créer un compte
-                </Link>
+                {!isDemoMode() && (
+                  <Link className="nav-signup" to="/inscription">
+                    Créer un compte
+                  </Link>
+                )}
               </>
             ))}
         </nav>
       </header>
       <main id="main-content" tabIndex={-1}>
         <RouteFocus />
+        <DemoNotice />
         {logout.isError && (
           <p role="alert" className="form-message form-error">
             La déconnexion n’a pas pu être confirmée. Réessayez.
@@ -197,25 +212,58 @@ function AppContent() {
             <Route path="/cgu/:termsId" element={<TermsPage />} />
             {/* Un même parent protège les pages publiques, sans répéter le contrôle
                 dans chaque formulaire. Outlet ne monte que la page autorisée. */}
+            <Route path="/compte-suppression-programmee" element={<AccountDeletionReceiptPage />} />
             <Route element={<VisitorPages />}>
-              <Route path="/" element={<WelcomePage />} />
+              <Route path="/" element={<WelcomePage demo={isDemoMode()} />} />
               <Route path="/connexion" element={<LoginPage />} />
-              <Route path="/inscription" element={<RegistrationPage />} />
-              <Route path="/mot-de-passe-oublie" element={<EmailRequestPage />} />
-              <Route path="/renvoyer-verification" element={<EmailRequestPage verification />} />
+              <Route
+                path="/inscription"
+                element={isDemoMode() ? <Navigate to="/connexion" replace /> : <RegistrationPage />}
+              />
+              <Route
+                path="/mot-de-passe-oublie"
+                element={isDemoMode() ? <Navigate to="/connexion" replace /> : <EmailRequestPage />}
+              />
+              <Route
+                path="/renvoyer-verification"
+                element={
+                  isDemoMode() ? (
+                    <Navigate to="/connexion" replace />
+                  ) : (
+                    <EmailRequestPage verification />
+                  )
+                }
+              />
               <Route
                 path="/verifier-email"
-                element={<PasswordLinkPage key="verification" verification />}
+                element={
+                  isDemoMode() ? (
+                    <Navigate to="/connexion" replace />
+                  ) : (
+                    <PasswordLinkPage key="verification" verification />
+                  )
+                }
               />
               <Route
                 path="/reinitialiser-mot-de-passe"
-                element={<PasswordLinkPage key="reset" />}
+                element={
+                  isDemoMode() ? (
+                    <Navigate to="/connexion" replace />
+                  ) : (
+                    <PasswordLinkPage key="reset" />
+                  )
+                }
               />
             </Route>
             {/* replace évite de laisser une page privée inaccessible dans l'historique
                 après un refus de session. Le contenu utilise uniquement l'identité API. */}
             <Route element={<AccountPages />}>
-              <Route path="/accepter-cgu" element={<TermsAcceptancePage />} />
+              <Route
+                path="/accepter-cgu"
+                element={
+                  isDemoMode() ? <Navigate to="/mes-chevaux" replace /> : <TermsAcceptancePage />
+                }
+              />
               <Route path="/mon-compte/cgu" element={<TermsHistoryPage />} />
               <Route element={<AdminPages />}>
                 <Route path="/admin/cgu" element={<AdminTermsPage />} />
@@ -237,9 +285,16 @@ function AppContent() {
                 <Route path="/mes-chevaux/:horseId/modifier" element={<HorseEditPage />} />
               </Route>
               <Route path="/mon-compte" element={<AccountPage />} />
-              <Route path="/mon-compte/mot-de-passe" element={<PasswordChangePage />} />
-              <Route path="/mon-compte/email" element={<EmailChangePage />} />
-              <Route path="/mon-compte/confirmer-email" element={<EmailChangeConfirmationPage />} />
+              <Route element={<PersonalAccountPages />}>
+                <Route path="/mon-compte/donnees" element={<AccountDataPage />} />
+                <Route path="/mon-compte/suppression" element={<AccountDeletionPage />} />
+                <Route path="/mon-compte/mot-de-passe" element={<PasswordChangePage />} />
+                <Route path="/mon-compte/email" element={<EmailChangePage />} />
+                <Route
+                  path="/mon-compte/confirmer-email"
+                  element={<EmailChangeConfirmationPage />}
+                />
+              </Route>
             </Route>
             <Route
               path="*"

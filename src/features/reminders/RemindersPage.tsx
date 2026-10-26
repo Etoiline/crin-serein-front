@@ -4,10 +4,11 @@
  * Un ajout unique ouvre le choix du mode en modale ; les refus masquent cache et brouillon.
  */
 import { useEffect, useId, useRef, useState } from "react";
-import { Link, useLocation, useSearchParams } from "react-router";
+import { useLocation, useSearchParams } from "react-router";
 
 import { ApiError } from "../../lib/api/client";
 import { useCareTypes } from "../care/queries";
+import { AddHorseAction } from "../horses/AddHorseAction";
 import { useHorses } from "../horses/queries";
 import type { Horse } from "../horses/api";
 import { REMINDERS_PAGE_SIZE } from "./api";
@@ -300,9 +301,7 @@ export function RemindersPage({ horse }: { horse?: Horse }) {
           {dependenciesReady && knownHorses.length === 0 && (
             <div className="reminder-empty">
               <p>Ajoutez un cheval pour créer ses rappels.</p>
-              <Link className="primary-button" to="/mes-chevaux/ajouter">
-                Ajouter un cheval
-              </Link>
+              <AddHorseAction />
             </div>
           )}
           {eligible && active.isPending && (

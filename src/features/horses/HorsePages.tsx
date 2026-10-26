@@ -6,10 +6,11 @@
  * La liste combine recherche textuelle et sexe dans l'adresse, sur le carnet complet.
  */
 import { useEffect, useId, useRef } from "react";
-import { Link, useLocation, useParams, useSearchParams } from "react-router";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 
 import { ApiError } from "../../lib/api/client";
 import { horseAgeLabel } from "./age";
+import { AddHorseAction } from "./AddHorseAction";
 import { HORSE_PAGE_SIZE, SEX_LABELS } from "./api";
 import type { Horse } from "./api";
 import { HorseDeleteAction } from "./HorseDeleteAction";
@@ -120,9 +121,7 @@ export function HorseListPage() {
         <div>
           <h1 id="horses-title">Mes chevaux</h1>
         </div>
-        <Link className="primary-button" to="/mes-chevaux/ajouter">
-          Ajouter un cheval
-        </Link>
+        <AddHorseAction />
       </div>
       <div className="horse-filter-toolbar" role="group" aria-label="Filtres des chevaux">
         <div className="form-field">
@@ -266,19 +265,14 @@ export function HorseListPage() {
   );
 }
 
-/** Commencer par une fiche vide ; le responsable ne fait pas partie du formulaire. */
+/** Conserver les liens directs d'ajout en ouvrant leur modale au-dessus du carnet. */
 export function HorseCreatePage() {
+  const navigate = useNavigate();
   return (
-    <section className="horse-page horse-editor" aria-labelledby="horse-create-title">
-      <Link className="horse-back" to="/mes-chevaux">
-        ← Mes chevaux
-      </Link>
-      <h1 id="horse-create-title">Ajouter un cheval</h1>
-      <p className="horse-description">
-        Commencez sa fiche avec les informations que vous connaissez.
-      </p>
-      <HorseForm />
-    </section>
+    <>
+      <HorseListPage />
+      <HorseForm onCancel={() => void navigate("/mes-chevaux", { replace: true })} />
+    </>
   );
 }
 

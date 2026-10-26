@@ -8,6 +8,7 @@ import { Link, useSearchParams } from "react-router";
 
 import { ApiError } from "../../lib/api/client";
 import { useCareTypes } from "../care/queries";
+import { AddHorseAction } from "../horses/AddHorseAction";
 import { useHorses } from "../horses/queries";
 import { ExpenseChart } from "./ExpenseChart";
 import { expensePriceLabel, expenseYears, parseExpenseYear } from "./expenses";
@@ -182,9 +183,7 @@ export function ExpensesPage() {
             (readyHorses.length === 0 ? (
               <div className="expenses-empty">
                 <p>Ajoutez un cheval pour suivre ses dépenses.</p>
-                <Link className="primary-button" to="/mes-chevaux/ajouter">
-                  Ajouter un cheval
-                </Link>
+                <AddHorseAction />
               </div>
             ) : (
               <section className="expenses-card" aria-labelledby="expenses-chart-title">

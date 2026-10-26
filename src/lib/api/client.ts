@@ -51,11 +51,17 @@ export class ApiError extends Error {
  * héritées, qui ne font pas partie de ce contrat de messages publics.
  */
 const publicMessages: Record<string, string> = {
+  demo_restricted:
+    "Cette action est indisponible dans la démonstration. Utilisez le carnet fictif.",
   invalid_credentials: "Adresse email ou mot de passe incorrect.",
   unauthenticated: "Votre session a expiré. Connectez-vous à nouveau.",
   admin_required: "Cet espace est réservé aux administrateurs.",
   user_not_found: "Cet utilisateur est introuvable.",
   last_admin_required: "Conservez au moins un administrateur actif et vérifié.",
+  deletion_pending: "Annulez d’abord la suppression programmée de ce compte.",
+  deletion_not_pending: "Ce compte n’a plus de suppression programmée. Rechargez la liste.",
+  deletion_confirmation_required: "Confirmez la suppression de votre compte.",
+  deletion_unavailable: "La suppression est momentanément indisponible. Réessayez plus tard.",
   terms_unavailable: "Les CGU ne sont pas encore disponibles. Réessayez après leur publication.",
   terms_acceptance_required: "Acceptez les nouvelles CGU pour continuer.",
   terms_changed: "Les CGU ont changé. Consultez la nouvelle version puis acceptez-la.",
@@ -105,6 +111,7 @@ export async function requestApiJson(
   signal?: AbortSignal,
   headers?: Record<string, string>,
   notifyExpired = true,
+  responseType: "json" | "blob" = "json",
 ): Promise<unknown> {
   // Relayer l'annulation de TanStack Query et borner l'attente, y compris si le réseau se bloque.
   const controller = new AbortController();
@@ -213,6 +220,13 @@ export async function requestApiJson(
     // La déconnexion retourne 204 sans corps ; tenter response.json créerait une
     // fausse erreur alors que le serveur vient de confirmer la fermeture.
     if (response.status === 204) return undefined;
+    // Les exports utilisent le même traitement des refus et les mêmes protections
+    // de session, mais leur corps ZIP ne doit pas être interprété comme du JSON.
+    if (responseType === "blob") {
+      if (response.headers.get("Content-Type")?.split(";", 1)[0] !== "application/zip")
+        throw new ApiError("Le service Crin Serein a renvoyé une réponse inattendue.");
+      return await response.blob();
+    }
     return (await response.json()) as unknown;
   } catch (error: unknown) {
     if (error instanceof ApiError) throw error;
@@ -249,6 +263,7 @@ async function writeApiJson(
   method: "POST" | "PUT" | "DELETE",
   path: string,
   body?: unknown,
+  responseType: "json" | "blob" = "json",
 ): Promise<unknown> {
   const csrf = await getApiJson("/auth/csrf");
   if (
@@ -260,7 +275,31 @@ async function writeApiJson(
   ) {
     throw new ApiError("Le service Crin Serein a renvoyé une réponse inattendue.");
   }
-  return requestApiJson(method, path, body, undefined, { "X-CSRF-Token": csrf.csrf_token });
+  return requestApiJson(
+    method,
+    path,
+    body,
+    undefined,
+    { "X-CSRF-Token": csrf.csrf_token },
+    true,
+    responseType,
+  );
+}
+
+/** Télécharger une archive avec les mêmes contrôles CSRF, sans rejouer une demande en échec. */
+export async function postApiBlob(path: string, body: unknown): Promise<Blob> {
+  const result = await writeApiJson("POST", path, body, "blob");
+  // Le corps vient de Response.blob ; le contrôle structurel fonctionne aussi
+  // entre les contextes navigateur et les implémentations HTTP des tests.
+  if (
+    typeof result !== "object" ||
+    result === null ||
+    !("size" in result) ||
+    typeof result.size !== "number" ||
+    !("arrayBuffer" in result)
+  )
+    throw new ApiError("Le service Crin Serein a renvoyé une réponse inattendue.");
+  return result as Blob;
 }
 
 /** Conserver les POST existants avec leur préparation CSRF et sans reprise automatique. */

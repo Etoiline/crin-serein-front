@@ -17,6 +17,7 @@ import { useAuth } from "./context";
 import { PasswordInput } from "./PasswordInput";
 import { passwordError } from "./passwordValidation";
 import { useEmailLink } from "./useEmailLink";
+import { DEMO_EMAIL, DEMO_PASSWORD, isDemoMode } from "../demo/config";
 
 // Garder la même confirmation pour une adresse connue, absente ou temporairement
 // limitée évite que ces formulaires permettent de rechercher les comptes inscrits.
@@ -149,8 +150,8 @@ export function LoginPage() {
     state !== null &&
     "notice" in state &&
     state.notice === "email-change-login";
-  const [email, setEmail] = useState("");
-  const [password, setPasswordValue] = useState("");
+  const [email, setEmail] = useState(isDemoMode() ? DEMO_EMAIL : "");
+  const [password, setPasswordValue] = useState(isDemoMode() ? DEMO_PASSWORD : "");
   const [remember, setRemember] = useState(false);
   const mutation = useMutation({
     mutationFn: () => logIn(email.trim(), password, remember),
@@ -172,6 +173,12 @@ export function LoginPage() {
   };
   return (
     <AuthPanel title="Bienvenue." description="Connectez-vous à votre espace Crin Serein.">
+      {isDemoMode() && (
+        <p className="form-message">
+          Le compte de démonstration est prérempli. Cliquez sur « Se connecter » pour découvrir les
+          chevaux, les soins, les dépenses et les rappels fictifs. Aucun email n’est envoyé.
+        </p>
+      )}
       {emailLinkNeedsLogin && (
         <p className="form-message" role="status">
           Connectez-vous au compte concerné, puis rouvrez le lien de changement d’email reçu.
@@ -219,15 +226,17 @@ export function LoginPage() {
         </fieldset>
         <ErrorMessage error={mutation.error} />
       </form>
-      <div className="auth-links">
-        <Link to="/mot-de-passe-oublie">Mot de passe oublié ?</Link>
-        {/* Un compte en attente n'a pas encore de mot de passe permettant de prouver
+      {!isDemoMode() && (
+        <div className="auth-links">
+          <Link to="/mot-de-passe-oublie">Mot de passe oublié ?</Link>
+          {/* Un compte en attente n'a pas encore de mot de passe permettant de prouver
             son existence. Le renvoi reste proposé à tous, sans dépendre d'un refus révélateur. */}
-        <Link to="/renvoyer-verification">Renvoyer le lien de vérification</Link>
-        <p>
-          Première visite ? <Link to="/inscription">Créer un compte</Link>
-        </p>
-      </div>
+          <Link to="/renvoyer-verification">Renvoyer le lien de vérification</Link>
+          <p>
+            Première visite ? <Link to="/inscription">Créer un compte</Link>
+          </p>
+        </div>
+      )}
     </AuthPanel>
   );
 }
@@ -570,8 +579,16 @@ export function AccountPage() {
           <Link to="/accepter-cgu">Accepter les nouvelles CGU pour accéder à mon carnet</Link>
         )}
         <Link to="/mon-compte/cgu">CGU et historique de mes acceptations</Link>
-        <Link to="/mon-compte/mot-de-passe">Changer mon mot de passe</Link>
-        <Link to="/mon-compte/email">Changer mon email</Link>
+        {isDemoMode() ? (
+          <p>Les identifiants et la gestion du compte sont désactivés dans la démonstration.</p>
+        ) : (
+          <>
+            <Link to="/mon-compte/mot-de-passe">Changer mon mot de passe</Link>
+            <Link to="/mon-compte/email">Changer mon email</Link>
+            <Link to="/mon-compte/donnees">Exporter mes données</Link>
+            <Link to="/mon-compte/suppression">Supprimer mon compte</Link>
+          </>
+        )}
       </div>
     </section>
   );

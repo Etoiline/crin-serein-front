@@ -6,6 +6,19 @@ Version de l'application : `0.4.0`, déclarée dans `package.json`.
 
 [Historique des changements](CHANGELOG.md) · [Instructions agent et validation](AGENTS.md)
 
+## Démonstration Railway
+
+La [préparation Railway et OVHcloud](../crin-serein-doc/guides/deployer-demo-railway-ovh.md)
+décrit la mise en ligne demandée sur `crinserein.etoiline.dev`. Le Dockerfile compile
+React avec pnpm puis Caddy sert le résultat et relaie `/api` sur le réseau privé.
+Le build `VITE_DEMO_MODE=true` affiche le bandeau de données fictives et préremplit
+la connexion. Les inscriptions et les actions personnelles du compte sont retirées ;
+le backend applique séparément ces interdictions. Les visiteurs peuvent ajouter,
+modifier et supprimer des chevaux, des soins et des rappels. Le bandeau précise que
+leurs essais sont partagés et effacés chaque jour à minuit (heure de Paris), lorsque
+le carnet fictif initial est rétabli. `API_UPSTREAM` et `API_PROXY_SECRET` restent côté serveur.
+Le guide détaille les réglages Railway et les valeurs DNS à recopier chez OVHcloud.
+
 ## Parcours prévus
 
 - Inscription et connexion.
@@ -59,6 +72,7 @@ illustratif de fiche cheval. Cet exemple est identifié comme fictif et ne charg
 aucune donnée privée. Quatre repères présentent les chevaux, les soins, les rappels
 et les dépenses. La composition passe de deux colonnes à une seule sur petit écran.
 Le contrôle réel de disponibilité reste accessible sous **Disponibilité du service**.
+Le mode démonstration remplace la création de compte par **Essayer la démonstration**.
 Le composant et ses styles sont regroupés dans `src/features/welcome/`.
 
 ### Carnet privé
@@ -330,7 +344,21 @@ L'extension suivante ajoute **Modifier** sur chaque ligne, avec rôle et case
 une erreur conserve la saisie. La session est relue après une modification de soi.
 Cette extension est validée par l'utilisateur le 16 octobre 2026.
 
-## Vérifications
+## Export et suppression du compte
+
+**Mon compte → Exporter mes données** propose une archive ZIP JSON/CSV après
+saisie du mot de passe actuel. **Supprimer mon compte** présente le récapitulatif
+et exige une case explicite avant fermeture immédiate des accès. L'effacement
+intervient après sept jours, avec rappel 24 heures avant et report exceptionnel
+après une panne email. L'annulation par mail est traitée par le support depuis
+l'administration ; les anciennes sessions restent fermées après réactivation.
+
+Ces pages restent accessibles sans nouvel accord CGU et retirent les caches
+privés après confirmation serveur. Le contact provient du backend. Voir les
+[règles et contrats](../crin-serein-doc/suppression-export.md) et le
+[guide de vérification](../crin-serein-doc/guides/tester-suppression-export.md).
+
+## Contrôles du frontend
 
 ```powershell
 # Vérifier le style, le formatage, les scénarios réseau et le build TypeScript/Vite.

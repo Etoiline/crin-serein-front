@@ -2,10 +2,12 @@
  * Partager la saisie d'ajout et de modification et garder le brouillon sur erreur.
  * La fin appartient seulement à une cure. Le prix français devient une chaîne
  * décimale exacte ; le formulaire et son annulation attendent toute écriture en cours.
+ * L'ajout utilise la modale commune et la modification conserve son contexte de fiche.
  */
 import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
+import { FormDialog } from "../../components/FormDialog";
 import { ApiError } from "../../lib/api/client";
 import { isCalendarDate, textLength } from "../horses/api";
 import type { HorseOption } from "../horses/api";
@@ -176,7 +178,7 @@ export function CareForm({
     });
   }
 
-  return (
+  const form = (
     <form
       className="care-form"
       aria-labelledby={`${prefix}-title`}
@@ -184,7 +186,7 @@ export function CareForm({
       onSubmit={submit}
       aria-busy={mutation.isPending}
     >
-      <h3 id={`${prefix}-title`}>{care ? "Modifier le soin" : "Ajouter un soin"}</h3>
+      {care && <h3 id={`${prefix}-title`}>Modifier le soin</h3>}
       <fieldset disabled={mutation.isPending}>
         <div className="form-field">
           <label htmlFor={prefix + "-horse_id"}>Cheval du soin</label>
@@ -358,5 +360,17 @@ export function CareForm({
         </p>
       )}
     </form>
+  );
+  return care ? (
+    form
+  ) : (
+    <FormDialog
+      title="Ajouter un soin"
+      titleId={`${prefix}-title`}
+      pending={mutation.isPending}
+      onClose={onCancel}
+    >
+      {form}
+    </FormDialog>
   );
 }

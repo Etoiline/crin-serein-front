@@ -3,7 +3,7 @@
  * Les comptes en attente sont acceptés ici, à la différence d'une session connectée.
  * Seuls les champs nécessaires à la consultation sont reconstruits.
  */
-import { ApiError, getApiJson, putApiJson } from "../../lib/api/client";
+import { ApiError, getApiJson, postApiJson, putApiJson } from "../../lib/api/client";
 import type { UserRole } from "../auth/api";
 
 /** Décrire un compte consultable, sans secret ni information de session. */
@@ -15,6 +15,10 @@ export interface AdminUser {
   is_active: boolean;
   email_verified_at: string | null;
   created_at: string;
+  // Facultatif pendant une mise à jour progressive d'un ancien backend.
+  deletion_requested_at?: string | null;
+  deletion_scheduled_at?: string | null;
+  deletion_reminder_sent_at?: string | null;
 }
 
 /** Porter la pagination confirmée par le serveur avec les comptes de la page. */
@@ -38,6 +42,12 @@ function parseUser(value: unknown): AdminUser {
   const unexpected = () => new ApiError("Le service Crin Serein a renvoyé une réponse inattendue.");
   if (typeof value !== "object" || value === null) throw unexpected();
   const data = value as Record<string, unknown>;
+  const deletionDate = (name: string) => {
+    const value = data[name];
+    if (value === undefined || value === null) return null;
+    if (typeof value !== "string" || !Number.isFinite(Date.parse(value))) throw unexpected();
+    return value;
+  };
   if (
     typeof data.id !== "string" ||
     !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(data.id) ||
@@ -62,6 +72,9 @@ function parseUser(value: unknown): AdminUser {
     is_active: data.is_active,
     email_verified_at: data.email_verified_at,
     created_at: data.created_at,
+    deletion_requested_at: deletionDate("deletion_requested_at"),
+    deletion_scheduled_at: deletionDate("deletion_scheduled_at"),
+    deletion_reminder_sent_at: deletionDate("deletion_reminder_sent_at"),
   };
 }
 
@@ -101,6 +114,21 @@ export async function listUsers(
 export async function updateUser(id: string, input: AdminUserInput): Promise<AdminUser> {
   const saved = parseUser(await putApiJson(`/admin/users/${encodeURIComponent(id)}`, input));
   if (saved.id !== id || saved.role !== input.role || saved.is_active !== input.is_active)
+    throw new ApiError("Le service Crin Serein a renvoyé une réponse inattendue.");
+  return saved;
+}
+
+/** Annuler une fermeture après vérification du message reçu par le support. */
+export async function cancelUserDeletion(id: string): Promise<AdminUser> {
+  const saved = parseUser(
+    await postApiJson(`/admin/users/${encodeURIComponent(id)}/deletion/cancel`, {}),
+  );
+  if (
+    saved.id !== id ||
+    !saved.is_active ||
+    saved.deletion_scheduled_at != null ||
+    saved.deletion_requested_at != null
+  )
     throw new ApiError("Le service Crin Serein a renvoyé une réponse inattendue.");
   return saved;
 }

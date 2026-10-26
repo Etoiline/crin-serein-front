@@ -3,7 +3,7 @@
  * Le transport HTTP est simulé ; les tests backend vérifient séparément les décisions SQL.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
@@ -47,6 +47,7 @@ function server(initial: AuthSession | null = SESSION) {
     confirmConflict: false,
     horseRequires: false,
     saveFailure: false,
+    saveGate: null as Promise<void> | null,
     termsFailure: false,
   };
   const calls: { path: string; method: string; body: Record<string, unknown> | null }[] = [];
@@ -116,6 +117,9 @@ function server(initial: AuthSession | null = SESSION) {
           total: state.documents.size,
         });
       if (path === "/admin/terms" && method === "POST") {
+        await state.saveGate;
+        if (state.saveFailure)
+          return Response.json({ error: { code: "service_unavailable" } }, { status: 503 });
         const saved = {
           ...TERMS_DOCUMENT,
           ...body,
@@ -344,11 +348,74 @@ describe("Administration des CGU", () => {
     terms_acceptance_required: false,
   };
 
+  it.each(["Fermer", "Annuler", "Échap"])(
+    "ferme la création de version par %s sans écriture",
+    async (action) => {
+      const api = server(ADMIN);
+      renderApp("/admin/cgu");
+      const user = userEvent.setup();
+      const trigger = await screen.findByRole("button", { name: "Créer une version" });
+      await user.click(trigger);
+      const dialog = screen.getByRole("dialog", { name: "Créer une version" });
+      expect(screen.getByLabelText("Numéro de version")).toHaveFocus();
+      await user.type(screen.getByLabelText("Numéro de version"), "Brouillon");
+      if (action === "Échap") fireEvent(dialog, new Event("cancel", { cancelable: true }));
+      else await user.click(within(dialog).getByRole("button", { name: action }));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(dialog).not.toHaveAttribute("open");
+      expect(trigger).toHaveFocus();
+      expect(api.calls.some((call) => call.method === "POST")).toBe(false);
+    },
+  );
+
+  it("garde la modale pendant l'enregistrement et conserve la saisie en cas de panne", async () => {
+    const api = server(ADMIN);
+    let release!: () => void;
+    api.state.saveGate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    api.state.saveFailure = true;
+    renderApp("/admin/cgu/nouvelle");
+    const user = userEvent.setup();
+    const dialog = await screen.findByRole("dialog", { name: "Créer une version" });
+    await user.type(screen.getByLabelText("Numéro de version"), "2.0");
+    await user.type(screen.getByLabelText("Résumé des changements"), "Brouillon fictif");
+    await user.type(screen.getByLabelText("Texte des CGU"), "Texte conservé");
+    await user.click(screen.getByRole("button", { name: "Enregistrer le brouillon" }));
+    expect(within(dialog).getByRole("button", { name: "Fermer" })).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "Annuler" })).toBeDisabled();
+    fireEvent(dialog, new Event("cancel", { cancelable: true }));
+    expect(dialog).toHaveAttribute("open");
+    await act(async () => {
+      release();
+    });
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.getByLabelText("Texte des CGU")).toHaveValue("Texte conservé");
+    expect(dialog).toHaveAttribute("open");
+    expect(api.calls.filter((call) => call.method === "POST")).toHaveLength(1);
+    expect(api.calls.some((call) => call.path.endsWith("/publish"))).toBe(false);
+  });
+
+  it("copie une version publiée dans une modale de création", async () => {
+    const api = server(ADMIN);
+    renderApp(`/admin/cgu/${TERMS_DOCUMENT.id}`);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("link", { name: "Préparer une nouvelle version" }));
+    const dialog = screen.getByRole("dialog", { name: "Créer une version" });
+    expect(screen.getByLabelText("Texte des CGU")).toHaveValue(TERMS_DOCUMENT.content);
+    expect(screen.getByLabelText("Numéro de version")).toHaveValue("");
+    await user.click(within(dialog).getByRole("button", { name: "Annuler" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Créer une version" })).toBeInTheDocument();
+    expect(api.calls.some((call) => call.method === "POST")).toBe(false);
+  });
+
   it("crée un brouillon, prévisualise le texte et exige une confirmation avant publication", async () => {
     const api = server(ADMIN);
     renderApp("/admin/cgu");
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("link", { name: "Créer une version" }));
+    await user.click(await screen.findByRole("button", { name: "Créer une version" }));
+    expect(screen.getByRole("dialog", { name: "Créer une version" })).toHaveAttribute("open");
     await user.type(screen.getByLabelText("Numéro de version"), "2.0");
     await user.type(
       screen.getByLabelText("Résumé des changements"),

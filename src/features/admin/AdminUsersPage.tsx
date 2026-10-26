@@ -24,6 +24,7 @@ const registrationDate = new Intl.DateTimeFormat("fr-FR", {
 
 /** Donner priorité à la désactivation lorsqu'un compte attend aussi sa vérification. */
 function accountStatus(user: AdminUser): string {
+  if (user.deletion_scheduled_at != null) return "Suppression programmée";
   if (!user.is_active) return "Désactivé";
   return user.email_verified_at === null ? "Email à vérifier" : "Vérifié";
 }
@@ -191,6 +192,17 @@ export function AdminUsersPage() {
                       <span className="admin-user-status" data-active={user.is_active}>
                         {accountStatus(user)}
                       </span>
+                      {user.deletion_scheduled_at != null && (
+                        <p className="field-help">
+                          À partir du{" "}
+                          {new Intl.DateTimeFormat("fr-FR", {
+                            dateStyle: "short",
+                            timeStyle: "short",
+                            timeZone: "Europe/Paris",
+                          }).format(new Date(user.deletion_scheduled_at))}
+                          {user.deletion_reminder_sent_at != null && " · Rappel envoyé"}
+                        </p>
+                      )}
                     </div>
                     <div>
                       <span className="admin-mobile-label">Inscription</span>
@@ -203,13 +215,13 @@ export function AdminUsersPage() {
                         className="admin-edit-button"
                         type="button"
                         disabled={save.isPending}
-                        aria-label={`Modifier l’utilisateur ${user.display_name || user.email}`}
+                        aria-label={`${user.deletion_scheduled_at != null ? "Annuler la suppression de" : "Modifier l’utilisateur"} ${user.display_name || user.email}`}
                         onClick={() => {
                           save.reset();
                           setEditing(user);
                         }}
                       >
-                        Modifier
+                        {user.deletion_scheduled_at != null ? "Annuler la suppression" : "Modifier"}
                       </button>
                     </div>
                   </li>
@@ -250,6 +262,7 @@ export function AdminUsersPage() {
           error={save.error}
           onClose={() => setEditing(null)}
           onSave={(input) => save.mutate({ id: editing.id, input })}
+          onCancelDeletion={() => save.mutate({ id: editing.id, cancelDeletion: true })}
         />
       )}
     </section>

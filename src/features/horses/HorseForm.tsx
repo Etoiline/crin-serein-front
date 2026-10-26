@@ -3,11 +3,13 @@
  * Le préremplissage a lieu au montage ; une lecture en arrière-plan ne remplace
  * pas les champs que l'utilisateur est en train de corriger. La naissance garde
  * une précision explicite et seul le mode choisi est envoyé au serveur.
+ * Toute création s'ouvre en modale ; la modification conserve sa page dédiée.
  */
 import { useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useLocation } from "react-router";
 
+import { FormDialog } from "../../components/FormDialog";
 import { ApiError } from "../../lib/api/client";
 import { isCalendarDate, SEX_LABELS, textLength } from "./api";
 import type { Horse, HorseInput, HorseSex } from "./api";
@@ -96,7 +98,10 @@ function toInput(draft: HorseDraft): HorseInput {
 }
 
 /** Verrouiller la saisie pendant la sauvegarde et associer chaque erreur à son champ. */
-export function HorseForm({ horse }: { horse?: Horse }) {
+export function HorseForm({
+  horse,
+  onCancel,
+}: { horse: Horse; onCancel?: never } | { horse?: undefined; onCancel: () => void }) {
   const [draft, setDraft] = useState(() => initialDraft(horse));
   const [validation, setValidation] = useState<FieldErrors>({});
   // undefined préserve la photo existante ; null exprime son retrait explicite.
@@ -163,8 +168,14 @@ export function HorseForm({ horse }: { horse?: Horse }) {
     mutation.mutate({ ...toInput(draft), ...(photo !== undefined ? { photo } : {}) });
   }
 
-  return (
-    <form className="horse-form" noValidate onSubmit={submit} aria-busy={mutation.isPending}>
+  const form = (
+    <form
+      className="horse-form"
+      noValidate
+      onSubmit={submit}
+      aria-busy={mutation.isPending}
+      aria-label={horse ? "Modifier la fiche" : "Ajouter un cheval"}
+    >
       <fieldset disabled={mutation.isPending}>
         <div className="form-field">
           <label htmlFor="horse-name">Nom du cheval</label>
@@ -340,7 +351,11 @@ export function HorseForm({ horse }: { horse?: Horse }) {
                 ? "Enregistrer les modifications"
                 : "Ajouter ce cheval"}
           </button>
-          {mutation.isPending ? (
+          {!horse ? (
+            <button className="text-button" type="button" onClick={onCancel}>
+              Annuler
+            </button>
+          ) : mutation.isPending ? (
             <span>Annuler</span>
           ) : (
             <Link to={horse ? `/mes-chevaux/${horse.id}` : "/mes-chevaux"} state={{ returnTo }}>
@@ -366,5 +381,12 @@ export function HorseForm({ horse }: { horse?: Horse }) {
         </p>
       )}
     </form>
+  );
+  return horse ? (
+    form
+  ) : (
+    <FormDialog title="Ajouter un cheval" pending={mutation.isPending} onClose={onCancel}>
+      {form}
+    </FormDialog>
   );
 }

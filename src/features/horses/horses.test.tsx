@@ -702,7 +702,11 @@ describe("Parcours chevaux web", () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole("link", { name: "Mes chevaux" }));
     expect(await screen.findByText("Votre carnet attend son premier cheval.")).toBeInTheDocument();
-    await user.click(screen.getByRole("link", { name: "Ajouter un cheval" }));
+    await user.click(screen.getByRole("button", { name: "Ajouter un cheval" }));
+    const dialog = screen.getByRole("dialog", { name: "Ajouter un cheval" });
+    expect(dialog).toHaveAttribute("open");
+    expect(screen.getByLabelText("Nom du cheval")).toHaveFocus();
+    expect(screen.getByTestId("route")).toHaveTextContent(/^\/mes-chevaux$/);
     await user.type(screen.getByLabelText("Nom du cheval"), "Serein");
     await user.selectOptions(screen.getByLabelText(/Précision de la naissance/), "year");
     await user.type(screen.getByLabelText("Année de naissance"), "2015");
@@ -710,6 +714,9 @@ describe("Parcours chevaux web", () => {
     api.state.writeGate = gate.promise;
     await user.click(screen.getByRole("button", { name: "Ajouter ce cheval" }));
     expect(screen.getByLabelText("Nom du cheval")).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "Fermer" })).toBeDisabled();
+    fireEvent(dialog, new Event("cancel", { cancelable: true }));
+    expect(dialog).toHaveAttribute("open");
     expect(screen.queryByText("Votre cheval a été ajouté avec succès.")).not.toBeInTheDocument();
     expect(client.getQueryData(horseKeys.page(OWNER))).toEqual(horsePage([]));
     await act(async () => {
@@ -737,6 +744,55 @@ describe("Parcours chevaux web", () => {
     expect(client.getQueryData<HorsePage>(horseKeys.page(OWNER))?.items[0]?.name).toBe(
       "Serein confirmé",
     );
+  });
+
+  it.each(["Fermer", "Annuler", "Échap"])(
+    "ferme l'ajout par %s sans perdre les filtres",
+    async (action) => {
+      const api = server([horse()]);
+      renderApp("/mes-chevaux?q=Serein&sexe=gelding");
+      const user = userEvent.setup();
+      await screen.findByRole("list", { name: "Chevaux" });
+      const trigger = screen.getByRole("button", { name: "Ajouter un cheval" });
+      await user.click(trigger);
+      const dialog = screen.getByRole("dialog", { name: "Ajouter un cheval" });
+      await user.type(screen.getByLabelText("Nom du cheval"), "Brouillon");
+      if (action === "Échap") fireEvent(dialog, new Event("cancel", { cancelable: true }));
+      else await user.click(within(dialog).getByRole("button", { name: action }));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(dialog).not.toHaveAttribute("open");
+      expect(trigger).toHaveFocus();
+      expect(screen.getByLabelText("Rechercher un cheval")).toHaveValue("Serein");
+      expect(screen.getByLabelText("Filtrer par sexe")).toHaveValue("gelding");
+      expect(api.calls.some((call) => call.options?.method === "POST")).toBe(false);
+    },
+  );
+
+  it("ouvre aussi les liens directs en modale et revient au carnet après annulation", async () => {
+    server();
+    renderApp("/mes-chevaux/ajouter");
+    const user = userEvent.setup();
+    const dialog = await screen.findByRole("dialog", { name: "Ajouter un cheval" });
+    expect(screen.getByRole("heading", { name: "Mes chevaux" })).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Annuler" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByTestId("route")).toHaveTextContent(/^\/mes-chevaux$/);
+  });
+
+  it("garde le brouillon d'ajout dans la modale après un refus puis une panne", async () => {
+    const api = server();
+    renderApp();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Ajouter un cheval" }));
+    await user.type(screen.getByLabelText("Nom du cheval"), "Brouillon");
+    for (const status of [422, 503]) {
+      api.state.writeFailure = status;
+      await user.click(screen.getByRole("button", { name: "Ajouter ce cheval" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("Votre saisie est conservée.");
+      expect(screen.getByRole("dialog", { name: "Ajouter un cheval" })).toHaveAttribute("open");
+      expect(screen.getByLabelText("Nom du cheval")).toHaveValue("Brouillon");
+    }
+    expect(api.calls.filter((call) => call.options?.method === "POST")).toHaveLength(2);
   });
 
   it("préremplit, modifie la précision et retire les champs facultatifs", async () => {

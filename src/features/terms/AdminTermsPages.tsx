@@ -2,6 +2,7 @@
  * Gérer les brouillons et prévisualiser chaque version avant une publication immédiate.
  * Une publication reste consultable et peut servir de point de départ à un nouveau texte.
  * Les écrans réutilisent le conteneur admin pour conserver le même titre et son alignement.
+ * Chaque création de version ouvre la modale commune au-dessus de la liste.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -9,6 +10,7 @@ import type { FormEvent } from "react";
 import { Link, NavLink, useLocation, useNavigate, useParams } from "react-router";
 
 import { useToast } from "../../components/toast-context";
+import { FormDialog } from "../../components/FormDialog";
 import { ApiError } from "../../lib/api/client";
 import "../admin/admin.css";
 import { ErrorMessage } from "../auth/AuthPages";
@@ -32,8 +34,10 @@ export function AdminNavigation() {
 }
 
 /** Ne charger qu'une page de métadonnées, avec accès au texte complet sur demande. */
-export function AdminTermsPage() {
+export function AdminTermsPage({ initialDraft }: { initialDraft?: Partial<TermsDraft> }) {
   const { session } = useAuth();
+  const navigate = useNavigate();
+  const [creating, setCreating] = useState(initialDraft !== undefined);
   const owner = session?.user.id ?? "";
   const [page, setPage] = useState(0);
   const offset = page * TERMS_PAGE_SIZE;
@@ -51,9 +55,18 @@ export function AdminTermsPage() {
         Préparez un brouillon, vérifiez son contenu puis publiez-le. La publication prend effet
         immédiatement.
       </p>
-      <Link className="primary-button" to="/admin/cgu/nouvelle">
+      <button className="primary-button" type="button" onClick={() => setCreating(true)}>
         Créer une version
-      </Link>
+      </button>
+      {creating && (
+        <DraftForm
+          initial={initialDraft ?? {}}
+          onCancel={() => {
+            if (initialDraft !== undefined) void navigate("/admin/cgu", { replace: true });
+            else setCreating(false);
+          }}
+        />
+      )}
       {query.isPending ? (
         <p role="status">Chargement des versions…</p>
       ) : query.isError ? (
@@ -119,13 +132,21 @@ function copyFromState(value: unknown): Partial<TermsDraft> {
 
 /** Charger une version avant de monter le formulaire, pour préserver ses valeurs locales. */
 export function AdminTermsEditorPage({ create = false }: { create?: boolean }) {
+  const location = useLocation();
+  return create ? (
+    <AdminTermsPage key={location.key} initialDraft={copyFromState(location.state)} />
+  ) : (
+    <ExistingTermsEditorPage />
+  );
+}
+
+/** Une version enregistrée conserve sa page de modification et de publication. */
+function ExistingTermsEditorPage() {
   const { termsId = "" } = useParams();
   const { session } = useAuth();
-  const location = useLocation();
   const query = useQuery({
     queryKey: [...termsKeys.admin(session?.user.id ?? ""), "document", termsId],
     queryFn: ({ signal }) => getTerms(termsId, true, signal),
-    enabled: !create,
     retry: false,
     refetchOnWindowFocus: false,
   });
@@ -133,9 +154,7 @@ export function AdminTermsEditorPage({ create = false }: { create?: boolean }) {
     <section className="admin-page" aria-labelledby="terms-editor-title">
       <h1 id="terms-editor-title">Administration</h1>
       <AdminNavigation />
-      {create ? (
-        <DraftForm initial={copyFromState(location.state)} />
-      ) : query.isPending ? (
+      {query.isPending ? (
         <p role="status">Chargement du document…</p>
       ) : query.isError ? (
         <TermsLoadError error={query.error} retry={() => void query.refetch()} />
@@ -154,9 +173,11 @@ export function AdminTermsEditorPage({ create = false }: { create?: boolean }) {
 function DraftForm({
   previous,
   initial,
+  onCancel,
 }: {
   previous?: TermsDocument;
   initial: Partial<TermsDraft>;
+  onCancel?: () => void;
 }) {
   const [input, setInput] = useState<TermsDraft>({
     version: initial.version ?? "",
@@ -206,7 +227,7 @@ function DraftForm({
     event.preventDefault();
     if (!pending && !published && dirty) save.mutate();
   };
-  return (
+  const editor = (
     <>
       {published ? (
         <>
@@ -222,7 +243,11 @@ function DraftForm({
         </>
       ) : (
         <>
-          <form className="terms-editor" onSubmit={submit}>
+          <form
+            className="terms-editor"
+            onSubmit={submit}
+            aria-label={previous ? "Modifier la version" : "Créer une version"}
+          >
             <fieldset disabled={pending}>
               <div className="form-field">
                 <label htmlFor="terms-version">Numéro de version</label>
@@ -346,8 +371,21 @@ function DraftForm({
         </>
       )}
       <p>
-        <Link to="/admin/cgu">Retour aux versions</Link>
+        {onCancel ? (
+          <button className="text-button" type="button" disabled={pending} onClick={onCancel}>
+            Annuler
+          </button>
+        ) : (
+          <Link to="/admin/cgu">Retour aux versions</Link>
+        )}
       </p>
     </>
+  );
+  return onCancel ? (
+    <FormDialog title="Créer une version" pending={pending} onClose={onCancel}>
+      {editor}
+    </FormDialog>
+  ) : (
+    editor
   );
 }

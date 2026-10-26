@@ -441,7 +441,7 @@ describe("Onglet soins de la fiche cheval", () => {
     expect(api.calls.some((call) => call.path === "/api/care-events")).toBe(false);
   });
 
-  it("permet la navigation au clavier et conserve la saisie entre les onglets", async () => {
+  it("permet la navigation au clavier après fermeture de la modale d'ajout", async () => {
     server();
     renderApp(`/mes-chevaux/${HORSE}`);
     const user = userEvent.setup();
@@ -454,13 +454,15 @@ describe("Onglet soins de la fiche cheval", () => {
     expect(screen.getByLabelText("Cheval du soin")).toHaveValue(HORSE);
     expect(screen.getByLabelText("Cheval du soin")).toBeDisabled();
     await user.type(screen.getByLabelText(/Notes/), "Brouillon conservé");
+    await user.click(screen.getByRole("button", { name: "Annuler" }));
     await user.click(informations);
     expect(screen.queryByRole("form", { name: "Ajouter un soin" })).not.toBeInTheDocument();
     await user.keyboard("{End}");
     expect(screen.getByRole("tab", { name: "Rappels" })).toHaveFocus();
     expect(screen.getByRole("tab", { name: "Rappels" })).toHaveAttribute("aria-selected", "true");
     await user.keyboard("{ArrowLeft}");
-    expect(screen.getByLabelText(/Notes/)).toHaveValue("Brouillon conservé");
+    await openForm("cure");
+    expect(screen.getByLabelText(/Notes/)).toHaveValue("");
     await user.click(screen.getByRole("button", { name: "Annuler" }));
     screen.getByRole("tab", { name: "Soins" }).focus();
     await user.keyboard("{ArrowLeft}");
@@ -651,10 +653,11 @@ describe("Page dédiée aux soins", () => {
     expect(
       await screen.findByRole("heading", { name: "Ajoutez un cheval pour commencer." }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Ajouter un cheval" })).toHaveAttribute(
-      "href",
-      "/mes-chevaux/ajouter",
-    );
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Ajouter un cheval" }));
+    expect(screen.getByRole("dialog", { name: "Ajouter un cheval" })).toHaveAttribute("open");
+    expect(screen.getByTestId("care-route")).toHaveTextContent(/^\/soins$/);
+    await user.click(screen.getByRole("button", { name: "Annuler" }));
     expect(api.calls.some((call) => call.path.includes("care-events"))).toBe(false);
   });
 
@@ -1012,6 +1015,43 @@ describe("Contrats de soins", () => {
 });
 
 describe("Ajout et historique web", () => {
+  it.each(["Fermer", "Annuler", "Échap"])(
+    "ferme la modale d'ajout par %s et rend le focus",
+    async (action) => {
+      const api = server();
+      renderApp();
+      const user = await openForm("cure");
+      const dialog = screen.getByRole("dialog", { name: "Ajouter un soin" });
+      expect(dialog).toHaveAttribute("open");
+      expect(within(dialog).getByRole("form", { name: "Ajouter un soin" })).toBeInTheDocument();
+      if (action === "Échap") fireEvent(dialog, new Event("cancel", { cancelable: true }));
+      else await user.click(within(dialog).getByRole("button", { name: action }));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(dialog).not.toHaveAttribute("open");
+      expect(screen.getByRole("button", { name: "Ajouter un soin" })).toHaveFocus();
+      expect(api.calls.some((call) => call.options?.method === "POST")).toBe(false);
+    },
+  );
+
+  it("confine le clavier à la modale et abandonne l'ajout lors d'une navigation", async () => {
+    server();
+    renderApp();
+    const user = await openForm("cure");
+    const dialog = screen.getByRole("dialog", { name: "Ajouter un soin" });
+    const close = within(dialog).getByRole("button", { name: "Fermer" });
+    const cancel = within(dialog).getByRole("button", { name: "Annuler" });
+    close.focus();
+    await user.tab({ shift: true });
+    expect(cancel).toHaveFocus();
+    await user.tab();
+    expect(close).toHaveFocus();
+    // Une navigation imposée retire aussi la modale de sa page d'origine.
+    await user.click(screen.getByRole("link", { name: "Mon compte" }));
+    expect(await screen.findByRole("heading", { name: /^Bonjour/ })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(dialog).not.toHaveAttribute("open");
+  });
+
   it("envoie une cure sans fin et un prix français, puis attend la confirmation", async () => {
     const api = server();
     const client = renderApp();
@@ -1030,6 +1070,10 @@ describe("Ajout et historique web", () => {
     );
     expect(screen.getByRole("button", { name: "Enregistrement en cours…" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Annuler" })).toBeDisabled();
+    const dialog = screen.getByRole("dialog", { name: "Ajouter un soin" });
+    expect(within(dialog).getByRole("button", { name: "Fermer" })).toBeDisabled();
+    fireEvent(dialog, new Event("cancel", { cancelable: true }));
+    expect(dialog).toHaveAttribute("open");
     expect(screen.queryByText("Le soin a été ajouté.")).not.toBeInTheDocument();
     expect(client.getQueryData(careKeys.history(OWNER, HORSE))).toEqual(carePage([]));
     const request = api.calls.find((call) => call.options?.method === "POST")!;

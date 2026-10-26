@@ -480,10 +480,10 @@ describe("Page des dépenses", () => {
     await act(async () => {
       await client.invalidateQueries({ queryKey: ["horses", OWNER, "options"] });
     });
-    expect(await screen.findByRole("link", { name: "Ajouter un cheval" })).toHaveAttribute(
-      "href",
-      "/mes-chevaux/ajouter",
-    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Ajouter un cheval" }));
+    expect(screen.getByRole("dialog", { name: "Ajouter un cheval" })).toHaveAttribute("open");
+    await user.click(screen.getByRole("button", { name: "Annuler" }));
     expect(screen.queryByLabelText("Total des dépenses")).not.toBeInTheDocument();
   });
 

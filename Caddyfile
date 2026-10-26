@@ -1,0 +1,42 @@
+# Servir le SPA et son API sur la même origine HTTPS publique.
+{
+	admin off
+	persist_config off
+	auto_https off
+}
+
+:{$PORT:8080} {
+	root * /srv
+	encode zstd gzip
+	header {
+		Referrer-Policy no-referrer
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		X-Robots-Tag "noindex, nofollow"
+	}
+	# Railway fournit X-Real-IP. Le repli sert seulement aux essais Docker locaux.
+	map {http.request.header.X-Real-IP} {crin_client_ip} {
+		"" {http.request.remote.host}
+		default {http.request.header.X-Real-IP}
+	}
+	@api path /api /api/*
+	handle @api {
+		uri strip_prefix /api
+		reverse_proxy {$API_UPSTREAM} {
+			# Écraser les valeurs du visiteur avant d'authentifier le relais privé.
+			header_up X-Crin-Proxy {$API_PROXY_SECRET}
+			header_up X-Crin-Client-IP {crin_client_ip}
+			header_up -Forwarded
+			header_up -X-Forwarded-For
+		}
+	}
+	handle /health {
+		respond "ok" 200
+	}
+	handle {
+		# Une actualisation de /mes-chevaux ou /rappels retrouve le routeur React.
+		try_files {path} /index.html
+		header Cache-Control "no-cache"
+		file_server
+	}
+}

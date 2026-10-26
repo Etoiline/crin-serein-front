@@ -6,6 +6,7 @@
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import { ApiError } from "../../lib/api/client";
+import { AddHorseAction } from "../horses/AddHorseAction";
 import { useHorses } from "../horses/queries";
 import { CareSection } from "./CareSection";
 import "./care-page.css";
@@ -79,9 +80,7 @@ export function CarePage() {
         <div className="care-page-empty">
           <h2>Ajoutez un cheval pour commencer.</h2>
           <p>Ses soins et leur historique seront réunis ici.</p>
-          <Link className="primary-button" to="/mes-chevaux/ajouter">
-            Ajouter un cheval
-          </Link>
+          <AddHorseAction />
         </div>
       ) : missingHorse ? (
         <div className="care-load-error">

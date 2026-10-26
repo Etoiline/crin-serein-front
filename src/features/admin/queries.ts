@@ -9,7 +9,7 @@ import { useToast } from "../../components/toast-context";
 import { ApiError } from "../../lib/api/client";
 import type { AuthSession, UserRole } from "../auth/api";
 import { SESSION_QUERY_KEY, useAuth } from "../auth/context";
-import { listUsers, updateUser } from "./api";
+import { cancelUserDeletion, listUsers, updateUser } from "./api";
 import type { AdminUserInput } from "./api";
 
 /** Partager le préfixe pour retirer toutes les pages d'un administrateur. */
@@ -65,14 +65,23 @@ export function useSaveAdminUser(onSaved: () => void) {
     return alive.current && current?.user.id === ownerId && current.user.role === "admin";
   };
   return useMutation({
-    mutationFn: ({ id, input }: { id: string; input: AdminUserInput }) => updateUser(id, input),
+    mutationFn: (
+      change:
+        | { id: string; input: AdminUserInput; cancelDeletion?: false }
+        | { id: string; cancelDeletion: true },
+    ) =>
+      change.cancelDeletion ? cancelUserDeletion(change.id) : updateUser(change.id, change.input),
     retry: false,
-    onSuccess: async (saved) => {
+    onSuccess: async (saved, change) => {
       if (!isCurrent()) return;
       await client.cancelQueries({ queryKey: adminKeys.all(ownerId) });
       if (!isCurrent()) return;
       onSaved();
-      toast.success("L’utilisateur a été modifié.");
+      toast.success(
+        change.cancelDeletion
+          ? "La suppression du compte a été annulée."
+          : "L’utilisateur a été modifié.",
+      );
       if (saved.id === ownerId && (!saved.is_active || saved.role !== "admin")) {
         // /me publie la nouvelle identité et purge les données après une modification de soi.
         await client.invalidateQueries({ queryKey: SESSION_QUERY_KEY });

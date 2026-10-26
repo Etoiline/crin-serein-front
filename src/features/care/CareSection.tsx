@@ -60,7 +60,9 @@ export function CareSection({
     (pageNumber - 1) * CARE_PAGE_SIZE <= 2_147_483_647
       ? pageNumber - 1
       : 0;
-  const [adding, setAdding] = useState(false);
+  // Les panneaux du cheval restent montés : une navigation doit retirer leur modale.
+  const [openedAt, setOpenedAt] = useState<string | null>(null);
+  const adding = openedAt === location.key;
   const types = useCareTypes();
   const settledSearch = useSettledCareSearch(search);
   const history = useCareEvents(
@@ -137,7 +139,7 @@ export function CareSection({
       disabled={adding || readyTypes.length === 0 || settledSearch.pending || !period.valid}
       onClick={(event) => {
         returnFocus.current = event.currentTarget;
-        setAdding(true);
+        setOpenedAt(location.key);
       }}
     >
       Ajouter un soin
@@ -310,9 +312,9 @@ export function CareSection({
               horses={horses}
               fixedHorse={fixedHorse}
               types={readyTypes}
-              onCancel={() => setAdding(false)}
+              onCancel={() => setOpenedAt(null)}
               onSaved={(saved) => {
-                setAdding(false);
+                setOpenedAt(null);
                 onFiltersChange(horseId ? saved.horse_id : "", "", "", { clearPeriod: true });
               }}
             />

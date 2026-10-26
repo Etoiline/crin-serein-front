@@ -13,20 +13,27 @@ export function AdminUserEditDialog({
   pending,
   error,
   onSave,
+  onCancelDeletion,
   onClose,
 }: {
   user: AdminUser;
   pending: boolean;
   error: Error | null;
   onSave: (input: AdminUserInput) => void;
+  onCancelDeletion: () => void;
   onClose: () => void;
 }) {
   const prefix = `admin-edit-${useId()}`;
   const dialog = useRef<HTMLDialogElement>(null);
   const roleInput = useRef<HTMLSelectElement>(null);
+  const cancellationInput = useRef<HTMLInputElement>(null);
+  const pendingDeletion = user.deletion_scheduled_at != null;
+  const [verifiedCancellation, setVerifiedCancellation] = useState(false);
   const [role, setRole] = useState(user.role);
   const [active, setActive] = useState(user.is_active);
-  const dirty = role !== user.role || active !== user.is_active;
+  const dirty = pendingDeletion
+    ? verifiedCancellation
+    : role !== user.role || active !== user.is_active;
 
   useEffect(() => {
     const element = dialog.current;
@@ -37,6 +44,7 @@ export function AdminUserEditDialog({
     document.body.style.overflow = "hidden";
     element?.showModal();
     roleInput.current?.focus();
+    cancellationInput.current?.focus();
     return () => {
       element?.close();
       document.documentElement.style.overflow = rootOverflow;
@@ -88,7 +96,9 @@ export function AdminUserEditDialog({
         }
       }}
     >
-      <h2 id={prefix + "-title"}>Modifier l’utilisateur</h2>
+      <h2 id={prefix + "-title"}>
+        {pendingDeletion ? "Annuler la suppression" : "Modifier l’utilisateur"}
+      </h2>
       <p className="admin-edit-identity" id={prefix + "-identity"}>
         {user.display_name && (
           <strong>
@@ -99,42 +109,66 @@ export function AdminUserEditDialog({
         {user.email}
       </p>
       <form
-        aria-label="Modifier l’utilisateur"
+        aria-label={pendingDeletion ? "Annuler la suppression" : "Modifier l’utilisateur"}
         onSubmit={(event) => {
           event.preventDefault();
-          if (!pending && dirty) onSave({ role, is_active: active });
+          if (!pending && dirty) {
+            if (pendingDeletion) onCancelDeletion();
+            else onSave({ role, is_active: active });
+          }
         }}
       >
         <fieldset disabled={pending}>
-          <div className="form-field">
-            <label htmlFor={prefix + "-role"}>Rôle</label>
-            <select
-              ref={roleInput}
-              id={prefix + "-role"}
-              value={role}
-              onChange={(event) => {
-                const next: string = event.target.value;
-                if (next === "admin" || next === "user") setRole(next);
-              }}
-            >
-              <option value="admin">Admin</option>
-              <option value="user">User</option>
-            </select>
-          </div>
-          <label className="checkbox-field" htmlFor={prefix + "-active"}>
-            <input
-              id={prefix + "-active"}
-              type="checkbox"
-              checked={active}
-              aria-describedby={prefix + "-active-help"}
-              onChange={(event) => setActive(event.target.checked)}
-            />
-            Compte actif
-          </label>
-          <p className="field-help" id={prefix + "-active-help"}>
-            La désactivation ferme les sessions et conserve les données du compte. Une réactivation
-            demande une nouvelle connexion.
-          </p>
+          {pendingDeletion ? (
+            <>
+              <p>
+                Cette action conserve le compte et son carnet, et réactive les accès. L’utilisateur
+                devra se connecter à nouveau ; ses anciennes sessions restent fermées.
+              </p>
+              <label className="checkbox-field">
+                <input
+                  ref={cancellationInput}
+                  type="checkbox"
+                  required
+                  checked={verifiedCancellation}
+                  onChange={(event) => setVerifiedCancellation(event.target.checked)}
+                />
+                <span>J’ai vérifié la demande d’annulation reçue par email pour ce compte.</span>
+              </label>
+            </>
+          ) : (
+            <>
+              <div className="form-field">
+                <label htmlFor={prefix + "-role"}>Rôle</label>
+                <select
+                  ref={roleInput}
+                  id={prefix + "-role"}
+                  value={role}
+                  onChange={(event) => {
+                    const next: string = event.target.value;
+                    if (next === "admin" || next === "user") setRole(next);
+                  }}
+                >
+                  <option value="admin">Admin</option>
+                  <option value="user">User</option>
+                </select>
+              </div>
+              <label className="checkbox-field" htmlFor={prefix + "-active"}>
+                <input
+                  id={prefix + "-active"}
+                  type="checkbox"
+                  checked={active}
+                  aria-describedby={prefix + "-active-help"}
+                  onChange={(event) => setActive(event.target.checked)}
+                />
+                Compte actif
+              </label>
+              <p className="field-help" id={prefix + "-active-help"}>
+                La désactivation ferme les sessions et conserve les données du compte. Une
+                réactivation demande une nouvelle connexion.
+              </p>
+            </>
+          )}
         </fieldset>
         {error && (
           <p className="form-message form-error" role="alert">
@@ -148,10 +182,10 @@ export function AdminUserEditDialog({
         )}
         <div className="admin-edit-actions">
           <button className="admin-page-button" type="button" disabled={pending} onClick={onClose}>
-            Annuler
+            {pendingDeletion ? "Fermer" : "Annuler"}
           </button>
           <button className="primary-button" type="submit" disabled={pending || !dirty}>
-            {pending ? "Enregistrement…" : "Enregistrer"}
+            {pending ? "Enregistrement…" : pendingDeletion ? "Conserver le compte" : "Enregistrer"}
           </button>
         </div>
       </form>

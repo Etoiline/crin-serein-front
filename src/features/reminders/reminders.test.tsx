@@ -1936,10 +1936,10 @@ describe("Rappels de soins", () => {
     const api = server();
     api.state.horses = [];
     renderApp();
-    expect(await screen.findByRole("link", { name: "Ajouter un cheval" })).toHaveAttribute(
-      "href",
-      "/mes-chevaux/ajouter",
-    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Ajouter un cheval" }));
+    expect(screen.getByRole("dialog", { name: "Ajouter un cheval" })).toHaveAttribute("open");
+    await user.click(screen.getByRole("button", { name: "Annuler" }));
     expect(screen.getByRole("button", { name: "Ajouter un rappel" })).toBeDisabled();
     expect(api.calls.some((call) => call.path === "/api/care-reminders")).toBe(false);
   });

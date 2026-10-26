@@ -1,5 +1,9 @@
 # Changelog
 
+- Add account data exports, confirmed deletion requests, and administrative cancellation of scheduled deletion.
+- Prepare a Railway demo served through Caddy with visible notices and restricted personal account actions.
+- Open horse, care, and terms creation in accessible dialogs with preserved drafts and focus restoration.
+
 ## 0.4.0 - 2026-10-26
 
 - Add private horse photos with previews, replacement and removal, image-left cards, and sex-specific default portraits with a subtle pink mare background.

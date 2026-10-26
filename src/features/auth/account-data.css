@@ -1,0 +1,25 @@
+/* Donner un repère discret aux conséquences de fermeture et garder les liens lisibles sur mobile. */
+.account-deletion-summary {
+  margin-block: 24px;
+  padding: 16px 20px;
+  border: 1px solid #e3d5c9;
+  border-radius: 12px;
+  background: #fcf8f3;
+}
+
+.account-deletion-summary ul {
+  padding-left: 20px;
+  line-height: 1.8;
+}
+
+.auth-panel a[href^="mailto:"] {
+  overflow-wrap: anywhere;
+}
+
+.primary-button.account-delete-button {
+  background: #823c34;
+}
+
+.primary-button.account-delete-button:hover {
+  background: #6a302a;
+}

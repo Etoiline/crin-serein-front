@@ -397,7 +397,12 @@ describe("Contrats administratifs", () => {
     const api = server();
     api.state.items = [{ ...USERS[0], password_hash: "secret-factice" }];
     const result: UserList = await listUsers(0);
-    expect(result.items[0]).toEqual(USERS[0]);
+    expect(result.items[0]).toEqual({
+      ...USERS[0],
+      deletion_requested_at: null,
+      deletion_scheduled_at: null,
+      deletion_reminder_sent_at: null,
+    });
   });
 
   it("refuse un rôle inattendu dans la liste des comptes", async () => {
