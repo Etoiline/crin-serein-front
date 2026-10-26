@@ -1,6 +1,6 @@
 {
   "name": "crin-serein-front",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Application web Crin Serein : React, TypeScript, authentification par session, parcours email et outils de développement.",
   "_comment": "Manifeste JSON sans commentaires natifs : description et _comment documentent son rôle. Les versions exactes sont reproduites par pnpm-lock.yaml ; React Router porte les parcours de compte et TanStack Query leur état serveur. validate enchaîne lint, formatage, tests et build ; build vérifie aussi TypeScript. private empêche la publication comme paquet. La version applicative évolue seulement lors d’une release demandée. devEngines.runtime fournit Node 26 aux commandes pnpm ; @typescript/native fournit tsc en version 7, tandis que l’alias typescript conserve l’API JavaScript 6 nécessaire à ESLint.",
   "private": true,
