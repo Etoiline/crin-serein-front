@@ -2,7 +2,7 @@
 
 Application web React avec TypeScript de Crin Serein.
 
-Version de l'application : `0.3.0`, déclarée dans `package.json`.
+Version de l'application : `0.4.0`, déclarée dans `package.json`.
 
 [Historique des changements](CHANGELOG.md) · [Instructions agent et validation](AGENTS.md)
 

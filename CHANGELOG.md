@@ -1,5 +1,7 @@
 # Changelog
 
+## 0.4.0 - 2026-10-26
+
 - Add private horse photos with previews, replacement and removal, image-left cards, and sex-specific default portraits with a subtle pink mare background.
 - Paginate horse lists with preserved filters and navigation and keep complete lightweight horse choices across care, reminders, and expenses.
 - Open paginated care histories from annual and monthly expenses while preserving filters, periods, and detail navigation.
