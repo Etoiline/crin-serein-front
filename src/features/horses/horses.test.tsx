@@ -795,6 +795,27 @@ describe("Parcours chevaux web", () => {
     expect(api.calls.filter((call) => call.options?.method === "POST")).toHaveLength(2);
   });
 
+  it.each([
+    [409, "demo_horse_limit", "La limite de chevaux du carnet partagé est atteinte"],
+    [409, "demo_photo_limit", "Le stockage des photos de la démonstration est plein"],
+    [429, "demo_write_limited", "Trop de modifications dans la démonstration"],
+  ] as const)("explique le refus démo %s/%s et garde la saisie", async (status, code, message) => {
+    const api = server();
+    api.state.writeFailure = status;
+    api.state.writeCode = code;
+    renderApp();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Ajouter un cheval" }));
+    await user.type(screen.getByLabelText("Nom du cheval"), "Mon essai fictif");
+    await user.click(screen.getByRole("button", { name: "Ajouter ce cheval" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(message);
+    expect(alert).toHaveTextContent("Votre saisie est conservée.");
+    expect(screen.getByLabelText("Nom du cheval")).toHaveValue("Mon essai fictif");
+    expect(screen.getByRole("dialog", { name: "Ajouter un cheval" })).toHaveAttribute("open");
+    expect(api.calls.filter((call) => call.options?.method === "POST")).toHaveLength(1);
+  });
+
   it("préremplit, modifie la précision et retire les champs facultatifs", async () => {
     const api = server([horse()]);
     const client = renderApp(`/mes-chevaux/${ID}/modifier`);

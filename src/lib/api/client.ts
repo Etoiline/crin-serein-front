@@ -53,6 +53,16 @@ export class ApiError extends Error {
 const publicMessages: Record<string, string> = {
   demo_restricted:
     "Cette action est indisponible dans la démonstration. Utilisez le carnet fictif.",
+  demo_unavailable: "La démonstration est momentanément indisponible. Réessayez plus tard.",
+  demo_horse_limit:
+    "La limite de chevaux du carnet partagé est atteinte. Supprimez une fiche ou réessayez après la remise à zéro quotidienne.",
+  demo_care_limit:
+    "La limite de soins du carnet partagé est atteinte. Supprimez un soin ou réessayez après la remise à zéro quotidienne.",
+  demo_reminder_limit:
+    "La limite de rappels du carnet partagé est atteinte. Supprimez un rappel ou réessayez après la remise à zéro quotidienne.",
+  demo_photo_limit:
+    "Le stockage des photos de la démonstration est plein. Retirez une photo ou réessayez après la remise à zéro quotidienne.",
+  demo_write_limited: "Trop de modifications dans la démonstration. Patientez avant de réessayer.",
   invalid_credentials: "Adresse email ou mot de passe incorrect.",
   unauthenticated: "Votre session a expiré. Connectez-vous à nouveau.",
   admin_required: "Cet espace est réservé aux administrateurs.",

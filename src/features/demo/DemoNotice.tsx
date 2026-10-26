@@ -11,7 +11,8 @@ export function DemoNotice() {
         Ajoutez, modifiez ou supprimez des chevaux, des soins et des rappels. La démo est remise à
         zéro chaque jour à minuit (heure de Paris) : vos essais sont effacés et le carnet fictif de
         départ est rétabli. Cet espace est partagé entre les visiteurs ; utilisez uniquement des
-        informations fictives.
+        informations fictives. Le nombre d’éléments, le stockage des photos et la fréquence des
+        modifications sont limités pour garder la démo disponible.
       </p>
     </aside>
   );

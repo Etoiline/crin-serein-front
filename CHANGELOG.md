@@ -1,5 +1,6 @@
 # Changelog
 
+- Explain shared demo limits and preserve form drafts when storage or write quotas are reached.
 - Add account data exports, confirmed deletion requests, and administrative cancellation of scheduled deletion.
 - Prepare a Railway demo served through Caddy with visible notices and restricted personal account actions.
 - Open horse, care, and terms creation in accessible dialogs with preserved drafts and focus restoration.

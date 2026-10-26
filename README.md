@@ -8,6 +8,10 @@ Version de l'application : `0.4.0`, déclarée dans `package.json`.
 
 ## Démonstration Railway
 
+La branche `demo`, créée depuis `dev`, sert de source au déploiement de démonstration.
+`dev` conserve le développement commun et `main` est destinée aux versions validées
+de l'application réelle. La sélection de branche dans Railway est décrite dans le guide.
+
 La [préparation Railway et OVHcloud](../crin-serein-doc/guides/deployer-demo-railway-ovh.md)
 décrit la mise en ligne demandée sur `crinserein.etoiline.dev`. Le Dockerfile compile
 React avec pnpm puis Caddy sert le résultat et relaie `/api` sur le réseau privé.
@@ -18,6 +22,11 @@ modifier et supprimer des chevaux, des soins et des rappels. Le bandeau précise
 leurs essais sont partagés et effacés chaque jour à minuit (heure de Paris), lorsque
 le carnet fictif initial est rétabli. `API_UPSTREAM` et `API_PROXY_SECRET` restent côté serveur.
 Le guide détaille les réglages Railway et les valeurs DNS à recopier chez OVHcloud.
+
+Le bandeau indique que le carnet partagé possède des plafonds de données, de photos
+et de fréquence des écritures. Un refus de l'API explique la limite atteinte et
+conserve le brouillon du formulaire ; les lectures restent possibles. Les valeurs
+sont réglées côté API, sans seuil compilé dans le navigateur.
 
 ## Parcours prévus
 
