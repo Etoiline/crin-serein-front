@@ -1,5 +1,6 @@
 # Changelog
 
+- Paginate horse lists with preserved filters and navigation and keep complete lightweight horse choices across care, reminders, and expenses.
 - Open paginated care histories from annual and monthly expenses while preserving filters, periods, and detail navigation.
 - Paginate reminder lists and daily agendas, load bounded monthly calendars, and preserve complete counters and navigation.
 - Paginate care lists with preserved navigation and keep complete expense totals through server aggregates.

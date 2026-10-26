@@ -6,18 +6,31 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 
 import { useToast } from "../../components/toast-context";
 import type { AuthSession } from "../auth/api";
 import { SESSION_QUERY_KEY, useAuth } from "../auth/context";
-import { createHorse, deleteHorse, getHorse, listHorses, updateHorse } from "./api";
-import type { Horse, HorseInput } from "./api";
+import {
+  createHorse,
+  deleteHorse,
+  getHorse,
+  listHorseOptions,
+  listHorses,
+  updateHorse,
+} from "./api";
+import type { HorseInput } from "./api";
+import { canonicalHorseSearch } from "./search";
+import type { HorseSexFilter } from "./search";
+import { horseListReturn } from "./navigation";
 
 /** Garder toutes les données d'un carnet sous un préfixe annulable commun. */
 export const horseKeys = {
   all: (ownerId: string) => ["horses", ownerId] as const,
   list: (ownerId: string) => ["horses", ownerId, "list"] as const,
+  page: (ownerId: string, search = "", sex: HorseSexFilter = "", offset = 0) =>
+    ["horses", ownerId, "list", canonicalHorseSearch(search), sex, offset] as const,
+  options: (ownerId: string) => ["horses", ownerId, "options"] as const,
   detail: (ownerId: string, id: string) => ["horses", ownerId, "detail", id] as const,
   care: (ownerId: string, id: string) => ["horses", ownerId, "care", id] as const,
 };
@@ -26,8 +39,20 @@ export const horseKeys = {
 export function useHorses() {
   const { session } = useAuth();
   return useQuery({
-    queryKey: horseKeys.list(session?.user.id ?? ""),
-    queryFn: ({ signal }) => listHorses(signal),
+    queryKey: horseKeys.options(session?.user.id ?? ""),
+    queryFn: ({ signal }) => listHorseOptions(signal),
+    enabled: session !== null,
+    retry: false,
+    staleTime: 0,
+  });
+}
+
+/** L'historique paginé de la liste est indépendant du répertoire des sélecteurs. */
+export function useHorsePage(search: string, sex: HorseSexFilter, offset: number) {
+  const { session } = useAuth();
+  return useQuery({
+    queryKey: horseKeys.page(session?.user.id ?? "", search, sex, offset),
+    queryFn: ({ signal }) => listHorses(signal, search, sex, offset),
     enabled: session !== null,
     retry: false,
     staleTime: 0,
@@ -55,6 +80,8 @@ export function useSaveHorse(id?: string) {
   const { session } = useAuth();
   const client = useQueryClient();
   const navigate = useNavigate();
+  const location = useLocation();
+  const returnTo = id === undefined ? "/mes-chevaux" : horseListReturn(location.state);
   const toast = useToast();
   const alive = useRef(false);
   const ownerId = session?.user.id ?? "";
@@ -79,21 +106,15 @@ export function useSaveHorse(id?: string) {
       await client.cancelQueries({ queryKey: horseKeys.all(ownerId) });
       if (!isCurrent()) return;
       client.setQueryData(horseKeys.detail(ownerId, horse.id), horse);
-      client.setQueryData<Horse[]>(horseKeys.list(ownerId), (previous) =>
-        previous === undefined
-          ? undefined
-          : [...previous.filter((item) => item.id !== horse.id), horse],
-      );
-      // La liste déjà connue contient immédiatement la fiche confirmée. La marquer
-      // périmée déclenche une lecture serveur au prochain accès pour retrouver aussi
-      // son ordre et les éventuelles modifications d'un autre onglet.
-      void client.invalidateQueries({ queryKey: horseKeys.list(ownerId), refetchType: "none" });
+      // Un nom ou un sexe modifié peut déplacer toutes les pages et leurs totaux.
+      void client.resetQueries({ queryKey: horseKeys.list(ownerId) });
+      void client.resetQueries({ queryKey: horseKeys.options(ownerId) });
       toast.success(
         id === undefined
           ? "Votre cheval a été ajouté avec succès."
           : "La fiche de votre cheval a été modifiée avec succès.",
       );
-      navigate(`/mes-chevaux/${horse.id}`, { replace: true });
+      navigate(`/mes-chevaux/${horse.id}`, { replace: true, state: { returnTo } });
     },
   });
 }
@@ -103,6 +124,8 @@ export function useDeleteHorse(id: string) {
   const { session } = useAuth();
   const client = useQueryClient();
   const navigate = useNavigate();
+  const location = useLocation();
+  const returnTo = horseListReturn(location.state);
   const toast = useToast();
   const alive = useRef(false);
   const ownerId = session?.user.id ?? "";
@@ -133,12 +156,10 @@ export function useDeleteHorse(id: string) {
       client.removeQueries({ queryKey: [...horseKeys.all(ownerId), "reminders"] });
       // Les dépenses agrégées incluent aussi les soins supprimés avec ce cheval.
       client.removeQueries({ queryKey: [...horseKeys.all(ownerId), "expenses"] });
-      client.setQueryData<Horse[]>(horseKeys.list(ownerId), (previous) =>
-        previous?.filter((horse) => horse.id !== id),
-      );
-      void client.invalidateQueries({ queryKey: horseKeys.list(ownerId), refetchType: "none" });
+      void client.resetQueries({ queryKey: horseKeys.list(ownerId) });
+      void client.resetQueries({ queryKey: horseKeys.options(ownerId) });
       toast.success("Votre cheval a été supprimé.");
-      navigate("/mes-chevaux", { replace: true });
+      navigate(returnTo, { replace: true });
     },
   });
 }

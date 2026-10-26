@@ -201,8 +201,10 @@ function server(initial: CareEvent[] = []) {
     const requestedHorseDetail = state.horses.find((item) => path === `/api/horses/${item.id}`);
     if (requestedHorseDetail)
       return state.horseFailure ? failure(state.horseFailure) : Response.json(requestedHorseDetail);
-    if (path === "/api/horses")
-      return state.horsesFailure ? failure(state.horsesFailure) : Response.json(state.horses);
+    if (path === "/api/horses/options")
+      return state.horsesFailure
+        ? failure(state.horsesFailure)
+        : Response.json(state.horses.map(({ id, name }) => ({ id, name })));
     if (path === "/api/care-events") {
       const selected = url.searchParams.get("care_type_id");
       const snapshot = state.events.filter(
@@ -311,6 +313,25 @@ async function openForm(code = "marechal") {
 }
 
 describe("Onglet soins de la fiche cheval", () => {
+  it("conserve dans les sélecteurs un cheval au-delà des 25 premières fiches", async () => {
+    const choices = Array.from({ length: 55 }, (_, index) => ({
+      ...horse,
+      id: `10000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+      name: `Cheval ${index + 1}`,
+    }));
+    const last = choices[54]!;
+    const api = server([care({ horse_id: last.id })]);
+    api.state.horses = choices;
+    renderApp(`/soins/${last.id}`);
+    expect(await screen.findByRole("list", { name: "Historique des soins" })).toHaveTextContent(
+      last.name,
+    );
+    expect(screen.getByLabelText("Filtrer les soins par cheval")).toHaveValue(last.id);
+    expect(screen.getByRole("option", { name: last.name })).toBeInTheDocument();
+    expect(api.calls.some((call) => call.path === "/api/horses/options")).toBe(true);
+    expect(api.calls.some((call) => call.path === "/api/horses")).toBe(false);
+  });
+
   it("garde la période en changeant de type puis réinitialise uniquement les soins du cheval", async () => {
     server([
       care(),
@@ -651,7 +672,7 @@ describe("Page dédiée aux soins", () => {
     await user.type(screen.getByLabelText(/Notes/), "Brouillon intact");
     api.state.horsesFailure = 503;
     await act(async () => {
-      await client.invalidateQueries({ queryKey: horseKeys.list(OWNER) });
+      await client.invalidateQueries({ queryKey: horseKeys.options(OWNER) });
     });
     expect(await screen.findByRole("alert")).toHaveTextContent("indisponible");
     expect(screen.getByLabelText(/Notes/)).toHaveValue("Brouillon intact");
@@ -661,7 +682,7 @@ describe("Page dédiée aux soins", () => {
     expect(screen.getByLabelText(/Notes/)).toHaveValue("Brouillon intact");
     api.state.horsesFailure = 403;
     await act(async () => {
-      await client.invalidateQueries({ queryKey: horseKeys.list(OWNER) });
+      await client.invalidateQueries({ queryKey: horseKeys.options(OWNER) });
     });
     expect(await screen.findByRole("alert")).toHaveTextContent("Vous n’avez pas accès à ce carnet");
     expect(screen.queryByText("Note privée")).not.toBeInTheDocument();
@@ -674,7 +695,7 @@ describe("Page dédiée aux soins", () => {
     renderApp(path);
     expect(await screen.findByRole("heading", { name: "Bienvenue." })).toBeInTheDocument();
     expect(screen.getByTestId("care-route")).toHaveTextContent("/connexion");
-    expect(api.calls.some((call) => call.path.startsWith("/api/horses"))).toBe(false);
+    expect(api.calls.some((call) => call.path.startsWith("/api/horses/options"))).toBe(false);
   });
 });
 
@@ -928,7 +949,7 @@ describe("Détail d’un soin", () => {
     api.state.session = null;
     renderApp(`/soins/${HORSE}/${CARE}`);
     expect(await screen.findByRole("heading", { name: "Bienvenue." })).toBeInTheDocument();
-    expect(api.calls.some((call) => call.path.startsWith("/api/horses"))).toBe(false);
+    expect(api.calls.some((call) => call.path.startsWith("/api/horses/options"))).toBe(false);
   });
 });
 

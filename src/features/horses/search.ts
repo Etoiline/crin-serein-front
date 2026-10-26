@@ -1,8 +1,9 @@
 /**
- * Filtrer le carnet complet en mémoire sans modifier le cache partagé des chevaux.
+ * Préparer la recherche et vérifier la cohérence des pages reçues du serveur.
  * Chaque mot peut correspondre au nom, à la race ou aux notes, sans casse ni accents.
  */
 import type { Horse, HorseSex } from "./api";
+import { useEffect, useState } from "react";
 
 export type HorseSexFilter = HorseSex | "unknown" | "";
 
@@ -33,4 +34,22 @@ export function filterHorses(horses: Horse[], search: string, sex: HorseSexFilte
     const fields = [horse.name, horse.breed, horse.notes].map((text) => foldedText(text ?? ""));
     return words.every((word) => fields.some((field) => field.includes(word)));
   });
+}
+
+/** Canoniser les espaces sans modifier les mots conservés dans l'adresse. */
+export function canonicalHorseSearch(value: string): string {
+  return value.trim().replace(/\s+/gu, " ");
+}
+
+/** Lire immédiatement un lien partagé, puis attendre une pause de saisie de 300 ms. */
+export function useSettledHorseSearch(value: string) {
+  const canonical = canonicalHorseSearch(value);
+  const [settled, setSettled] = useState(canonical);
+  useEffect(() => {
+    if (canonical === settled) return;
+    const timer = window.setTimeout(() => setSettled(canonical), 300);
+    return () => window.clearTimeout(timer);
+  }, [canonical, settled]);
+  const search = canonical ? settled : "";
+  return { search, pending: canonical !== search };
 }

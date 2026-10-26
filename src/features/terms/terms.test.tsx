@@ -100,7 +100,13 @@ function server(initial: AuthSession | null = SESSION) {
           state.session = { ...state.session!, terms_acceptance_required: true };
           return Response.json({ error: { code: "terms_acceptance_required" } }, { status: 403 });
         }
-        return Response.json([]);
+        return Response.json({
+          items: [],
+          total: 0,
+          all_total: 0,
+          offset: Number(url.searchParams.get("offset")),
+          limit: 25,
+        });
       }
       if (path === "/admin/terms" && method === "GET")
         return Response.json({

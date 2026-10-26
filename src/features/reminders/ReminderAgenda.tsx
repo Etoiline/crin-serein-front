@@ -3,7 +3,7 @@ import { useState } from "react";
 
 import { ApiError } from "../../lib/api/client";
 import type { CareType } from "../care/api";
-import type { Horse } from "../horses/api";
+import type { HorseOption } from "../horses/api";
 import { REMINDERS_PAGE_SIZE } from "./api";
 import type { CareReminder } from "./api";
 import { useReminders } from "./queries";
@@ -25,7 +25,7 @@ export function ReminderAgenda({
   typeId: string;
   dueDate?: string;
   undated?: boolean;
-  horses: Horse[];
+  horses: HorseOption[];
   types: CareType[];
   fixedHorse: boolean;
   disabled: boolean;

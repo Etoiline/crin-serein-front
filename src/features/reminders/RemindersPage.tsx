@@ -4,7 +4,7 @@
  * Un ajout unique ouvre le choix du mode en modale ; les refus masquent cache et brouillon.
  */
 import { useEffect, useId, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useLocation, useSearchParams } from "react-router";
 
 import { ApiError } from "../../lib/api/client";
 import { useCareTypes } from "../care/queries";
@@ -28,6 +28,7 @@ const isInaccessible = (error: Error | null) =>
 /** Garder la consultation filtrée et le contexte des formulaires en modale. */
 export function RemindersPage({ horse }: { horse?: Horse }) {
   const [search, setSearch] = useSearchParams();
+  const location = useLocation();
   const horseId = horse?.id ?? search.get("cheval") ?? "",
     typeId = search.get(horse ? "rappel_type" : "type") ?? "";
   const viewKey = horse ? "rappel_vue" : "vue";
@@ -83,13 +84,16 @@ export function RemindersPage({ horse }: { horse?: Horse }) {
 
   function changeFilters(nextHorse: string, nextType: string) {
     if (horse) {
-      setSearch((previous) => {
-        const params = new URLSearchParams(previous);
-        params.delete(pageKey);
-        if (nextType) params.set("rappel_type", nextType);
-        else params.delete("rappel_type");
-        return params;
-      });
+      setSearch(
+        (previous) => {
+          const params = new URLSearchParams(previous);
+          params.delete(pageKey);
+          if (nextType) params.set("rappel_type", nextType);
+          else params.delete("rappel_type");
+          return params;
+        },
+        { state: location.state },
+      );
       return;
     }
     const params = new URLSearchParams(search);
@@ -98,7 +102,7 @@ export function RemindersPage({ horse }: { horse?: Horse }) {
     else params.delete("cheval");
     if (nextType) params.set("type", nextType);
     else params.delete("type");
-    setSearch(params);
+    setSearch(params, { state: location.state });
   }
   function changePage(nextPage: number, replace = false) {
     setSearch(
@@ -108,17 +112,20 @@ export function RemindersPage({ horse }: { horse?: Horse }) {
         else params.delete(pageKey);
         return params;
       },
-      { replace },
+      { replace, state: location.state },
     );
   }
   function changeCalendar(nextView: boolean, nextMonth = month) {
-    setSearch((previous) => {
-      const params = new URLSearchParams(previous);
-      if (nextView) params.set(viewKey, "calendrier");
-      else params.delete(viewKey);
-      params.set(monthKey, nextMonth);
-      return params;
-    });
+    setSearch(
+      (previous) => {
+        const params = new URLSearchParams(previous);
+        if (nextView) params.set(viewKey, "calendrier");
+        else params.delete(viewKey);
+        params.set(monthKey, nextMonth);
+        return params;
+      },
+      { state: location.state },
+    );
   }
   const viewSwitch = (
     <div className="reminders-view-switch" role="group" aria-label="Affichage des rappels">

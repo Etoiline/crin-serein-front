@@ -2,7 +2,7 @@
 import { useId, useRef, useState } from "react";
 
 import type { CareType } from "../care/api";
-import type { Horse } from "../horses/api";
+import type { HorseOption } from "../horses/api";
 import type { CareReminder, ReminderCalendarData } from "./api";
 import {
   adjacentCalendarMonth,
@@ -32,7 +32,7 @@ export function ReminderCalendar({
   data: ReminderCalendarData | undefined;
   horseId: string;
   typeId: string;
-  horses: Horse[];
+  horses: HorseOption[];
   types: CareType[];
   month: string;
   onMonthChange: (month: string) => void;

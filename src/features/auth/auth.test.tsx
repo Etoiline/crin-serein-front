@@ -91,7 +91,8 @@ function server(initial: AuthSession | null = null) {
         { message: "Message public" },
         { status: path.endsWith("request") || path.endsWith("register") ? 202 : 200 },
       );
-    if (path === "/api/horses") return Response.json([]);
+    if (path === "/api/horses")
+      return Response.json({ items: [], total: 0, all_total: 0, offset: 0, limit: 25 });
     return Response.json({ status: "ready", database: "ok" });
   });
   vi.stubGlobal("fetch", fetchMock);

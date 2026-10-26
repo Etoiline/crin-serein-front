@@ -64,6 +64,14 @@ Le composant et ses styles sont regroupés dans `src/features/welcome/`.
 ### Carnet privé
 
 **Mes chevaux** propose une liste privée, l'ajout, la fiche, sa modification et sa suppression.
+La pagination charge 25 fiches et affiche les commandes
+**Précédent / Suivant**, la page et le total filtré. Recherche et sexe sont appliqués
+côté serveur ; la saisie attend une pause de 300 ms et masque l'ancien résultat.
+`q`, `sexe` et `page` conservent la consultation au retour d'une fiche ou d'une
+modification. Changer les filtres revient à la première page ; supprimer la seule
+fiche d'une dernière page rejoint la précédente. Les sélecteurs de soins, rappels
+et dépenses gardent tous les chevaux via `/horses/options`, avec seulement leurs
+identifiants et noms. Cette adaptation, demandée le 25 octobre 2026, est validée le 26 octobre 2026.
 Le bouton **Supprimer le cheval** ouvre une confirmation nommée avec **Annuler** au focus.
 La suppression est définitive ; son succès ramène au carnet avec une notification.
 La confirmation précise également que tout l'historique de soins sera supprimé

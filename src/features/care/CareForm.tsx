@@ -8,7 +8,7 @@ import type { FormEvent } from "react";
 
 import { ApiError } from "../../lib/api/client";
 import { isCalendarDate, textLength } from "../horses/api";
-import type { Horse } from "../horses/api";
+import type { HorseOption } from "../horses/api";
 import type { CareEvent, CareInput, CareType } from "./api";
 import { useSaveCareEvent } from "./queries";
 
@@ -98,7 +98,7 @@ export function CareForm({
   fixedHorse = false,
 }: {
   horseId: string;
-  horses: Horse[];
+  horses: HorseOption[];
   types: CareType[];
   care?: CareEvent | undefined;
   onCancel: () => void;

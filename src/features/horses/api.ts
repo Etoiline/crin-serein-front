@@ -5,6 +5,8 @@
  * serveur et n'appartient jamais aux données envoyées par un formulaire.
  */
 import { ApiError, deleteApiJson, getApiJson, postApiJson, putApiJson } from "../../lib/api/client";
+import { filterHorses } from "./search";
+import type { HorseSexFilter } from "./search";
 
 export type HorseSex = "mare" | "gelding" | "stallion";
 
@@ -24,6 +26,20 @@ export interface Horse extends HorseInput {
   created_at: string;
   updated_at: string;
 }
+
+/** Les sélecteurs n'ont besoin que du nom et de l'identité de tous les chevaux. */
+export type HorseOption = Pick<Horse, "id" | "name">;
+
+/** Garder les deux compteurs complets indépendants des seules fiches affichées. */
+export interface HorsePage {
+  items: Horse[];
+  total: number;
+  all_total: number;
+  offset: number;
+  limit: number;
+}
+
+export const HORSE_PAGE_SIZE = 25;
 
 export const SEX_LABELS: Record<HorseSex, string> = {
   mare: "Jument",
@@ -91,12 +107,64 @@ export function parseHorse(value: unknown): Horse {
 }
 
 /** Relayer l'annulation avant de restituer une liste provenant du compte courant. */
-export async function listHorses(signal?: AbortSignal): Promise<Horse[]> {
-  const result = await getApiJson("/horses", signal);
+export async function listHorses(
+  signal?: AbortSignal,
+  search = "",
+  sex: HorseSexFilter = "",
+  offset = 0,
+): Promise<HorsePage> {
+  const params = new URLSearchParams({ offset: String(offset), limit: String(HORSE_PAGE_SIZE) });
+  if (search) params.set("q", search);
+  if (sex) params.set("sex", sex);
+  const result = await getApiJson("/horses?" + params.toString(), signal);
   signal?.throwIfAborted();
-  if (!Array.isArray(result))
-    throw new ApiError("Le service Crin Serein a renvoyé une réponse inattendue.");
-  return result.map(parseHorse);
+  const unexpected = () => new ApiError("Le service Crin Serein a renvoyé une réponse inattendue.");
+  if (typeof result !== "object" || result === null) throw unexpected();
+  const data = result as Record<string, unknown>;
+  if (
+    !Array.isArray(data.items) ||
+    !Number.isSafeInteger(data.total) ||
+    typeof data.total !== "number" ||
+    data.total < 0 ||
+    typeof data.all_total !== "number" ||
+    !Number.isSafeInteger(data.all_total) ||
+    data.all_total < data.total ||
+    data.offset !== offset ||
+    data.limit !== HORSE_PAGE_SIZE ||
+    data.items.length > HORSE_PAGE_SIZE ||
+    (data.items.length > 0 && offset + data.items.length > data.total)
+  )
+    throw unexpected();
+  const items = data.items.map(parseHorse);
+  if (
+    new Set(items.map((horse) => horse.id)).size !== items.length ||
+    filterHorses(items, search, sex).length !== items.length
+  )
+    throw unexpected();
+  return { items, total: data.total, all_total: data.all_total, offset, limit: HORSE_PAGE_SIZE };
+}
+
+/** Charger les choix complets sans télécharger dates, race ou notes des fiches. */
+export async function listHorseOptions(signal?: AbortSignal): Promise<HorseOption[]> {
+  const result = await getApiJson("/horses/options", signal);
+  signal?.throwIfAborted();
+  const unexpected = () => new ApiError("Le service Crin Serein a renvoyé une réponse inattendue.");
+  if (!Array.isArray(result)) throw unexpected();
+  const options = result.map((value: unknown): HorseOption => {
+    if (typeof value !== "object" || value === null) throw unexpected();
+    const item = value as Record<string, unknown>;
+    if (
+      typeof item.id !== "string" ||
+      !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(item.id) ||
+      typeof item.name !== "string" ||
+      !item.name.trim() ||
+      textLength(item.name) > 100
+    )
+      throw unexpected();
+    return { id: item.id, name: item.name };
+  });
+  if (new Set(options.map((item) => item.id)).size !== options.length) throw unexpected();
+  return options;
 }
 
 /** Encoder l'identifiant de l'URL ; l'API vérifie indépendamment sa propriété. */

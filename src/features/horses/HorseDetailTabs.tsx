@@ -5,7 +5,7 @@
  */
 import { useId, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useLocation, useSearchParams } from "react-router";
 
 import { CareSection } from "../care/CareSection";
 import { RemindersPage } from "../reminders/RemindersPage";
@@ -15,8 +15,17 @@ type Tab = "informations" | "soins" | "rappels";
 const TABS: Tab[] = ["informations", "soins", "rappels"];
 
 /** Garder le cheval fixe et rendre les trois panneaux accessibles au clavier. */
-export function HorseDetailTabs({ horse, children }: { horse: Horse; children: ReactNode }) {
+export function HorseDetailTabs({
+  horse,
+  children,
+  returnTo = "/mes-chevaux",
+}: {
+  horse: Horse;
+  children: ReactNode;
+  returnTo?: string;
+}) {
   const [params, setParams] = useSearchParams();
+  const location = useLocation();
   const tabParam = params.get("onglet");
   const active: Tab = tabParam === "soins" || tabParam === "rappels" ? tabParam : "informations";
   const [careOpened, setCareOpened] = useState(active === "soins");
@@ -28,12 +37,15 @@ export function HorseDetailTabs({ horse, children }: { horse: Horse; children: R
   function selectTab(tab: Tab) {
     if (tab === "soins") setCareOpened(true);
     if (tab === "rappels") setRemindersOpened(true);
-    setParams((previous) => {
-      const next = new URLSearchParams(previous);
-      if (tab !== "informations") next.set("onglet", tab);
-      else next.delete("onglet");
-      return next;
-    });
+    setParams(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        if (tab !== "informations") next.set("onglet", tab);
+        else next.delete("onglet");
+        return next;
+      },
+      { state: location.state },
+    );
   }
 
   /** Les flèches activent l'onglet voisin ; Début et Fin ouvrent les extrémités. */
@@ -61,7 +73,11 @@ export function HorseDetailTabs({ horse, children }: { horse: Horse; children: R
         <h1 id="horse-detail-title">{horse.name}</h1>
         <div ref={setActionContainer}>
           {active === "informations" && (
-            <Link className="primary-button" to={`/mes-chevaux/${horse.id}/modifier`}>
+            <Link
+              className="primary-button"
+              to={`/mes-chevaux/${horse.id}/modifier`}
+              state={{ returnTo }}
+            >
               Modifier la fiche
             </Link>
           )}
@@ -117,19 +133,22 @@ export function HorseDetailTabs({ horse, children }: { horse: Horse; children: R
               search={params.get("q") ?? ""}
               onFiltersChange={(_horseId, typeId, search, options) => {
                 // Une confirmation tardive ne doit pas rouvrir un onglet quitté.
-                setParams((previous) => {
-                  const next = new URLSearchParams(previous);
-                  next.delete("page");
-                  if (options?.clearPeriod) {
-                    next.delete("annee");
-                    next.delete("mois");
-                  }
-                  if (typeId) next.set("type", typeId);
-                  else next.delete("type");
-                  if (search) next.set("q", search);
-                  else next.delete("q");
-                  return next;
-                }, options);
+                setParams(
+                  (previous) => {
+                    const next = new URLSearchParams(previous);
+                    next.delete("page");
+                    if (options?.clearPeriod) {
+                      next.delete("annee");
+                      next.delete("mois");
+                    }
+                    if (typeId) next.set("type", typeId);
+                    else next.delete("type");
+                    if (search) next.set("q", search);
+                    else next.delete("q");
+                    return next;
+                  },
+                  { ...options, state: location.state },
+                );
               }}
             />
             <p className="horse-care-link">

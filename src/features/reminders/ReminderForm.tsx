@@ -10,7 +10,7 @@ import { ApiError } from "../../lib/api/client";
 import { careDateLabel } from "../care/api";
 import type { CareType } from "../care/api";
 import { isCalendarDate } from "../horses/api";
-import type { Horse } from "../horses/api";
+import type { HorseOption } from "../horses/api";
 import { ALL_HORSES, FREQUENCY_UNITS, frequencyUnitLabel } from "./api";
 import type { CareReminder, FrequencyUnit, GeneralReminder } from "./api";
 import { useDeleteReminder, useReminderPreview, useSaveReminder } from "./queries";
@@ -41,7 +41,7 @@ export function ReminderForm({
 }: {
   horseId: string;
   typeId: string;
-  horses: Horse[];
+  horses: HorseOption[];
   types: CareType[];
   onCancel: () => void;
   onSaved: (saved: CareReminder[]) => void;

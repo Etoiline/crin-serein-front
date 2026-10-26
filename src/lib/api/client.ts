@@ -131,6 +131,7 @@ export async function requestApiJson(
       const data: unknown =
         path.startsWith("/auth/") ||
         path === "/horses" ||
+        path.startsWith("/horses?") ||
         path === "/care-types" ||
         path.startsWith("/care-events") ||
         path.startsWith("/admin/") ||

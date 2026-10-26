@@ -5,19 +5,20 @@
  * cache. Les champs non renseignés sont explicitement identifiés sans données fictives.
  * La liste combine recherche textuelle et sexe dans l'adresse, sur le carnet complet.
  */
-import { useId, useRef } from "react";
-import { Link, useParams, useSearchParams } from "react-router";
+import { useEffect, useId, useRef } from "react";
+import { Link, useLocation, useParams, useSearchParams } from "react-router";
 
 import { ApiError } from "../../lib/api/client";
 import { horseAgeLabel } from "./age";
-import { SEX_LABELS } from "./api";
+import { HORSE_PAGE_SIZE, SEX_LABELS } from "./api";
 import type { Horse } from "./api";
 import { HorseDeleteAction } from "./HorseDeleteAction";
 import { HorseDetailTabs } from "./HorseDetailTabs";
 import { HorseForm } from "./HorseForm";
-import { useHorse, useHorses } from "./queries";
-import { filterHorses, parseHorseSexFilter } from "./search";
+import { useHorse, useHorsePage } from "./queries";
+import { parseHorseSexFilter, useSettledHorseSearch } from "./search";
 import type { HorseSexFilter } from "./search";
+import { horseListReturn } from "./navigation";
 import "./horses.css";
 
 /** Afficher une date calendaire sans changement de jour lié au fuseau du navigateur. */
@@ -51,19 +52,56 @@ function LoadError({ error, retry }: { error: Error; retry: () => void }) {
 
 /** Filtrer la liste réelle sans réduire le carnet utilisé par les soins et les rappels. */
 export function HorseListPage() {
-  const query = useHorses();
   const [params, setParams] = useSearchParams();
+  const location = useLocation();
   const search = params.get("q") ?? "";
   const sex = parseHorseSexFilter(params.get("sexe"));
   const filtered = !!search || params.has("sexe");
   const prefix = `horse-filters-${useId()}`;
   const searchInput = useRef<HTMLInputElement>(null);
-  const horses = filterHorses(query.data ?? [], search, sex);
+  const settledSearch = useSettledHorseSearch(search);
+  const pageValue = params.get("page") ?? "1";
+  const pageNumber = Number(pageValue);
+  const page =
+    /^[1-9]\d*$/.test(pageValue) &&
+    Number.isSafeInteger(pageNumber) &&
+    (pageNumber - 1) * HORSE_PAGE_SIZE <= 2_147_483_647
+      ? pageNumber - 1
+      : 0;
+  const query = useHorsePage(settledSearch.search, sex, page * HORSE_PAGE_SIZE);
+  const horses = query.data?.items ?? [];
+  const total = query.data?.total ?? 0;
+  const lastPage = Math.max(0, Math.ceil(total / HORSE_PAGE_SIZE) - 1);
+  function changePage(nextPage: number, replace = false) {
+    setParams(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        if (nextPage > 0) next.set("page", String(nextPage + 1));
+        else next.delete("page");
+        return next;
+      },
+      { replace },
+    );
+  }
+  // Revenir à la dernière page existante lorsqu'une suppression ou une URL dépasse le total.
+  useEffect(() => {
+    if (settledSearch.pending || query.isError || !query.data || page <= lastPage) return;
+    setParams(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        if (lastPage > 0) next.set("page", String(lastPage + 1));
+        else next.delete("page");
+        return next;
+      },
+      { replace: true },
+    );
+  }, [settledSearch.pending, query.isError, query.data, page, lastPage, setParams]);
 
   function changeFilters(nextSearch: string, nextSex: HorseSexFilter) {
     setParams(
       (previous) => {
         const next = new URLSearchParams(previous);
+        next.delete("page");
         if (nextSearch) next.set("q", nextSearch);
         else next.delete("q");
         if (nextSex) next.set("sexe", nextSex);
@@ -136,15 +174,14 @@ export function HorseListPage() {
           Réinitialiser les filtres
         </button>
       </div>
-      {!query.isPending && !query.isError && query.data.length > 0 && (
+      {!settledSearch.pending && !query.isPending && !query.isError && query.data.all_total > 0 && (
         <p className="horse-result-count" role="status">
-          {horses.length} {horses.length === 1 ? "cheval affiché" : "chevaux affichés"} sur{" "}
-          {query.data.length}
+          {total} {total === 1 ? "cheval trouvé" : "chevaux trouvés"} sur {query.data.all_total}
         </p>
       )}
-      {query.isPending ? (
+      {settledSearch.pending || query.isPending ? (
         <p className="page-status" role="status">
-          Chargement de vos chevaux…
+          {settledSearch.pending ? "Recherche des chevaux…" : "Chargement de vos chevaux…"}
         </p>
       ) : query.isError ? (
         <LoadError
@@ -153,7 +190,7 @@ export function HorseListPage() {
             void query.refetch();
           }}
         />
-      ) : query.data.length === 0 ? (
+      ) : query.data.all_total === 0 ? (
         <div className="horse-empty">
           <h2>Votre carnet attend son premier cheval.</h2>
           <p>Ajoutez son nom ; vous pourrez compléter sa fiche à votre rythme.</p>
@@ -170,7 +207,12 @@ export function HorseListPage() {
             return (
               <li key={horse.id} className="horse-card">
                 <h2>
-                  <Link to={`/mes-chevaux/${horse.id}`}>{horse.name}</Link>
+                  <Link
+                    to={`/mes-chevaux/${horse.id}`}
+                    state={{ returnTo: location.pathname + location.search }}
+                  >
+                    {horse.name}
+                  </Link>
                 </h2>
                 <p>
                   {horse.sex ? SEX_LABELS[horse.sex] : "Sexe non renseigné"} ·{" "}
@@ -185,6 +227,32 @@ export function HorseListPage() {
           })}
         </ul>
       )}
+      {!settledSearch.pending &&
+        !query.isError &&
+        query.data &&
+        (total > HORSE_PAGE_SIZE || page > 0) && (
+          <nav className="horse-pagination" aria-label="Pagination des chevaux">
+            <button
+              className="horse-filter-reset"
+              type="button"
+              disabled={page === 0 || query.isFetching}
+              onClick={() => changePage(page - 1)}
+            >
+              Précédent
+            </button>
+            <span role="status">
+              Page {page + 1} sur {lastPage + 1} · {total} {total === 1 ? "cheval" : "chevaux"}
+            </span>
+            <button
+              className="horse-filter-reset"
+              type="button"
+              disabled={page >= lastPage || query.isFetching}
+              onClick={() => changePage(page + 1)}
+            >
+              Suivant
+            </button>
+          </nav>
+        )}
       {query.isFetching && !query.isPending && (
         <p className="field-help" role="status">
           Actualisation du carnet…
@@ -214,13 +282,14 @@ export function HorseCreatePage() {
 export function HorseDetailPage() {
   const { horseId = "" } = useParams();
   const query = useHorse(horseId);
+  const back = horseListReturn(useLocation().state);
   // Une panne temporaire conserve les panneaux et leur brouillon ; un refus
   // d'accès masque toujours la fiche et les soins déjà présents en cache.
   const inaccessible =
     query.error instanceof ApiError && [401, 403, 404, 422].includes(query.error.status ?? 0);
   return (
     <section className="horse-page" aria-labelledby="horse-detail-title">
-      <Link className="horse-back" to="/mes-chevaux">
+      <Link className="horse-back" to={back}>
         ← Mes chevaux
       </Link>
       {query.isPending ? (
@@ -249,7 +318,7 @@ export function HorseDetailPage() {
           )}
           {query.data !== undefined && (
             <>
-              <HorseDetailTabs key={query.data.id} horse={query.data}>
+              <HorseDetailTabs key={query.data.id} horse={query.data} returnTo={back}>
                 <dl className="horse-details">
                   <div>
                     <dt>Naissance</dt>
@@ -287,13 +356,14 @@ export function HorseDetailPage() {
 export function HorseEditPage() {
   const { horseId = "" } = useParams();
   const query = useHorse(horseId);
+  const returnTo = horseListReturn(useLocation().state);
   // Une panne de relecture ne doit pas démonter le brouillon déjà ouvert. Un refus
   // d'accès reste distinct : la fiche et son formulaire doivent alors disparaître.
   const inaccessible =
     query.error instanceof ApiError && [401, 403, 404, 422].includes(query.error.status ?? 0);
   return (
     <section className="horse-page horse-editor" aria-labelledby="horse-edit-title">
-      <Link className="horse-back" to={`/mes-chevaux/${horseId}`}>
+      <Link className="horse-back" to={`/mes-chevaux/${horseId}`} state={{ returnTo }}>
         ← Retour à la fiche
       </Link>
       <h1 id="horse-edit-title">Modifier la fiche</h1>

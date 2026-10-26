@@ -160,7 +160,8 @@ function server(initial: CareReminder[] = []) {
       return new Response(null, { status: 204 });
     }
     if (state.failures[path]) return failure(state.failures[path]!);
-    if (path === "/api/horses") return Response.json(state.horses);
+    if (path === "/api/horses/options")
+      return Response.json(state.horses.map(({ id, name }) => ({ id, name })));
     const horseDetail = state.horses.find((horse) => path === `/api/horses/${horse.id}`);
     if (horseDetail) return Response.json(horseDetail);
     if (path === "/api/care-reminders/general") return Response.json(state.general);
@@ -1848,15 +1849,15 @@ describe("Rappels de soins", () => {
     const user = await openForm();
     const dialog = screen.getByRole("dialog", { name: "Ajouter un rappel" });
     await fillForm(user);
-    api.state.failures["/api/horses"] = 503;
+    api.state.failures["/api/horses/options"] = 503;
     await act(async () => {
-      await client.invalidateQueries({ queryKey: ["horses", OWNER, "list"] });
+      await client.invalidateQueries({ queryKey: ["horses", OWNER, "options"] });
     });
     await screen.findByRole("alert");
     expect(screen.getByLabelText("Date du prochain soin")).toHaveValue("2099-12-31");
-    api.state.failures["/api/horses"] = 403;
+    api.state.failures["/api/horses/options"] = 403;
     await act(async () => {
-      await client.invalidateQueries({ queryKey: ["horses", OWNER, "list"] });
+      await client.invalidateQueries({ queryKey: ["horses", OWNER, "options"] });
     });
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Vous n’avez pas accès à ces rappels.",

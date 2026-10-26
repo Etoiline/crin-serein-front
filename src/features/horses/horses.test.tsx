@@ -16,9 +16,10 @@ import { ApiError, SESSION_EXPIRED_EVENT } from "../../lib/api/client";
 import type { AuthSession } from "../auth/api";
 import { AuthProvider } from "../auth/AuthProvider";
 import { reminderKeys } from "../reminders/queries";
-import { parseHorse } from "./api";
-import type { Horse } from "./api";
+import { HORSE_PAGE_SIZE, listHorses, listHorseOptions, parseHorse } from "./api";
+import type { Horse, HorsePage } from "./api";
 import { horseKeys } from "./queries";
+import { filterHorses, parseHorseSexFilter } from "./search";
 
 const OWNER = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
@@ -73,6 +74,22 @@ function horse(overrides: Partial<Horse> = {}): Horse {
   };
 }
 
+/** Représenter le contrat paginé avec l'ordre stable du serveur fictif. */
+function horsePage(horses: Horse[], search = "", sex = "", offset = 0): HorsePage {
+  const selected = filterHorses(horses, search, parseHorseSexFilter(sex)).sort((left, right) => {
+    const a = left.name.toLowerCase(),
+      b = right.name.toLowerCase();
+    return a < b ? -1 : a > b ? 1 : left.id < right.id ? -1 : left.id > right.id ? 1 : 0;
+  });
+  return {
+    items: selected.slice(offset, offset + HORSE_PAGE_SIZE),
+    total: selected.length,
+    all_total: horses.length,
+    offset,
+    limit: HORSE_PAGE_SIZE,
+  };
+}
+
 /** Résoudre explicitement une réponse réseau pour observer l'état avant confirmation. */
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -94,11 +111,11 @@ function server(initial: Horse[] = [], signedIn = true) {
     writeGate: null as Promise<void> | null,
     listGate: null as Promise<void> | null,
   };
-  const calls: Array<{ path: string; options: RequestInit | undefined }> = [];
+  const calls: Array<{ path: string; search: string; options: RequestInit | undefined }> = [];
   const fetchMock = vi.fn<typeof fetch>(async (input, options) => {
     const url = new URL(String(input), "http://localhost");
     const path = url.pathname;
-    calls.push({ path, options });
+    calls.push({ path, search: url.search, options });
     if (path === "/api/auth/me")
       return state.session
         ? Response.json(state.session)
@@ -118,7 +135,15 @@ function server(initial: Horse[] = [], signedIn = true) {
       state.session = null;
       return new Response(null, { status: 204 });
     }
-    if (path === "/api/horses" && options?.method === "GET") {
+    if ((path === "/api/horses" || path === "/api/horses/options") && options?.method === "GET") {
+      const snapshot = path.endsWith("/options")
+        ? state.horses.map(({ id, name }) => ({ id, name }))
+        : horsePage(
+            state.horses,
+            url.searchParams.get("q") ?? "",
+            url.searchParams.get("sex") ?? "",
+            Number(url.searchParams.get("offset")),
+          );
       await state.listGate;
       if (state.readFailure)
         return Response.json(
@@ -127,7 +152,7 @@ function server(initial: Horse[] = [], signedIn = true) {
           },
           { status: state.readFailure },
         );
-      return Response.json(state.horses);
+      return Response.json(snapshot);
     }
     if (path.startsWith("/api/horses")) {
       if (options?.method === "GET") {
@@ -165,12 +190,15 @@ function server(initial: Horse[] = [], signedIn = true) {
         return new Response(null, { status: 204 });
       }
       const input = JSON.parse(String(options?.body)) as Partial<Horse>;
+      const targetId = options?.method === "PUT" ? path.split("/").at(-1)! : ID;
       const saved = horse({
+        ...state.horses.find((item) => item.id === targetId),
         ...input,
+        id: targetId,
         name: `${input.name} confirmé`,
         updated_at: "2026-10-09T10:05:00Z",
       });
-      state.horses = [saved];
+      state.horses = [...state.horses.filter((item) => item.id !== saved.id), saved];
       return Response.json(saved, { status: options?.method === "POST" ? 201 : 200 });
     }
     throw new Error(`Route de test inattendue : ${path}`);
@@ -207,6 +235,48 @@ function renderApp(path = "/mes-chevaux") {
 }
 
 describe("Contrats chevaux", () => {
+  it("transmet les filtres et le décalage et garde les compteurs complets", async () => {
+    const data = { items: [horse()], total: 26, all_total: 55, offset: 25, limit: 25 };
+    const fetchMock = vi.fn().mockResolvedValue(Response.json(data));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(listHorses(undefined, "Serein", "gelding", 25)).resolves.toEqual(data);
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      "/api/horses?offset=25&limit=25&q=Serein&sex=gelding",
+    );
+  });
+
+  it.each([
+    { total: -1 },
+    { all_total: 0 },
+    { offset: 2 },
+    { limit: 100 },
+    { items: [horse(), horse()] },
+  ])("refuse une page incohérente : %o", async (change) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(Response.json({ ...horsePage([horse()]), ...change })),
+    );
+    await expect(listHorses()).rejects.toThrow(ApiError);
+  });
+
+  it("refuse des lignes hors filtre et des choix partiels ou en double", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(horsePage([horse()]))));
+    await expect(listHorses(undefined, "", "mare")).rejects.toThrow(ApiError);
+    await expect(listHorses(undefined, "Aurore")).rejects.toThrow(ApiError);
+    for (const options of [
+      [{ id: ID }],
+      [
+        { id: ID, name: "Serein" },
+        { id: ID, name: "Autre" },
+      ],
+    ]) {
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(options)));
+      await expect(listHorseOptions()).rejects.toThrow(ApiError);
+    }
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json([horse()])));
+    await expect(listHorseOptions()).resolves.toEqual([{ id: ID, name: "Serein" }]);
+  });
+
   it("rejette une fiche partielle, un calendrier impossible et deux précisions", () => {
     expect(() => parseHorse({ name: "Serein" })).toThrow(ApiError);
     expect(() => parseHorse(horse({ birth_date: "2015-02-30", birth_year: null }))).toThrow(
@@ -259,8 +329,9 @@ describe("Recherche et filtres des chevaux", () => {
         .map((link) => link.textContent),
     ).toEqual([name]);
     expect(screen.getByLabelText("Rechercher un cheval")).toHaveValue(search);
-    expect(screen.getByRole("status")).toHaveTextContent("1 cheval affiché sur 4");
-    expect(client.getQueryData(horseKeys.list(OWNER))).toEqual(horses);
+    expect(screen.getByRole("status")).toHaveTextContent("1 cheval trouvé sur 4");
+    expect(client.getQueryData<HorsePage>(horseKeys.page(OWNER, search))?.total).toBe(1);
+    expect(client.getQueryData<HorsePage>(horseKeys.page(OWNER, search))?.all_total).toBe(4);
   });
 
   it("combine les critères, efface seulement la recherche puis réinitialise les filtres", async () => {
@@ -272,10 +343,10 @@ describe("Recherche et filtres des chevaux", () => {
     await user.type(screen.getByLabelText("Rechercher un cheval"), "exterieur");
     expect(screen.queryByRole("list", { name: "Chevaux" })).not.toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { name: "Aucun cheval ne correspond à ces filtres." }),
+      await screen.findByRole("heading", { name: "Aucun cheval ne correspond à ces filtres." }),
     ).toBeInTheDocument();
     expect(screen.queryByText("Votre carnet attend son premier cheval.")).not.toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("0 chevaux affichés sur 4");
+    expect(screen.getByRole("status")).toHaveTextContent("0 chevaux trouvés sur 4");
     expect(screen.getByTestId("route")).toHaveTextContent("sexe=mare");
     expect(screen.getByTestId("route")).toHaveTextContent("q=exterieur");
 
@@ -295,8 +366,8 @@ describe("Recherche et filtres des chevaux", () => {
     );
     expect(screen.getByRole("button", { name: "Réinitialiser les filtres" })).toBeDisabled();
     expect(screen.getByTestId("route")).toHaveTextContent(/^\/mes-chevaux$/);
-    expect(client.getQueryData(horseKeys.list(OWNER))).toEqual(horses);
-    expect(api.calls.filter((call) => call.path === "/api/horses")).toHaveLength(1);
+    expect(client.getQueryData(horseKeys.page(OWNER))).toEqual(horsePage(horses));
+    expect(api.calls.filter((call) => call.path === "/api/horses").length).toBeGreaterThan(1);
   });
 
   it("filtre chaque sexe et les fiches non renseignées", async () => {
@@ -335,7 +406,7 @@ describe("Recherche et filtres des chevaux", () => {
     await user.type(screen.getByLabelText("Rechercher un cheval"), " connemara");
     expect(screen.queryByRole("list", { name: "Chevaux" })).not.toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { name: "Aucun cheval ne correspond à ces filtres." }),
+      await screen.findByRole("heading", { name: "Aucun cheval ne correspond à ces filtres." }),
     ).toBeInTheDocument();
   });
 
@@ -367,7 +438,126 @@ describe("Recherche et filtres des chevaux", () => {
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     expect(screen.queryByRole("list", { name: "Chevaux" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Éclair" })).not.toBeInTheDocument();
-    expect(screen.queryByText("1 cheval affiché sur 4")).not.toBeInTheDocument();
+    expect(screen.queryByText("1 cheval trouvé sur 4")).not.toBeInTheDocument();
+  });
+});
+
+describe("Pagination des chevaux", () => {
+  const horses = Array.from({ length: 55 }, (_, index) =>
+    horse({
+      id: `10000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+      name: `Cheval ${String(index + 1).padStart(2, "0")}`,
+      sex: index < 30 ? "gelding" : "mare",
+    }),
+  );
+
+  it("parcourt 25, 25 et 5 fiches et revient à la même page après consultation", async () => {
+    const api = server(horses);
+    renderApp();
+    const user = userEvent.setup();
+    let list = await screen.findByRole("list", { name: "Chevaux" });
+    expect(within(list).getAllByRole("link")).toHaveLength(25);
+    expect(api.calls.some((call) => call.path === "/api/horses/options")).toBe(false);
+    await user.click(screen.getByRole("button", { name: "Suivant" }));
+    list = await screen.findByRole("list", { name: "Chevaux" });
+    expect(within(list).getAllByRole("link")).toHaveLength(25);
+    await user.click(screen.getByRole("button", { name: "Suivant" }));
+    list = await screen.findByRole("list", { name: "Chevaux" });
+    expect(within(list).getAllByRole("link")).toHaveLength(5);
+    expect(screen.getByRole("navigation", { name: "Pagination des chevaux" })).toHaveTextContent(
+      "Page 3 sur 3 · 55 chevaux",
+    );
+    await user.click(within(list).getAllByRole("link")[0]!);
+    await user.click(await screen.findByRole("link", { name: "← Mes chevaux" }));
+    expect(
+      await screen.findByRole("navigation", { name: "Pagination des chevaux" }),
+    ).toHaveTextContent("Page 3 sur 3");
+    expect(screen.getByTestId("route")).toHaveTextContent("/mes-chevaux?page=3");
+    await user.selectOptions(screen.getByLabelText("Filtrer par sexe"), "gelding");
+    expect(
+      await screen.findByRole("navigation", { name: "Pagination des chevaux" }),
+    ).toHaveTextContent("Page 1 sur 2 · 30 chevaux");
+    expect(screen.getByTestId("route")).not.toHaveTextContent("page=");
+    await user.type(screen.getByRole("searchbox"), "Cheval 01");
+    expect(await screen.findByRole("link", { name: "Cheval 01" })).toBeInTheDocument();
+    expect(within(screen.getByRole("list", { name: "Chevaux" })).getAllByRole("link")).toHaveLength(
+      1,
+    );
+  });
+
+  it("relit le compte filtré après modification et conserve le retour de la page d'origine", async () => {
+    server(horses);
+    renderApp("/mes-chevaux?q=Cheval&sexe=gelding&page=2");
+    const user = userEvent.setup();
+    await user.click(
+      within(await screen.findByRole("list", { name: "Chevaux" })).getAllByRole("link")[0]!,
+    );
+    // Le changement d'onglet conserve aussi le retour à la liste d'origine.
+    await user.click(await screen.findByRole("tab", { name: "Soins" }));
+    await user.click(screen.getByRole("tab", { name: "Informations" }));
+    await user.click(screen.getByRole("link", { name: "Modifier la fiche" }));
+    await user.clear(await screen.findByLabelText("Nom du cheval"));
+    await user.type(screen.getByLabelText("Nom du cheval"), "Zéphyr");
+    await user.click(screen.getByRole("button", { name: "Enregistrer les modifications" }));
+    await screen.findByRole("heading", { name: "Zéphyr confirmé" });
+    await user.click(screen.getByRole("link", { name: "← Mes chevaux" }));
+    expect(
+      await screen.findByRole("navigation", { name: "Pagination des chevaux" }),
+    ).toHaveTextContent("Page 2 sur 2 · 29 chevaux");
+    expect(screen.getByTestId("route")).toHaveTextContent("q=Cheval&sexe=gelding&page=2");
+    expect(screen.queryByRole("link", { name: "Zéphyr confirmé" })).not.toBeInTheDocument();
+  });
+
+  it("ignore une réponse tardive d'une page quittée par une recherche", async () => {
+    const api = server(horses);
+    renderApp();
+    await screen.findByRole("list", { name: "Chevaux" });
+    const gate = deferred<void>();
+    api.state.listGate = gate.promise;
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Suivant" }));
+    await waitFor(() =>
+      expect(
+        api.calls.some((call) => new URLSearchParams(call.search).get("offset") === "25"),
+      ).toBe(true),
+    );
+    api.state.listGate = null;
+    await user.type(screen.getByRole("searchbox"), "Cheval 55");
+    await screen.findByRole("link", { name: "Cheval 55" });
+    await act(async () => gate.resolve());
+    expect(within(screen.getByRole("list", { name: "Chevaux" })).getAllByRole("link")).toHaveLength(
+      1,
+    );
+    expect(screen.getByTestId("route")).not.toHaveTextContent("page=");
+  });
+
+  it("rejoint la page précédente après suppression de la seule fiche de la dernière page", async () => {
+    server(horses.slice(0, 26));
+    renderApp("/mes-chevaux?page=2");
+    const user = userEvent.setup();
+    await user.click(
+      within(await screen.findByRole("list", { name: "Chevaux" })).getByRole("link"),
+    );
+    await user.click(await screen.findByRole("button", { name: "Supprimer le cheval" }));
+    await user.click(screen.getByRole("button", { name: "Supprimer définitivement" }));
+    await screen.findByText("Votre cheval a été supprimé.");
+    await waitFor(() => expect(screen.getByTestId("route")).toHaveTextContent(/^\/mes-chevaux$/));
+    expect(
+      within(await screen.findByRole("list", { name: "Chevaux" })).getAllByRole("link"),
+    ).toHaveLength(25);
+    expect(
+      screen.queryByRole("navigation", { name: "Pagination des chevaux" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it.each(["999", "-1", "invalide"])("récupère une page hors limites : %s", async (page) => {
+    server(horses);
+    renderApp(`/mes-chevaux?page=${page}`);
+    await waitFor(() =>
+      expect(screen.getByRole("navigation", { name: "Pagination des chevaux" })).toHaveTextContent(
+        page === "999" ? "Page 3 sur 3" : "Page 1 sur 3",
+      ),
+    );
   });
 });
 
@@ -400,7 +590,7 @@ describe("Parcours chevaux web", () => {
     await user.click(screen.getByRole("button", { name: "Ajouter ce cheval" }));
     expect(screen.getByLabelText("Nom du cheval")).toBeDisabled();
     expect(screen.queryByText("Votre cheval a été ajouté avec succès.")).not.toBeInTheDocument();
-    expect(client.getQueryData(horseKeys.list(OWNER))).toEqual([]);
+    expect(client.getQueryData(horseKeys.page(OWNER))).toEqual(horsePage([]));
     await act(async () => {
       gate.resolve();
     });
@@ -423,7 +613,9 @@ describe("Parcours chevaux web", () => {
     });
     await user.click(screen.getByRole("link", { name: "← Mes chevaux" }));
     expect(await screen.findByRole("link", { name: "Serein confirmé" })).toBeInTheDocument();
-    expect(client.getQueryData<Horse[]>(horseKeys.list(OWNER))?.[0]?.name).toBe("Serein confirmé");
+    expect(client.getQueryData<HorsePage>(horseKeys.page(OWNER))?.items[0]?.name).toBe(
+      "Serein confirmé",
+    );
   });
 
   it("préremplit, modifie la précision et retire les champs facultatifs", async () => {
@@ -620,7 +812,7 @@ describe("Suppression des chevaux", () => {
     const client = renderApp(`/mes-chevaux/${ID}`);
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Supprimer le cheval" }));
-    client.setQueryData(horseKeys.list(OWNER), [horse(), other]);
+    client.setQueryData(horseKeys.page(OWNER), horsePage([horse(), other]));
     client.setQueryData(horseKeys.detail(OWNER, other.id), other);
     const deletedCare = [...horseKeys.care(OWNER, ID), "list", ""];
     const keptCare = [...horseKeys.care(OWNER, other.id), "list", ""];
@@ -641,7 +833,7 @@ describe("Suppression des chevaux", () => {
     fireEvent(dialog, new Event("cancel", { cancelable: true }));
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(client.getQueryData(horseKeys.detail(OWNER, ID))).toEqual(horse());
-    expect(client.getQueryData(horseKeys.list(OWNER))).toHaveLength(2);
+    expect(client.getQueryData<HorsePage>(horseKeys.page(OWNER))?.items).toHaveLength(2);
     expect(screen.queryByText("Votre cheval a été supprimé.")).not.toBeInTheDocument();
     await act(async () => gate.resolve());
     expect(await screen.findByRole("heading", { name: "Mes chevaux" })).toBeInTheDocument();
@@ -653,7 +845,7 @@ describe("Suppression des chevaux", () => {
     expect(client.getQueryData(keptCare)).toEqual([]);
     expect(client.getQueryData(allCare)).toBeUndefined();
     expect(client.getQueryData(allReminders)).toBeUndefined();
-    expect(client.getQueryData(horseKeys.list(OWNER))).toEqual([other]);
+    expect(client.getQueryData(horseKeys.page(OWNER))).toEqual(horsePage([other]));
     const request = api.calls.find((call) => call.options?.method === "DELETE");
     expect(request?.path).toBe(`/api/horses/${ID}`);
     expect(request?.options?.headers).toMatchObject({ "X-CSRF-Token": CSRF });

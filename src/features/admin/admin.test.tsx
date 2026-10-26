@@ -148,7 +148,14 @@ function server(initial: AuthSession | null = SESSION) {
         state.session = null;
         return new Response(null, { status: 204 });
       }
-      if (url.pathname === "/api/horses") return Response.json([]);
+      if (url.pathname === "/api/horses")
+        return Response.json({
+          items: [],
+          total: 0,
+          all_total: 0,
+          offset: Number(url.searchParams.get("offset")),
+          limit: 25,
+        });
       throw new Error(`Route inattendue : ${url.pathname}`);
     }),
   );

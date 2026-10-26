@@ -3,6 +3,19 @@
  * Les noms et notes longs se coupent sans déborder. Les mêmes pages s'adaptent
  * aux écrans étroits ; aucune application mobile ni composant tiers n'est ajouté.
  */
+/* Les commandes de pagination restent lisibles sur une seule colonne mobile. */
+.horse-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 24px;
+}
+.horse-pagination span {
+  text-align: center;
+  color: #637064;
+}
 .horse-page {
   padding: var(--private-page-padding-top) 0 60px;
 }

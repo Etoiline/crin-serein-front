@@ -9,7 +9,7 @@ import { createPortal } from "react-dom";
 import { useLocation, useSearchParams } from "react-router";
 
 import { ApiError } from "../../lib/api/client";
-import type { Horse } from "../horses/api";
+import type { HorseOption } from "../horses/api";
 import { CARE_PAGE_SIZE } from "./api";
 import { CareForm } from "./CareForm";
 import { CareOverviewList } from "./CareOverviewList";
@@ -35,7 +35,7 @@ export function CareSection({
   addActionContainer,
 }: {
   horseId: string;
-  horses: Horse[];
+  horses: HorseOption[];
   typeId: string;
   search: string;
   onFiltersChange: (
@@ -111,7 +111,7 @@ export function CareSection({
         else next.delete("page");
         return next;
       },
-      { replace: true },
+      { replace: true, state: location.state },
     );
   }, [
     period.valid,
@@ -122,6 +122,7 @@ export function CareSection({
     page,
     lastPage,
     setParams,
+    location.state,
   ]);
   // Une cible fournie place le déclencheur dans l'en-tête du cheval ; null le
   // retire lorsque l'onglet est masqué. L'absence de cible garde l'affichage local.
@@ -175,7 +176,7 @@ export function CareSection({
               next.delete("annee");
               next.delete("mois");
               next.delete("page");
-              setParams(next);
+              setParams(next, { state: location.state });
             }}
           >
             Retirer le filtre de période
@@ -359,7 +360,7 @@ export function CareSection({
                     const next = new URLSearchParams(params);
                     if (page > 1) next.set("page", String(page));
                     else next.delete("page");
-                    setParams(next);
+                    setParams(next, { state: location.state });
                   }}
                 >
                   Précédent
@@ -374,7 +375,7 @@ export function CareSection({
                   onClick={() => {
                     const next = new URLSearchParams(params);
                     next.set("page", String(page + 2));
-                    setParams(next);
+                    setParams(next, { state: location.state });
                   }}
                 >
                   Suivant

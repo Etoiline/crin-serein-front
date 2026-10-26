@@ -6,7 +6,7 @@
  */
 import { Link } from "react-router";
 
-import type { Horse } from "../horses/api";
+import type { HorseOption } from "../horses/api";
 import { careDateLabel, carePriceLabel } from "./api";
 import type { CareEvent, CareType } from "./api";
 
@@ -20,7 +20,7 @@ export function CareOverviewList({
 }: {
   records: CareEvent[];
   types: CareType[];
-  horses: Horse[];
+  horses: HorseOption[];
   returnTo: string;
   showHorse?: boolean;
 }) {

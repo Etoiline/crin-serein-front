@@ -6,12 +6,13 @@
  */
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 
 import { ApiError } from "../../lib/api/client";
 import { isCalendarDate, SEX_LABELS, textLength } from "./api";
 import type { Horse, HorseInput, HorseSex } from "./api";
 import { useSaveHorse } from "./queries";
+import { horseListReturn } from "./navigation";
 
 type BirthPrecision = "unknown" | "year" | "date";
 type FormField = "name" | "birth" | "sex" | "breed" | "notes";
@@ -97,6 +98,7 @@ export function HorseForm({ horse }: { horse?: Horse }) {
   const [draft, setDraft] = useState(() => initialDraft(horse));
   const [validation, setValidation] = useState<FieldErrors>({});
   const mutation = useSaveHorse(horse?.id);
+  const returnTo = horseListReturn(useLocation().state);
   const serverError = mutation.error instanceof ApiError ? mutation.error : null;
   const fieldError = (field: FormField) =>
     validation[field] ??
@@ -263,7 +265,9 @@ export function HorseForm({ horse }: { horse?: Horse }) {
           {mutation.isPending ? (
             <span>Annuler</span>
           ) : (
-            <Link to={horse ? `/mes-chevaux/${horse.id}` : "/mes-chevaux"}>Annuler</Link>
+            <Link to={horse ? `/mes-chevaux/${horse.id}` : "/mes-chevaux"} state={{ returnTo }}>
+              Annuler
+            </Link>
           )}
         </div>
       </fieldset>

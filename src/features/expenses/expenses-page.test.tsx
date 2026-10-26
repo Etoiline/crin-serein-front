@@ -137,7 +137,8 @@ function server(events = EVENTS) {
     }
     if (path === "/api/care-events/expenses") await state.gate;
     if (state.failures[path]) return failure(state.failures[path]!);
-    if (path === "/api/horses") return Response.json(state.horses);
+    if (path === "/api/horses/options")
+      return Response.json(state.horses.map(({ id, name }) => ({ id, name })));
     if (path === "/api/care-types") return Response.json(TYPES);
     const historyHorse = state.horses.find((item) => path === `/api/horses/${item.id}/care-events`);
     if (path === "/api/care-events" || historyHorse) {
@@ -243,6 +244,26 @@ function renderApp(path = "/depenses") {
 }
 
 describe("Page des dépenses", () => {
+  it("garde un cheval au-delà de la première page dans les filtres et les montants", async () => {
+    const choices = Array.from({ length: 55 }, (_, index) => ({
+      ...HORSES[0]!,
+      id: `10000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+      name: `Cheval ${index + 1}`,
+    }));
+    const last = choices[54]!;
+    const api = server([care(1, `${YEAR}-01-01`, "12.50", last.id)]);
+    api.state.horses = choices;
+    renderApp(`/depenses?cheval=${last.id}&annee=${YEAR}`);
+    expect(await screen.findByLabelText("Total des dépenses")).toHaveTextContent("12,50 €");
+    expect(screen.getByLabelText("Cheval")).toHaveValue(last.id);
+    expect(screen.getByRole("option", { name: last.name })).toBeInTheDocument();
+    expect(
+      api.fetchMock.mock.calls.some(
+        ([path]) => new URL(String(path), "http://localhost").pathname === "/api/horses",
+      ),
+    ).toBe(false);
+  });
+
   it.each(["", HORSE])("conserve l'année et le type en ouvrant les soins : %s", async (horseId) => {
     const api = server();
     renderApp(`/depenses?type=${TYPE}&annee=${YEAR - 1}${horseId ? `&cheval=${horseId}` : ""}`);
@@ -455,7 +476,7 @@ describe("Page des dépenses", () => {
     expect(screen.getByText(`Aucun soin pour cette sélection en ${YEAR}.`)).toBeInTheDocument();
     api.state.horses = [];
     await act(async () => {
-      await client.invalidateQueries({ queryKey: ["horses", OWNER, "list"] });
+      await client.invalidateQueries({ queryKey: ["horses", OWNER, "options"] });
     });
     expect(await screen.findByRole("link", { name: "Ajouter un cheval" })).toHaveAttribute(
       "href",
@@ -464,7 +485,7 @@ describe("Page des dépenses", () => {
     expect(screen.queryByLabelText("Total des dépenses")).not.toBeInTheDocument();
   });
 
-  it.each(["/api/horses", "/api/care-types", "/api/care-events/expenses"])(
+  it.each(["/api/horses/options", "/api/care-types", "/api/care-events/expenses"])(
     "masque aussi les montants et options en cache après un refus de %s",
     async (path) => {
       const api = server();

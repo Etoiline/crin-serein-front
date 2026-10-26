@@ -6,7 +6,7 @@ import { useId } from "react";
 
 import { careDateLabel } from "../care/api";
 import type { CareType } from "../care/api";
-import type { Horse } from "../horses/api";
+import type { HorseOption } from "../horses/api";
 import { reminderDateStatus } from "./api";
 import type { CareReminder } from "./api";
 
@@ -20,7 +20,7 @@ export function ReminderList({
   onEdit,
 }: {
   records: CareReminder[];
-  horses: Horse[];
+  horses: HorseOption[];
   types: CareType[];
   disabled: boolean;
   filtered?: boolean;
