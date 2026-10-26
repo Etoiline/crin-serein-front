@@ -65,6 +65,7 @@ const SESSION: AuthSession = {
   terms_acceptance_required: false,
 };
 const horse: Horse = {
+  photo_url: null,
   id: HORSE,
   name: "Serein",
   birth_date: null,

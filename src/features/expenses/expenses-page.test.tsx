@@ -38,6 +38,7 @@ const SESSION: AuthSession = {
 const HORSES: Horse[] = [
   {
     id: HORSE,
+    photo_url: null,
     name: "Serein",
     birth_date: null,
     birth_year: 2015,
@@ -49,6 +50,7 @@ const HORSES: Horse[] = [
   },
   {
     id: SECOND_HORSE,
+    photo_url: null,
     name: "Aurore",
     birth_date: null,
     birth_year: 2017,

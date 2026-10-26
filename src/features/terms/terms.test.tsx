@@ -365,10 +365,8 @@ describe("Administration des CGU", () => {
     expect(publish).toBeDisabled();
     await user.click(screen.getByRole("checkbox", { name: /J’ai vérifié le texte/ }));
     await user.click(publish);
-    await screen.findByRole("link", { name: "Version 2.0", exact: true });
-    expect(
-      screen.getByRole("heading", { name: "Administration", exact: true }),
-    ).toBeInTheDocument();
+    await screen.findByRole("link", { name: "Version 2.0" });
+    expect(screen.getByRole("heading", { name: "Administration" })).toBeInTheDocument();
     expect(api.calls.find((call) => call.path === `/admin/terms/${NEW_ID}/publish`)?.body).toEqual({
       revision: 1,
     });

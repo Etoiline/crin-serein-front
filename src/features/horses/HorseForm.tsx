@@ -4,7 +4,7 @@
  * pas les champs que l'utilisateur est en train de corriger. La naissance garde
  * une précision explicite et seul le mode choisi est envoyé au serveur.
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useLocation } from "react-router";
 
@@ -13,9 +13,11 @@ import { isCalendarDate, SEX_LABELS, textLength } from "./api";
 import type { Horse, HorseInput, HorseSex } from "./api";
 import { useSaveHorse } from "./queries";
 import { horseListReturn } from "./navigation";
+import { HorsePhoto } from "./HorsePhoto";
+import { readHorsePhoto } from "./photos";
 
 type BirthPrecision = "unknown" | "year" | "date";
-type FormField = "name" | "birth" | "sex" | "breed" | "notes";
+type FormField = "name" | "birth" | "sex" | "breed" | "notes" | "photo";
 type FieldErrors = Partial<Record<FormField, string>>;
 
 /** Conserver des chaînes de saisie même lorsqu'un champ facultatif n'est pas encore valide. */
@@ -97,15 +99,23 @@ function toInput(draft: HorseDraft): HorseInput {
 export function HorseForm({ horse }: { horse?: Horse }) {
   const [draft, setDraft] = useState(() => initialDraft(horse));
   const [validation, setValidation] = useState<FieldErrors>({});
+  // undefined préserve la photo existante ; null exprime son retrait explicite.
+  const [photo, setPhoto] = useState<string | null | undefined>(undefined);
+  const [photoError, setPhotoError] = useState<string>();
+  const [readingPhoto, setReadingPhoto] = useState(false);
+  const photoRead = useRef(0);
   const mutation = useSaveHorse(horse?.id);
   const returnTo = horseListReturn(useLocation().state);
   const serverError = mutation.error instanceof ApiError ? mutation.error : null;
   const fieldError = (field: FormField) =>
+    (field === "photo" ? photoError : undefined) ??
     validation[field] ??
     (serverError?.fields.some((item) =>
       field === "birth" ? item === "birth_date" || item === "birth_year" : item === field,
     )
-      ? "Vérifiez cette information."
+      ? field === "photo"
+        ? "Choisissez une image JPEG, PNG ou WebP valide, de 5 Mo et 20 millions de pixels maximum."
+        : "Vérifiez cette information."
       : undefined);
   const update = <Key extends keyof HorseDraft>(key: Key, value: HorseDraft[Key]) => {
     setDraft((previous) => ({ ...previous, [key]: value }));
@@ -120,11 +130,29 @@ export function HorseForm({ horse }: { horse?: Horse }) {
     [help, fieldError(field) ? `horse-${field}-error` : undefined].filter(Boolean).join(" ") ||
     undefined;
 
+  /** Ignorer une lecture dépassée par une nouvelle sélection ou un retrait. */
+  async function selectPhoto(file: File | undefined) {
+    if (!file) return;
+    const read = ++photoRead.current;
+    setReadingPhoto(true);
+    setPhotoError(undefined);
+    try {
+      const data = await readHorsePhoto(file);
+      if (photoRead.current === read) setPhoto(data);
+    } catch (error: unknown) {
+      if (photoRead.current === read)
+        setPhotoError(error instanceof Error ? error.message : "Cette photo n’a pas pu être lue.");
+    } finally {
+      if (photoRead.current === read) setReadingPhoto(false);
+    }
+  }
+
   /** Ne lancer aucune mutation si la saisie locale est invalide ou déjà en cours. */
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (mutation.isPending) return;
+    if (mutation.isPending || readingPhoto) return;
     const errors = validateDraft(draft);
+    if (photoError) errors.photo = photoError;
     setValidation(errors);
     mutation.reset();
     const first = Object.keys(errors)[0];
@@ -132,7 +160,7 @@ export function HorseForm({ horse }: { horse?: Horse }) {
       document.getElementById(`horse-${first}`)?.focus();
       return;
     }
-    mutation.mutate(toInput(draft));
+    mutation.mutate({ ...toInput(draft), ...(photo !== undefined ? { photo } : {}) });
   }
 
   return (
@@ -153,6 +181,56 @@ export function HorseForm({ horse }: { horse?: Horse }) {
             100 caractères maximum.
           </p>
           {errorText("name")}
+        </div>
+        <div className="horse-photo-field">
+          <HorsePhoto
+            horse={{
+              name: draft.name.trim() || "votre cheval",
+              sex: draft.sex || null,
+              photo_url: horse?.photo_url ?? null,
+            }}
+            preview={photo}
+          />
+          <div className="form-field">
+            <label htmlFor="horse-photo">
+              Photo du cheval <span>(facultatif)</span>
+            </label>
+            <input
+              id="horse-photo"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={(event) => {
+                void selectPhoto(event.target.files?.[0]);
+                // Le même fichier peut être choisi de nouveau après un retrait.
+                event.target.value = "";
+              }}
+              aria-invalid={!!fieldError("photo")}
+              aria-describedby={description("photo", "horse-photo-help")}
+            />
+            <p className="field-help" id="horse-photo-help">
+              JPEG, PNG ou WebP, 5 Mo maximum. Sans photo, l’illustration dépend du sexe.
+            </p>
+            {readingPhoto && (
+              <p className="field-help" role="status">
+                Préparation de la photo…
+              </p>
+            )}
+            {errorText("photo")}
+            {(photo || photoError || (photo === undefined && horse?.photo_url)) && (
+              <button
+                className="text-button"
+                type="button"
+                onClick={() => {
+                  photoRead.current += 1;
+                  setPhoto(null);
+                  setPhotoError(undefined);
+                  setReadingPhoto(false);
+                }}
+              >
+                Retirer la photo
+              </button>
+            )}
+          </div>
         </div>
         <div className="form-field">
           <label htmlFor="horse-birth-precision">
@@ -255,7 +333,7 @@ export function HorseForm({ horse }: { horse?: Horse }) {
           {errorText("notes")}
         </div>
         <div className="horse-actions">
-          <button type="submit" className="primary-button">
+          <button type="submit" className="primary-button" disabled={readingPhoto}>
             {mutation.isPending
               ? "Enregistrement en cours…"
               : horse

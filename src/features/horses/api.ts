@@ -18,11 +18,14 @@ export interface HorseInput {
   sex: HorseSex | null;
   breed: string | null;
   notes: string | null;
+  /** Omettre conserve la photo ; null la retire ; une URL de données la remplace. */
+  photo?: string | null;
 }
 
 /** Identifier les homonymes par UUID et conserver les dates confirmées par l'API. */
-export interface Horse extends HorseInput {
+export interface Horse extends Omit<HorseInput, "photo"> {
   id: string;
+  photo_url: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -87,6 +90,14 @@ export function parseHorse(value: unknown): Horse {
     ) ||
     !(data.breed === null || (typeof data.breed === "string" && textLength(data.breed) <= 100)) ||
     !(data.notes === null || (typeof data.notes === "string" && textLength(data.notes) <= 5000)) ||
+    !(
+      data.photo_url === null ||
+      (typeof data.photo_url === "string" &&
+        new RegExp(
+          `^/horses/${data.id}/photo\\?v=[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$`,
+          "i",
+        ).test(data.photo_url))
+    ) ||
     typeof data.created_at !== "string" ||
     !Number.isFinite(Date.parse(data.created_at)) ||
     typeof data.updated_at !== "string" ||
@@ -101,6 +112,7 @@ export function parseHorse(value: unknown): Horse {
     sex: data.sex,
     breed: data.breed,
     notes: data.notes,
+    photo_url: data.photo_url,
     created_at: data.created_at,
     updated_at: data.updated_at,
   };

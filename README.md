@@ -64,6 +64,13 @@ Le composant et ses styles sont regroupés dans `src/features/welcome/`.
 ### Carnet privé
 
 **Mes chevaux** propose une liste privée, l'ajout, la fiche, sa modification et sa suppression.
+Les cartes placent désormais la photo à gauche des informations, y compris sur
+petit écran. L'ajout et la modification proposent une photo JPEG, PNG ou WebP
+de 5 Mo maximum, avec aperçu, remplacement et retrait. Sans photo, un portrait
+local distinct correspond à jument, hongre, entier ou sexe non renseigné.
+Les photos sont enregistrées avec la fiche et restent privées ; l'API et sa
+migration `0015_horse_photos` doivent être à jour. Voir les
+[règles et limites](../crin-serein-doc/chevaux.md#photos-demandées-le-26-octobre-2026).
 La pagination charge 25 fiches et affiche les commandes
 **Précédent / Suivant**, la page et le total filtré. Recherche et sexe sont appliqués
 côté serveur ; la saisie attend une pause de 300 ms et masque l'ancien résultat.

@@ -1,0 +1,18 @@
+<!-- Portrait par défaut d'un entier : robe noire, encolure arrondie et fond bleu grisé. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 280">
+  <rect width="240" height="280" fill="#dee7e8"/>
+  <circle cx="158" cy="82" r="61" fill="#eef2ed"/>
+  <path d="M0 240Q70 198 143 234T240 226V280H0Z" fill="#c8d8d8"/>
+  <path d="M23 280c3-46 7-89 33-128 16-24 28-46 47-54l32-15c-12 44-5 67 15 100l40 97Z" fill="#313e40"/>
+  <path d="M57 280c-3-57 11-93 37-117l27-22 26 16c-4 38 6 79 28 123Z" fill="#526365"/>
+  <path d="m101 101-5-50q23 8 27 38l16-1 13-38q17 20 6 48c18 17 25 37 35 58l18 28q4 15-11 23l-26 10q-12 2-18-9l-17-29-34-29q-25-15-4-49Z" fill="#526365"/>
+  <path d="m100 64 6 25 10-2q-3-14-16-23m47 25 8-24q6 12 0 26Z" fill="#354548"/>
+  <path d="m103 105-11-1 10-12-4-9 16 1 4-10 13 6 15-1-4 20-19 18-11-3-9 27q-14-14 0-36Z" fill="#293638"/>
+  <path d="m145 108 10 8-6 12-8-10Z" fill="#e6e9de"/>
+  <path d="m180 174 25 10q10 11-3 19l-21 10q-15 0-20-18Z" fill="#425255"/>
+  <ellipse cx="149" cy="133" rx="5" ry="6" fill="#242d2e"/>
+  <circle cx="150" cy="131" r="1.5" fill="#fff8e8"/>
+  <path d="m140 122 12-3" stroke="#354548" stroke-width="3" stroke-linecap="round"/>
+  <ellipse cx="193" cy="191" rx="4" ry="3" fill="#293638"/>
+  <path d="m178 205 12-3" fill="none" stroke="#293638" stroke-width="2" stroke-linecap="round"/>
+</svg>

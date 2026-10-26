@@ -10,6 +10,7 @@ import { Link, useLocation, useSearchParams } from "react-router";
 import { CareSection } from "../care/CareSection";
 import { RemindersPage } from "../reminders/RemindersPage";
 import type { Horse } from "./api";
+import { HorsePhoto } from "./HorsePhoto";
 
 type Tab = "informations" | "soins" | "rappels";
 const TABS: Tab[] = ["informations", "soins", "rappels"];
@@ -70,7 +71,10 @@ export function HorseDetailTabs({
   return (
     <>
       <div className="page-heading">
-        <h1 id="horse-detail-title">{horse.name}</h1>
+        <div className="horse-heading-identity">
+          <HorsePhoto horse={horse} />
+          <h1 id="horse-detail-title">{horse.name}</h1>
+        </div>
         <div ref={setActionContainer}>
           {active === "informations" && (
             <Link

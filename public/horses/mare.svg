@@ -1,0 +1,18 @@
+<!-- Portrait par défaut d'une jument : robe baie, crinière longue et fond rose très léger. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 280">
+  <rect width="240" height="280" fill="#fbf1f4"/>
+  <circle cx="158" cy="82" r="61" fill="#fff9fb"/>
+  <path d="M0 240Q70 198 143 234T240 226V280H0Z" fill="#f3e3e9"/>
+  <path d="M24 280c15-45 26-83 38-114 10-25 16-55 36-66l36-16c-12 42-7 66 10 100l38 96Z" fill="#473b33"/>
+  <path d="M58 280c12-44 22-81 35-111l24-27 27 14c-4 34 7 79 25 124Z" fill="#946144"/>
+  <path d="m101 101-5-50q23 8 27 38l16-1 13-38q17 20 6 48c18 17 25 37 35 58l18 28q4 15-11 23l-26 10q-12 2-18-9l-17-29-34-29q-25-15-4-49Z" fill="#a67150"/>
+  <path d="m100 64 6 25 10-2q-3-14-16-23m47 25 8-24q6 12 0 26Z" fill="#74513d"/>
+  <path d="M111 97q10-22 31-16l-3 21-19 18-11 40-22 39q-4-54 24-102Z" fill="#473b33"/>
+  <path d="m143 109 8 4 3 16-8 9-7-11Z" fill="#f6e9d4"/>
+  <path d="m180 174 25 10q10 11-3 19l-21 10q-15 0-20-18Z" fill="#805a45"/>
+  <ellipse cx="149" cy="133" rx="5" ry="6" fill="#302c27"/>
+  <circle cx="150" cy="131" r="1.5" fill="#fff8e8"/>
+  <path d="m140 122 12-3" stroke="#74513d" stroke-width="3" stroke-linecap="round"/>
+  <ellipse cx="193" cy="191" rx="4" ry="3" fill="#473b33"/>
+  <path d="m178 205 12-3" fill="none" stroke="#664938" stroke-width="2" stroke-linecap="round"/>
+</svg>

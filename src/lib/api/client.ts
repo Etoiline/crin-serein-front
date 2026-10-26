@@ -8,6 +8,15 @@
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL?.trim() || "/api").replace(/\/+$/, "");
 export const REQUEST_TIMEOUT_MS = 10_000;
 
+/** Résoudre aussi les images privées avec le même relais et la même origine que le JSON. */
+export function apiResourceUrl(path: string): string {
+  const url = `${apiBaseUrl}${path}`;
+  if (new URL(url, window.location.href).origin !== window.location.origin) {
+    throw new ApiError("La connexion au service Crin Serein est mal configurée.");
+  }
+  return url;
+}
+
 /**
  * Porter un message contrôlé et les seules métadonnées utiles à l'interface.
  * Le statut distingue un refus d'une panne ; le code choisit un parcours adapté
@@ -108,10 +117,7 @@ export async function requestApiJson(
     // Vérifier l'URL finale avant fetch empêche une configuration VITE_API_BASE_URL
     // externe d'envoyer un formulaire de connexion vers un autre hôte. Le même
     // domaine doit servir le web et son relais /api, y compris en production.
-    if (new URL(`${apiBaseUrl}${path}`, window.location.href).origin !== window.location.origin) {
-      throw new ApiError("La connexion au service Crin Serein est mal configurée.");
-    }
-    const response = await fetch(`${apiBaseUrl}${path}`, {
+    const response = await fetch(apiResourceUrl(path), {
       method,
       headers: {
         Accept: "application/json",
@@ -191,7 +197,7 @@ export async function requestApiJson(
                         "notes",
                         "price",
                       ]
-                    : ["name", "birth_date", "birth_year", "sex", "breed", "notes"]
+                    : ["name", "birth_date", "birth_year", "sex", "breed", "notes", "photo"]
                 ).includes(field),
             )
           : [];

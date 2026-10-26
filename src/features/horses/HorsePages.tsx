@@ -15,6 +15,7 @@ import type { Horse } from "./api";
 import { HorseDeleteAction } from "./HorseDeleteAction";
 import { HorseDetailTabs } from "./HorseDetailTabs";
 import { HorseForm } from "./HorseForm";
+import { HorsePhoto } from "./HorsePhoto";
 import { useHorse, useHorsePage } from "./queries";
 import { parseHorseSexFilter, useSettledHorseSearch } from "./search";
 import type { HorseSexFilter } from "./search";
@@ -206,22 +207,25 @@ export function HorseListPage() {
             const age = horseAgeLabel(horse);
             return (
               <li key={horse.id} className="horse-card">
-                <h2>
-                  <Link
-                    to={`/mes-chevaux/${horse.id}`}
-                    state={{ returnTo: location.pathname + location.search }}
-                  >
-                    {horse.name}
-                  </Link>
-                </h2>
-                <p>
-                  {horse.sex ? SEX_LABELS[horse.sex] : "Sexe non renseigné"} ·{" "}
-                  {horse.breed ?? "Race non renseignée"}
-                </p>
-                <p className="horse-birth">
-                  Naissance : {birthLabel(horse)}
-                  {age !== null && ` (${age})`}
-                </p>
+                <HorsePhoto horse={horse} />
+                <div className="horse-card-content">
+                  <h2>
+                    <Link
+                      to={`/mes-chevaux/${horse.id}`}
+                      state={{ returnTo: location.pathname + location.search }}
+                    >
+                      {horse.name}
+                    </Link>
+                  </h2>
+                  <p>
+                    {horse.sex ? SEX_LABELS[horse.sex] : "Sexe non renseigné"} ·{" "}
+                    {horse.breed ?? "Race non renseignée"}
+                  </p>
+                  <p className="horse-birth">
+                    Naissance : {birthLabel(horse)}
+                    {age !== null && ` (${age})`}
+                  </p>
+                </div>
               </li>
             );
           })}

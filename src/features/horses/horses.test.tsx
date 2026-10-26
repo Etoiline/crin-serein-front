@@ -17,7 +17,8 @@ import type { AuthSession } from "../auth/api";
 import { AuthProvider } from "../auth/AuthProvider";
 import { reminderKeys } from "../reminders/queries";
 import { HORSE_PAGE_SIZE, listHorses, listHorseOptions, parseHorse } from "./api";
-import type { Horse, HorsePage } from "./api";
+import type { Horse, HorseInput, HorsePage } from "./api";
+import { readHorsePhoto } from "./photos";
 import { horseKeys } from "./queries";
 import { filterHorses, parseHorseSexFilter } from "./search";
 
@@ -68,6 +69,7 @@ function horse(overrides: Partial<Horse> = {}): Horse {
     sex: "gelding",
     breed: "Selle français",
     notes: "Note initiale",
+    photo_url: null,
     created_at: "2026-10-09T10:00:00Z",
     updated_at: "2026-10-09T10:00:00Z",
     ...overrides,
@@ -189,11 +191,14 @@ function server(initial: Horse[] = [], signedIn = true) {
         state.horses = state.horses.filter((item) => item.id !== found.id);
         return new Response(null, { status: 204 });
       }
-      const input = JSON.parse(String(options?.body)) as Partial<Horse>;
+      const input = JSON.parse(String(options?.body)) as Partial<Horse & HorseInput>;
       const targetId = options?.method === "PUT" ? path.split("/").at(-1)! : ID;
       const saved = horse({
         ...state.horses.find((item) => item.id === targetId),
         ...input,
+        ...(Object.hasOwn(input, "photo")
+          ? { photo_url: input.photo ? `/horses/${targetId}/photo?v=${OWNER}` : null }
+          : {}),
         id: targetId,
         name: `${input.name} confirmé`,
         updated_at: "2026-10-09T10:05:00Z",
@@ -233,6 +238,122 @@ function renderApp(path = "/mes-chevaux") {
   );
   return client;
 }
+
+describe("Photos des chevaux", () => {
+  it("choisit un portrait distinct pour chaque sexe et un portrait neutre", async () => {
+    const horses = (["mare", "gelding", "stallion", null] as const).map((sex, index) =>
+      horse({ id: `00000000-0000-4000-8000-00000000000${index}`, name: `Cheval ${index}`, sex }),
+    );
+    server(horses);
+    renderApp();
+    const list = await screen.findByRole("list", { name: "Chevaux" });
+    expect(
+      within(list)
+        .getAllByRole("img")
+        .map((image) => image.getAttribute("src")),
+    ).toEqual([
+      "/horses/mare.svg",
+      "/horses/gelding.svg",
+      "/horses/stallion.svg",
+      "/horses/unknown.svg",
+    ]);
+  });
+
+  it("affiche la photo privée et revient au portrait si son chargement échoue", async () => {
+    server([horse({ photo_url: `/horses/${ID}/photo?v=${OWNER}` })]);
+    renderApp();
+    const image = await screen.findByRole("img", { name: "Photo de Serein" });
+    expect(image).toHaveAttribute("src", `/api/horses/${ID}/photo?v=${OWNER}`);
+    fireEvent.error(image);
+    expect(screen.getByRole("img", { name: "Illustration par défaut — Serein" })).toHaveAttribute(
+      "src",
+      "/horses/gelding.svg",
+    );
+  });
+
+  it("prévisualise puis ajoute la photo dans la même sauvegarde que la fiche", async () => {
+    const api = server();
+    renderApp("/mes-chevaux/ajouter");
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("Nom du cheval"), "Aurore");
+    await user.upload(
+      screen.getByLabelText(/Photo du cheval/),
+      new File(["photo fictive"], "aurore.png", { type: "image/png" }),
+    );
+    const image = await screen.findByRole("img", { name: "Photo de Aurore" });
+    const source = image.getAttribute("src");
+    expect(source).toMatch(/^data:image\/png;base64,/);
+    await user.click(screen.getByRole("button", { name: "Ajouter ce cheval" }));
+    await screen.findByRole("heading", { name: "Aurore confirmé" });
+    const create = api.calls.find(
+      (call) => call.path === "/api/horses" && call.options?.method === "POST",
+    );
+    expect(JSON.parse(String(create?.options?.body))).toMatchObject({
+      name: "Aurore",
+      photo: source,
+    });
+  });
+
+  it("préserve la photo omise et permet de la retirer explicitement", async () => {
+    const api = server([horse({ photo_url: `/horses/${ID}/photo?v=${OWNER}` })]);
+    renderApp(`/mes-chevaux/${ID}/modifier`);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Enregistrer les modifications" }));
+    await screen.findByRole("heading", { name: "Serein confirmé" });
+    const preserved = api.calls.find((call) => call.options?.method === "PUT");
+    expect(JSON.parse(String(preserved?.options?.body))).not.toHaveProperty("photo");
+    await user.click(screen.getByRole("link", { name: "Modifier la fiche" }));
+    await user.click(await screen.findByRole("button", { name: "Retirer la photo" }));
+    expect(screen.getByRole("img")).toHaveAttribute("src", "/horses/gelding.svg");
+    await user.click(screen.getByRole("button", { name: "Enregistrer les modifications" }));
+    await screen.findByRole("heading", { name: "Serein confirmé confirmé" });
+    const updates = api.calls.filter((call) => call.options?.method === "PUT");
+    expect(JSON.parse(String(updates[1]?.options?.body))).toHaveProperty("photo", null);
+  });
+
+  it("conserve la photo et le brouillon après un échec de sauvegarde", async () => {
+    const api = server();
+    api.state.writeFailure = 503;
+    renderApp("/mes-chevaux/ajouter");
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("Nom du cheval"), "Aurore");
+    await user.upload(
+      screen.getByLabelText(/Photo du cheval/),
+      new File(["photo fictive"], "aurore.png", { type: "image/png" }),
+    );
+    const source = (await screen.findByRole("img", { name: "Photo de Aurore" })).getAttribute(
+      "src",
+    );
+    await user.click(screen.getByRole("button", { name: "Ajouter ce cheval" }));
+    await screen.findByText(/Votre saisie est conservée/);
+    expect(screen.getByLabelText("Nom du cheval")).toHaveValue("Aurore");
+    expect(screen.getByRole("img", { name: "Photo de Aurore" })).toHaveAttribute("src", source);
+  });
+
+  it("refuse un format non accepté et une photo vide ou trop lourde", async () => {
+    await expect(
+      readHorsePhoto(new File(["svg"], "horse.svg", { type: "image/svg+xml" })),
+    ).rejects.toThrow(/JPEG, PNG ou WebP/);
+    await expect(readHorsePhoto(new File([], "empty.png", { type: "image/png" }))).rejects.toThrow(
+      /5 Mo/,
+    );
+    await expect(
+      readHorsePhoto(
+        new File([new Uint8Array(5 * 1024 * 1024 + 1)], "large.png", { type: "image/png" }),
+      ),
+    ).rejects.toThrow(/5 Mo/);
+  });
+
+  it("refuse une URL de photo externe, d'une autre fiche ou sans version", () => {
+    for (const photo_url of [
+      "https://example.com/image.jpg",
+      `/horses/${OWNER}/photo?v=${OWNER}`,
+      `/horses/${ID}/photo`,
+    ]) {
+      expect(() => parseHorse(horse({ photo_url }))).toThrow(ApiError);
+    }
+  });
+});
 
 describe("Contrats chevaux", () => {
   it("transmet les filtres et le décalage et garde les compteurs complets", async () => {

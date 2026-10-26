@@ -1,0 +1,17 @@
+<!-- Portrait neutre lorsque le sexe n'est pas renseigné ; aucune information n'est déduite. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 280">
+  <rect width="240" height="280" fill="#e9e6dc"/>
+  <circle cx="158" cy="82" r="61" fill="#f6f3e9"/>
+  <path d="M0 240Q70 198 143 234T240 226V280H0Z" fill="#d9d7c9"/>
+  <path d="M36 280c15-48 27-83 38-112 9-24 7-50 24-67l35-16c-7 35-1 54 12 80l37 115Z" fill="#74786a"/>
+  <path d="M70 280c6-43 12-78 24-107l23-30 27 14c-3 32 7 77 25 123Z" fill="#adb09d"/>
+  <path d="m100 101-5-50q23 8 27 38l17-1 13-38q17 20 6 48c18 17 25 37 35 58l18 28q4 15-11 23l-26 10q-12 2-18-9l-17-29-34-29q-25-15-5-49Z" fill="#b9bba7"/>
+  <path d="m99 64 6 25 10-2q-3-14-16-23m48 25 8-24q6 12 0 26Z" fill="#8b907e"/>
+  <path d="M113 98q6-21 28-17l-2 21-16 17-9-4-10 20q-13-19 9-37Z" fill="#74786a"/>
+  <path d="m180 174 25 10q10 11-3 19l-21 10q-15 0-20-18Z" fill="#999e8c"/>
+  <ellipse cx="149" cy="133" rx="5" ry="6" fill="#444e43"/>
+  <circle cx="150" cy="131" r="1.5" fill="#fff8e8"/>
+  <path d="m140 122 12-3" stroke="#8b907e" stroke-width="3" stroke-linecap="round"/>
+  <ellipse cx="193" cy="191" rx="4" ry="3" fill="#74786a"/>
+  <path d="m178 205 12-3" fill="none" stroke="#74786a" stroke-width="2" stroke-linecap="round"/>
+</svg>
