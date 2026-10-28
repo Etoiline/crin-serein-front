@@ -1,5 +1,6 @@
 # Changelog
 
+- Enforce the 8 MiB proxy body limit and explain oversized requests and busy photo processing.
 - Stabilize reminder calendar tests across filter resets and immediate or delayed reloads.
 
 ## 0.5.0 - 2026-10-26

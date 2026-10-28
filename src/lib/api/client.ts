@@ -51,6 +51,10 @@ export class ApiError extends Error {
  * héritées, qui ne font pas partie de ce contrat de messages publics.
  */
 const publicMessages: Record<string, string> = {
+  request_too_large:
+    "La demande est trop volumineuse. Réduisez la taille des fichiers puis réessayez.",
+  photo_processing_busy:
+    "Le traitement des photos est occupé. Patientez un instant puis réessayez.",
   demo_restricted:
     "Cette action est indisponible dans la démonstration. Utilisez le carnet fictif.",
   demo_unavailable: "La démonstration est momentanément indisponible. Réessayez plus tard.",
@@ -166,13 +170,16 @@ export async function requestApiJson(
           : undefined;
       const error =
         typeof data === "object" && data !== null && "error" in data ? data.error : undefined;
+      // Le proxy peut refuser un corps avant l'API avec une réponse texte 413.
       const code =
-        typeof error === "object" &&
-        error !== null &&
-        "code" in error &&
-        typeof error.code === "string"
-          ? error.code
-          : undefined;
+        response.status === 413
+          ? "request_too_large"
+          : typeof error === "object" &&
+              error !== null &&
+              "code" in error &&
+              typeof error.code === "string"
+            ? error.code
+            : undefined;
       // Un mauvais mot de passe ne ferme pas une session déjà ouverte : seul le
       // code unauthenticated d'un accès privé indique que son cookie est refusé.
       if (response.status === 401 && code === "unauthenticated" && notifyExpired) {

@@ -8,6 +8,10 @@
 :{$PORT:8080} {
 	root * /srv
 	encode zstd gzip
+	# Même plafond que l'API : 8 Mio couvrent une photo de 5 Mio encodée en JSON.
+	request_body {
+		max_size 8MiB
+	}
 	header {
 		Referrer-Policy no-referrer
 		X-Content-Type-Options nosniff
