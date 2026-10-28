@@ -392,6 +392,12 @@ par le proxy, affiche un message contrôlé. Une conversion de photo déjà occu
 retourne **503** avec un délai de reprise ; les formulaires conservent leur saisie.
 Une vérification ou un hachage de mot de passe déjà occupé reçoit également un
 message de reprise contrôlé, sans fermer la session ni perdre le formulaire.
+L'API borne aussi le cumul des corps en mémoire à 32 Mio et leur réception à
+30 secondes. Caddy limite la lecture des en-têtes à 10 secondes et celle du corps
+à 30 secondes. Les refus **503** `request_processing_busy` et `account_busy`
+permettent de réessayer sans annoncer une expiration de session ; **408** explique
+un envoi trop lent, même si le relais répond en texte. Un export lent n'occupe
+plus la capacité de vérification des mots de passe pour les autres comptes.
 
 Le [workflow frontend](.github/workflows/ci.yml) exécute `pnpm validate` sur chaque push
 et pull request. Il lit la contrainte Node.js et pnpm `12.15.0` depuis `package.json`,

@@ -3,6 +3,14 @@
 	admin off
 	persist_config off
 	auto_https off
+	# Borner les envois lents avant le relais, comme la lecture des corps par l'API.
+	servers {
+		timeouts {
+			read_header 10s
+			read_body 30s
+			idle 30s
+		}
+	}
 }
 
 :{$PORT:8080} {

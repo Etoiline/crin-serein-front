@@ -51,6 +51,10 @@ export class ApiError extends Error {
  * héritées, qui ne font pas partie de ce contrat de messages publics.
  */
 const publicMessages: Record<string, string> = {
+  request_processing_busy: "Le service est occupé. Patientez un instant puis réessayez.",
+  request_body_timeout:
+    "L’envoi de la demande a pris trop de temps. Vérifiez votre connexion puis réessayez.",
+  account_busy: "Une opération est en cours sur votre compte. Patientez un instant puis réessayez.",
   password_processing_busy:
     "La vérification des mots de passe est occupée. Patientez un instant puis réessayez.",
   request_too_large:
@@ -172,16 +176,18 @@ export async function requestApiJson(
           : undefined;
       const error =
         typeof data === "object" && data !== null && "error" in data ? data.error : undefined;
-      // Le proxy peut refuser un corps avant l'API avec une réponse texte 413.
+      // Le proxy peut refuser la taille ou la durée d'envoi avant l'API, en texte.
       const code =
         response.status === 413
           ? "request_too_large"
-          : typeof error === "object" &&
-              error !== null &&
-              "code" in error &&
-              typeof error.code === "string"
-            ? error.code
-            : undefined;
+          : response.status === 408
+            ? "request_body_timeout"
+            : typeof error === "object" &&
+                error !== null &&
+                "code" in error &&
+                typeof error.code === "string"
+              ? error.code
+              : undefined;
       // Un mauvais mot de passe ne ferme pas une session déjà ouverte : seul le
       // code unauthenticated d'un accès privé indique que son cookie est refusé.
       if (response.status === 401 && code === "unauthenticated" && notifyExpired) {

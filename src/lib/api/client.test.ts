@@ -66,4 +66,55 @@ describe("Limites HTTP et traitements occupés", () => {
       window.removeEventListener(SESSION_EXPIRED_EVENT, expired);
     }
   });
+
+  it.each([
+    ["request_processing_busy", "Le service est occupé. Patientez un instant puis réessayez."],
+    [
+      "account_busy",
+      "Une opération est en cours sur votre compte. Patientez un instant puis réessayez.",
+    ],
+  ])("permet de reprendre après un refus %s sans fermer la session", async (code, message) => {
+    const expired = vi.fn();
+    window.addEventListener(SESSION_EXPIRED_EVENT, expired);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json(
+          { error: { code, message: "Texte privé du serveur" } },
+          { status: 503, headers: { "Retry-After": "1" } },
+        ),
+      ),
+    );
+    try {
+      await expect(requestApiJson("POST", "/auth/login", {})).rejects.toMatchObject({
+        status: 503,
+        code,
+        message,
+        retryAfter: 1,
+      });
+      expect(expired).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener(SESSION_EXPIRED_EVENT, expired);
+    }
+  });
+
+  it.each(["api", "proxy"])("explique un délai d’envoi dépassé émis par %s", async (source) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        source === "api"
+          ? Response.json(
+              { error: { code: "request_body_timeout", message: "Texte privé" } },
+              { status: 408 },
+            )
+          : new Response("Texte brut du proxy", { status: 408 }),
+      ),
+    );
+    await expect(requestApiJson("POST", "/horses", {})).rejects.toMatchObject({
+      status: 408,
+      code: "request_body_timeout",
+      message:
+        "L’envoi de la demande a pris trop de temps. Vérifiez votre connexion puis réessayez.",
+    });
+  });
 });
