@@ -390,6 +390,10 @@ Le [workflow frontend](.github/workflows/ci.yml) exécute `pnpm validate` sur ch
 et pull request. Il lit la contrainte Node.js et pnpm `12.15.0` depuis `package.json`,
 restaure le cache du verrou puis installe avec `pnpm install --frozen-lockfile`.
 Les tests simulent l'API et ne nécessitent aucun secret ni backend en fonctionnement.
+Le scénario d'ajout puis de déplacement d'un rappel dans le calendrier couvre les
+réponses immédiates et différées. Après l'enregistrement, il attend le retrait du
+filtre de type des rappels et le chargement du calendrier avant de sélectionner
+une journée, puis attend la liste du jour avant d'ouvrir la modification.
 Les permissions du jeton se limitent à la lecture des sources ; le workflow ne publie rien.
 
 Le [guide commun](https://github.com/Etoiline/crin-serein-doc/blob/dev/guides/verifications-github-actions.md)

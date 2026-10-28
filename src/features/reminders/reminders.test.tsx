@@ -919,61 +919,91 @@ describe("Rappels de soins", () => {
     ).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("ajoute puis déplace un rappel depuis le calendrier de la fiche sans perdre les filtres des soins", async () => {
-    const api = server();
-    renderApp(
-      `/mes-chevaux/${HORSE}?onglet=rappels&type=${TYPE}&q=notes&rappel_vue=calendrier&rappel_mois=2026-10&rappel_type=${OTHER_TYPE}`,
-    );
-    await screen.findByRole("table", { name: "Calendrier des rappels — Octobre 2026" });
-    const user = await openForm();
-    expect(screen.getByLabelText("Cheval concerné")).toHaveValue(HORSE);
-    expect(screen.getByLabelText("Cheval concerné")).toBeDisabled();
-    expect(screen.getByLabelText("Type de soin")).toHaveValue(OTHER_TYPE);
-    expect(screen.getByRole("button", { name: "Mois suivant" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Liste" })).toBeDisabled();
-    fireEvent.change(screen.getByLabelText("Date du prochain soin"), {
-      target: { value: "2026-10-29" },
-    });
-    await user.click(screen.getByRole("button", { name: "Enregistrer le rappel" }));
-    await screen.findByText("Le rappel a été ajouté.");
-    await user.click(
-      await screen.findByRole("button", {
-        name: "Voir les rappels du jeudi 29 octobre 2026 : 1 rappel",
-      }),
-    );
-    const agenda = screen.getByRole("region", { name: "Rappels du jeudi 29 octobre 2026" });
-    expect(within(agenda).queryByText("Cheval", { exact: true })).not.toBeInTheDocument();
-    await user.click(
-      within(agenda).getByRole("button", { name: "Modifier le rappel Vaccin de Serein" }),
-    );
-    fireEvent.change(screen.getByLabelText("Date du prochain soin"), {
-      target: { value: "2026-11-01" },
-    });
-    await user.click(screen.getByRole("button", { name: "Enregistrer le rappel" }));
-    await screen.findByText("Le rappel a été modifié.");
-    await waitFor(() =>
-      expect(
+  it.each([false, true])(
+    "ajoute puis déplace un rappel depuis le calendrier de la fiche sans perdre les filtres des soins (lecture différée : %s)",
+    async (deferredRead) => {
+      const api = server();
+      renderApp(
+        `/mes-chevaux/${HORSE}?onglet=rappels&type=${TYPE}&q=notes&rappel_vue=calendrier&rappel_mois=2026-10&rappel_type=${OTHER_TYPE}`,
+      );
+      await screen.findByRole("table", { name: "Calendrier des rappels — Octobre 2026" });
+      const user = await openForm();
+      expect(screen.getByLabelText("Cheval concerné")).toHaveValue(HORSE);
+      expect(screen.getByLabelText("Cheval concerné")).toBeDisabled();
+      expect(screen.getByLabelText("Type de soin")).toHaveValue(OTHER_TYPE);
+      expect(screen.getByRole("button", { name: "Mois suivant" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Liste" })).toBeDisabled();
+      fireEvent.change(screen.getByLabelText("Date du prochain soin"), {
+        target: { value: "2026-10-29" },
+      });
+      const reload = deferred();
+      if (deferredRead) api.state.readGate = reload.promise;
+      await user.click(screen.getByRole("button", { name: "Enregistrer le rappel" }));
+      await screen.findByText("Le rappel a été ajouté.");
+      // Le retrait du filtre recrée le calendrier ; attendre cette instance et ses
+      // données avant de sélectionner un jour, même si la notification est déjà visible.
+      await waitFor(() =>
+        expect(screen.getByLabelText("Filtrer les rappels par type")).toHaveValue(""),
+      );
+      if (deferredRead) {
+        expect(
+          screen.getByRole("button", {
+            name: "Voir les rappels du jeudi 29 octobre 2026 : 0 rappels",
+          }),
+        ).toBeDisabled();
+        await act(async () => {
+          api.state.readGate = null;
+          reload.resolve();
+        });
+      }
+      await waitFor(() =>
+        expect(
+          screen.getByRole("button", {
+            name: "Voir les rappels du jeudi 29 octobre 2026 : 1 rappel",
+          }),
+        ).toBeEnabled(),
+      );
+      await user.click(
         screen.getByRole("button", {
-          name: "Voir les rappels du jeudi 29 octobre 2026 : 0 rappels",
+          name: "Voir les rappels du jeudi 29 octobre 2026 : 1 rappel",
         }),
-      ).toBeInTheDocument(),
-    );
-    expect(screen.getByTestId("reminder-route")).toHaveTextContent(
-      `onglet=rappels&type=${TYPE}&q=notes&rappel_vue=calendrier&rappel_mois=2026-10`,
-    );
-    await user.click(screen.getByRole("button", { name: "Mois suivant" }));
-    expect(
-      screen.getByRole("button", {
-        name: "Voir les rappels du dimanche 1 novembre 2026 : 1 rappel",
-      }),
-    ).toBeInTheDocument();
-    expect(writes(api)).toHaveLength(1);
-    expect(
-      api.calls
-        .filter((call) => call.path === "/api/care-reminders")
-        .every((call) => new URLSearchParams(call.search).get("horse_id") === HORSE),
-    ).toBe(true);
-  });
+      );
+      const agenda = await screen.findByRole("region", {
+        name: "Rappels du jeudi 29 octobre 2026",
+      });
+      expect(within(agenda).queryByText("Cheval", { exact: true })).not.toBeInTheDocument();
+      await user.click(
+        await within(agenda).findByRole("button", { name: "Modifier le rappel Vaccin de Serein" }),
+      );
+      fireEvent.change(screen.getByLabelText("Date du prochain soin"), {
+        target: { value: "2026-11-01" },
+      });
+      await user.click(screen.getByRole("button", { name: "Enregistrer le rappel" }));
+      await screen.findByText("Le rappel a été modifié.");
+      await waitFor(() =>
+        expect(
+          screen.getByRole("button", {
+            name: "Voir les rappels du jeudi 29 octobre 2026 : 0 rappels",
+          }),
+        ).toBeEnabled(),
+      );
+      expect(screen.getByTestId("reminder-route")).toHaveTextContent(
+        `onglet=rappels&type=${TYPE}&q=notes&rappel_vue=calendrier&rappel_mois=2026-10`,
+      );
+      await user.click(screen.getByRole("button", { name: "Mois suivant" }));
+      expect(
+        await screen.findByRole("button", {
+          name: "Voir les rappels du dimanche 1 novembre 2026 : 1 rappel",
+        }),
+      ).toBeInTheDocument();
+      expect(writes(api)).toHaveLength(1);
+      expect(
+        api.calls
+          .filter((call) => call.path === "/api/care-reminders")
+          .every((call) => new URLSearchParams(call.search).get("horse_id") === HORSE),
+      ).toBe(true);
+    },
+  );
 
   it("masque le calendrier et les échéances en cache lorsqu’une lecture devient interdite", async () => {
     const api = server([1, 2, 3].map((index) => reminder(index, { due_date: "2026-10-29" })));

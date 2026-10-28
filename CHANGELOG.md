@@ -1,5 +1,7 @@
 # Changelog
 
+- Stabilize reminder calendar tests across filter resets and immediate or delayed reloads.
+
 ## 0.5.0 - 2026-10-26
 
 - Explain shared demo limits and preserve form drafts when storage or write quotas are reached.
