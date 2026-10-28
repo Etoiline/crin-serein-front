@@ -1,5 +1,7 @@
 # Changelog
 
+## 0.5.1 - 2026-10-28
+
 - Limit slow uploads at the proxy and explain request capacity, upload timeout, and busy-account errors without expiring sessions.
 - Explain busy password processing without expiring sessions or clearing form drafts.
 - Enforce the 8 MiB proxy body limit and explain oversized requests and busy photo processing.
