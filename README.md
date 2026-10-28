@@ -390,6 +390,8 @@ Le relais Caddy et l'API appliquent un plafond HTTP commun de **8 Mio**, compati
 avec les photos de 5 Mio encodées en JSON. Un refus **413**, même renvoyé en texte
 par le proxy, affiche un message contrôlé. Une conversion de photo déjà occupée
 retourne **503** avec un délai de reprise ; les formulaires conservent leur saisie.
+Une vérification ou un hachage de mot de passe déjà occupé reçoit également un
+message de reprise contrôlé, sans fermer la session ni perdre le formulaire.
 
 Le [workflow frontend](.github/workflows/ci.yml) exécute `pnpm validate` sur chaque push
 et pull request. Il lit la contrainte Node.js et pnpm `12.15.0` depuis `package.json`,

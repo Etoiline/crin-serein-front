@@ -1,5 +1,6 @@
 # Changelog
 
+- Explain busy password processing without expiring sessions or clearing form drafts.
 - Enforce the 8 MiB proxy body limit and explain oversized requests and busy photo processing.
 - Stabilize reminder calendar tests across filter resets and immediate or delayed reloads.
 

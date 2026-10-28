@@ -51,6 +51,8 @@ export class ApiError extends Error {
  * héritées, qui ne font pas partie de ce contrat de messages publics.
  */
 const publicMessages: Record<string, string> = {
+  password_processing_busy:
+    "La vérification des mots de passe est occupée. Patientez un instant puis réessayez.",
   request_too_large:
     "La demande est trop volumineuse. Réduisez la taille des fichiers puis réessayez.",
   photo_processing_busy:
