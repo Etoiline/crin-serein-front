@@ -1,4 +1,8 @@
 # Les dépendances, résultats de build, secrets locaux et données de verrou sont gérés séparément.
+#
+# Le verrou conserve sa présentation produite par pnpm et les secrets restent hors des
+# commandes de formatage. Les sources, tests et configurations maintenues manuellement
+# partagent en revanche les règles de prettier.config.mjs.
 node_modules/
 dist/
 coverage/

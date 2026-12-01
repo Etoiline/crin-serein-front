@@ -1,6 +1,11 @@
 /**
  * Exercer inscription, nouvelle acceptation et administration avec les vraies routes React.
  * Le transport HTTP est simulé ; les tests backend vérifient séparément les décisions SQL.
+ *
+ * Les comptes et publications sont fictifs, mais les transitions de routes et les
+ * validations de réponses restent celles de l'application. Les assertions vérifient qu'un
+ * accord vise le texte affiché et qu'un refus conserve le brouillon sans annoncer une
+ * publication.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";

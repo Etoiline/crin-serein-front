@@ -1,4 +1,10 @@
-/** Lire la période des dépenses depuis l'adresse avant toute requête d'historique. */
+/**
+ * Lire la période des dépenses depuis l'adresse avant toute requête d'historique.
+ *
+ * Les paramètres annee et mois sont validés ensemble : un mois isolé ou hors plage ne
+ * devient pas silencieusement une autre sélection. Les libellés réutilisent un mois témoin
+ * pour conserver les années 1 à 99 sans la conversion implicite du constructeur Date.
+ */
 export function carePeriod(params: URLSearchParams) {
   const yearValue = params.get("annee");
   const monthValue = params.get("mois");

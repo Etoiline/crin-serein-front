@@ -4,6 +4,10 @@
  * proxy transmet les demandes au backend et retire seulement le préfixe /api.
  * Ce serveur de développement ne remplace pas la configuration HTTPS et les
  * en-têtes du serveur qui hébergera le build en production.
+ *
+ * Le mode de test partage les transformations React avec le développement, puis ajoute
+ * jsdom et les fixtures communes. Les réglages de proxy vivent dans le processus Vite ; la
+ * cible réseau interne n'a pas vocation à être recopiée dans le code livré au navigateur.
  */
 import react from "@vitejs/plugin-react";
 import { loadEnv } from "vite";

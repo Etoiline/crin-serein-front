@@ -3,11 +3,19 @@
  * Les types TypeScript ne contrôlent pas le JSON distant : chaque réponse est
  * reconstruite avec les champs autorisés. Le responsable vient du cookie côté
  * serveur et n'appartient jamais aux données envoyées par un formulaire.
+ *
+ * Le total filtré, le total du carnet et les options de sélecteur correspondent à des
+ * contrats différents. La version d'une photo permet de construire sa lecture privée ; les
+ * octets d'image ne sont pas propagés dans toutes les réponses de liste.
  */
 import { ApiError, deleteApiJson, getApiJson, postApiJson, putApiJson } from "../../lib/api/client";
 import { filterHorses } from "./search";
 import type { HorseSexFilter } from "./search";
 
+/**
+ * Décrire les codes renseignés dans une fiche, indépendamment de leur libellé français.
+ * L'absence de valeur est représentée par null dans Horse, pas par un quatrième code métier.
+ */
 export type HorseSex = "mare" | "gelding" | "stallion";
 
 /** Représenter la fiche complète : null efface une information facultative. */
@@ -42,8 +50,16 @@ export interface HorsePage {
   limit: number;
 }
 
+/**
+ * Aligner les demandes paginées et la validation du nombre maximal de fiches reçues.
+ * Les sélecteurs complets utilisent leur propre contrat d'options sans cette limite de page.
+ */
 export const HORSE_PAGE_SIZE = 25;
 
+/**
+ * Associer les codes API aux libellés de saisie et de consultation du carnet.
+ * Les fiches sans sexe sont traitées séparément : elles n'ajoutent pas de code à cette table.
+ */
 export const SEX_LABELS: Record<HorseSex, string> = {
   mare: "Jument",
   gelding: "Hongre",

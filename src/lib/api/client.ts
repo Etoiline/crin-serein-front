@@ -4,8 +4,17 @@
  * relaie ensuite les demandes vers FastAPI. Les résultats restent unknown jusqu'à
  * validation par chaque fonctionnalité, car TypeScript ne vérifie pas le JSON reçu.
  * Aucun mot de passe ou secret de session n'est conservé dans un stockage navigateur.
+ *
+ * Les lectures propagent l'annulation et les écritures préparent la protection CSRF
+ * commune. Les événements de session expirée et d'accord CGU requis informent les
+ * fournisseurs sans confondre ces refus avec une panne réseau ou une saturation
+ * temporaire.
  */
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL?.trim() || "/api").replace(/\/+$/, "");
+/**
+ * Borner une tentative réseau pour laisser l'interface proposer une reprise.
+ * Ce délai client ne vaut ni durée de session ni garantie d'annulation d'une écriture déjà reçue par l'API.
+ */
 export const REQUEST_TIMEOUT_MS = 10_000;
 
 /** Résoudre aussi les images privées avec le même relais et la même origine que le JSON. */
@@ -113,8 +122,16 @@ const publicMessages: Record<string, string> = {
 
 // Le transport signale une session refusée sans importer React ni son contexte.
 // AuthProvider écoute cet événement pour retirer l'identité et les caches privés.
+/**
+ * Signaler au fournisseur qu'un refus confirme la perte de la session courante.
+ * Une saturation temporaire ou une panne réseau ne doit pas déclencher cette transition d'identité.
+ */
 export const SESSION_EXPIRED_EVENT = "crin:session-expired";
 // Une obligation contractuelle garde l'identité ; elle déclenche une relecture et une purge métier.
+/**
+ * Demander une relecture de l'obligation d'accord sans simuler une déconnexion.
+ * Le serveur reste responsable du contrôle contractuel sur chaque route métier concernée.
+ */
 export const TERMS_REQUIRED_EVENT = "crin:terms-required";
 
 /**

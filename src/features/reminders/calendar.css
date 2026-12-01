@@ -1,4 +1,10 @@
-/* Donner une vue mensuelle lisible et une modale défilable pour les journées regroupées. */
+/*
+ * Donner une vue mensuelle lisible et une modale défilable pour les journées regroupées.
+ *
+ * Les cellules mensuelles limitent leur contenu aux aperçus et conservent un accès au
+ * détail complet. La zone de dialogue peut défiler indépendamment du fond ; les règles de
+ * focus et les libellés complètent les repères visuels du jour sélectionné.
+ */
 .reminders-view-switch {
   display: inline-flex;
   padding: 4px;

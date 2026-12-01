@@ -1,6 +1,10 @@
 /*
  * Intégrer les dépenses à la palette et aux en-têtes du carnet.
  * Douze barres restent visibles sur mobile ; le tableau donne les montants exacts.
+ *
+ * La largeur des colonnes et les libellés sont adaptés pour conserver les douze mois dans
+ * les petits écrans. Les montants ne doivent pas dépendre de la hauteur d'une barre ou
+ * d'une couleur : le tableau et les liens fournissent la lecture textuelle.
  */
 .expenses-page {
   padding: var(--private-page-padding-top) 0 60px;

@@ -3,6 +3,11 @@
  * Les réponses tardives ne doivent pas recréer de cache après déconnexion ou
  * navigation ; une mutation n'est jamais rejouée automatiquement.
  * Les écritures rechargent aussi les rappels calculés depuis cet historique.
+ *
+ * Les clés décrivent la sélection complète, et les effets d'une mutation vérifient encore
+ * son propriétaire à la réception. L'invalidation des dépenses et des échéances traduit
+ * les dépendances métier d'un soin sans recalculer ces résultats depuis une page
+ * partielle.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";

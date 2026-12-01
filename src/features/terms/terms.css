@@ -1,5 +1,11 @@
-/* Présenter le texte légal avec les mêmes couleurs et espacements que les pages privées.
- * Le texte brut reste lisible sur mobile et les longues adresses ne débordent pas. */
+/*
+ * Présenter le texte légal avec les mêmes couleurs et espacements que les pages privées.
+ * Le texte brut reste lisible sur mobile et les longues adresses ne débordent pas.
+ *
+ * La mise en forme respecte les retours du texte sans interpréter de contenu HTML fourni
+ * par l'administration. Les zones de lecture et d'édition gardent leurs propres
+ * espacements, afin que le contrat affiché reste lisible sur une petite fenêtre.
+ */
 .terms-page {
   max-width: 940px;
   margin: var(--private-page-padding-top, 40px) auto 48px;

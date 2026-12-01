@@ -1,4 +1,10 @@
-/** Lire uniquement les formats photo acceptés, sans écrire avant la sauvegarde de la fiche. */
+/**
+ * Lire uniquement les formats photo acceptés, sans écrire avant la sauvegarde de la fiche.
+ *
+ * FileReader produit une Data URL destinée au brouillon et au prochain envoi de fiche. Le
+ * type MIME et le poids sont des contrôles de confort côté navigateur ; le serveur doit
+ * encore décoder, vérifier les dimensions et normaliser les pixels.
+ */
 export const MAX_HORSE_PHOTO_BYTES = 5 * 1024 * 1024;
 const PHOTO_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 

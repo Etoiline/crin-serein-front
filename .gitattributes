@@ -1,4 +1,8 @@
 # Garder des fins de ligne LF pour le code partagé entre Windows et Linux.
+#
+# Les fins LF gardent les scripts, configurations et sources cohérents avec les outils
+# Linux de CI et de build. Les extensions de commande Windows possèdent leur exception
+# CRLF ; la détection automatique préserve les fichiers binaires.
 * text=auto eol=lf
 *.bat text eol=crlf
 *.cmd text eol=crlf

@@ -1,4 +1,10 @@
-/* Rendre le caractère fictif de la démo visible sans gêner les formulaires sur mobile. */
+/*
+ * Rendre le caractère fictif de la démo visible sans gêner les formulaires sur mobile.
+ *
+ * Le bandeau conserve une importance visuelle suffisante au-dessus du carnet partagé. Ses
+ * paragraphes s'adaptent à la largeur disponible pour laisser lisibles l'explication de
+ * restauration et les limites sans gêner les actions du formulaire.
+ */
 .demo-notice {
   margin-bottom: 24px;
   padding: 14px 18px;

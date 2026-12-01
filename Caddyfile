@@ -1,4 +1,9 @@
 # Servir le SPA et son API sur la même origine HTTPS publique.
+#
+# Le navigateur conserve une origine unique pour les pages et /api, ce qui permet au
+# cookie de session de rester géré par le serveur. Le repli index.html concerne les
+# routes React ; les chemins API sont relayés avant ce repli et gardent leurs propres
+# réponses.
 {
 	admin off
 	persist_config off

@@ -2,6 +2,10 @@
  * Consulter et gérer un soin précis depuis son adresse privée.
  * La lecture contrôle le cheval et le soin ; les pannes gardent le brouillon,
  * les refus masquent les caches, et la suppression attend la confirmation serveur.
+ *
+ * Les identifiants du cheval et du soin déterminent ensemble la lecture privée. Les
+ * actions de modification et de retrait réutilisent les composants communs pour conserver
+ * la même validation et les mêmes règles d'attente que depuis l'historique.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";

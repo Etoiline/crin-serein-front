@@ -2,6 +2,10 @@
  * Valider les réponses de soins et réutiliser le transport privé avec cookie et CSRF.
  * Les prix restent des chaînes décimales ; une réponse partielle ou associée à
  * un autre cheval ne peut pas entrer dans l'historique ni confirmer une écriture.
+ *
+ * La validation rapproche les identifiants, dates et montants du contexte demandé. Les
+ * valeurs facultatives restent explicites : un prix absent ne devient pas zéro euro et une
+ * date de fin ne doit pas être inventée pour les soins qui n'en ont pas.
  */
 import { ApiError, deleteApiJson, getApiJson, postApiJson, putApiJson } from "../../lib/api/client";
 import { isCalendarDate, textLength } from "../horses/api";
@@ -40,6 +44,10 @@ export interface CarePage {
   limit: number;
 }
 
+/**
+ * Partager la taille des pages entre les paramètres HTTP et le contrôle de réponse.
+ * Les totaux et agrégats portent sur la sélection complète, pas sur ces seules lignes.
+ */
 export const CARE_PAGE_SIZE = 25;
 
 const isUuid = (value: unknown): value is string =>

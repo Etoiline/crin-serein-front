@@ -1,9 +1,17 @@
 /**
  * Présenter les agrégats mensuels avec des libellés français et des centimes exacts.
  * L'API calcule les sommes ; le navigateur ne convertit en nombre que leur échelle visuelle.
+ *
+ * BigInt représente des centimes entiers dans les valeurs métier ; seules les proportions
+ * du dessin ont besoin de nombres ordinaires. L'échelle prévoit aussi le cas où aucun mois
+ * n'a de montant afin de conserver un graphique défini.
  */
 import { carePriceLabel } from "../care/api";
 
+/**
+ * Partager les noms complets, abrégés et initiaux des douze mois dans leur ordre civil.
+ * Les variantes permettent d'adapter les repères visuels sans modifier l'index des montants.
+ */
 export const EXPENSE_MONTHS = [
   ["Janvier", "Jan", "J"],
   ["Février", "Fév", "F"],
@@ -19,12 +27,20 @@ export const EXPENSE_MONTHS = [
   ["Décembre", "Déc", "D"],
 ] as const;
 
+/**
+ * Porter le montant exact d'un mois après validation des agrégats serveur.
+ * index commence à zéro ; cents conserve des unités entières et pricedCount distingue les soins tarifés.
+ */
 export interface ExpenseMonth {
   index: number;
   cents: bigint;
   pricedCount: number;
 }
 
+/**
+ * Réunir les douze mois et les compteurs d'une sélection financière.
+ * missingPriceCount garde visibles les soins non tarifés : leur absence de prix ne devient pas un zéro.
+ */
 export interface ExpenseSummary {
   months: ExpenseMonth[];
   cents: bigint;

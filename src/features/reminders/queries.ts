@@ -1,6 +1,11 @@
 /**
  * Isoler les rappels par compte, filtres, page, journée et mois affiché.
  * Une navigation ou déconnexion empêche une réponse tardive de repeupler le cache.
+ *
+ * Les clés de résumé mensuel, de page et d'aperçu n'ont pas la même granularité. Les
+ * écritures invalident le préfixe des rappels du responsable pour actualiser les
+ * dépendances, tout en vérifiant que le compte à l'origine de la mutation est encore actif
+ * dans la vue.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
@@ -29,6 +34,10 @@ import type {
   ReminderSchedule,
 } from "./api";
 
+/**
+ * Séparer les caches de pages, mois, réglages généraux et aperçus d'un même compte.
+ * Le préfixe du carnet autorise une invalidation commune après une écriture affectant les échéances.
+ */
 export const reminderKeys = {
   all: (ownerId: string) => [...horseKeys.all(ownerId), "reminders"] as const,
   list: (

@@ -1,4 +1,10 @@
-/** Afficher la photo privée ou un portrait local adapté au sexe, y compris après une panne. */
+/**
+ * Afficher la photo privée ou un portrait local adapté au sexe, y compris après une panne.
+ *
+ * Le portrait local représente le sexe renseigné sans nécessiter de ressource distante.
+ * L'erreur de chargement concerne la version affichée : une nouvelle photo doit pouvoir
+ * être essayée sans rester bloquée par l'échec de la précédente.
+ */
 import { useState } from "react";
 
 import { apiResourceUrl } from "../../lib/api/client";

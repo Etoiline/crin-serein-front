@@ -2,6 +2,10 @@
  * Donner aux soins un écran autonome dans la palette des autres pages privées.
  * Le titre et l'ajout partagent l'en-tête, qui se replie sur petit écran.
  * Les filtres et les cartes sont présentés dans care.css.
+ *
+ * Les règles de cette page se concentrent sur son organisation générale et la zone de
+ * filtres. Les états et lignes communs restent dans care.css pour que l'onglet du cheval
+ * et la vue globale gardent les mêmes repères.
  */
 .care-page {
   padding: var(--private-page-padding-top) 0 60px;

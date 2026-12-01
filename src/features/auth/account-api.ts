@@ -3,11 +3,19 @@
  * Les mots de passe et secrets de liens passent seulement dans le corps JSON.
  * Les vues sont reconstruites avec les champs attendus ; aucune donnée interne
  * supplémentaire du serveur n'est propagée dans le contexte ou les caches.
+ *
+ * Le résultat du changement d'adresse est une union discriminée : une preuve partielle
+ * conserve une demande, une preuve finale fournit une session. Cette distinction permet
+ * aux pages d'éviter une annonce de réussite prématurée.
  */
 import { ApiError, getApiJson, postApiJson } from "../../lib/api/client";
 import { parseSession } from "./api";
 import type { AuthSession } from "./api";
 
+/**
+ * Décrire une demande dont l'adresse courante n'a pas encore été remplacée.
+ * Les deux confirmations sont indépendantes ; aucun secret de preuve n'est exposé ici.
+ */
 export interface PendingEmailChange {
   new_email: string;
   expires_at: string;
@@ -15,6 +23,10 @@ export interface PendingEmailChange {
   new_email_confirmed: boolean;
 }
 
+/**
+ * Distinguer une preuve partielle de la modification finale de l'adresse.
+ * Le discriminant completed détermine si la page conserve pending ou publie la session renouvelée.
+ */
 export type EmailChangeConfirmation =
   | { completed: false; pending: PendingEmailChange; session: null }
   | { completed: true; pending: null; session: AuthSession };

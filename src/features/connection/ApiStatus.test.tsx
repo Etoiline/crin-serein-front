@@ -1,4 +1,10 @@
-/** Vérifier qu'une erreur ou une donnée en cache ne peut pas annoncer une fausse disponibilité. */
+/**
+ * Vérifier qu'une erreur ou une donnée en cache ne peut pas annoncer une fausse disponibilité.
+ *
+ * Le composant est monté avec TanStack Query pour exercer attente, panne, reprise et
+ * données précédentes. Les assertions portent sur le message de disponibilité visible, car
+ * un résultat mémorisé ne prouve pas qu'une nouvelle vérification a réussi.
+ */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";

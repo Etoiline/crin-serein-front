@@ -2,6 +2,10 @@
  * Confirmer la suppression définitive de la fiche, de ses soins et rappels, puis attendre le serveur.
  * Le dialogue natif rend le reste de la page inactif et garde le clavier dans la
  * confirmation. Annuler reçoit le focus initial ; l'attente bloque toute fermeture.
+ *
+ * La confirmation annonce les dépendances supprimées avec le cheval pour éclairer l'action
+ * définitive. Les effets de navigation, de cache et de notification attendent le serveur
+ * et restent associés au compte qui a lancé l'opération.
  */
 import { useEffect, useRef, useState } from "react";
 

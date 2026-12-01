@@ -2,6 +2,10 @@
  * Calculer l'âge affiché à partir de la naissance, sans modifier les données du cheval.
  * La date exacte donne des années révolues selon le calendrier local du navigateur ;
  * une année seule donne une estimation sans inventer de jour d'anniversaire.
+ *
+ * Le calcul est une présentation dérivée, sans persistance d'un âge qui deviendrait
+ * obsolète. La date de référence est injectable pour tester les limites du calendrier et
+ * l'affichage sans dépendre de l'heure réelle d'exécution.
  */
 import type { Horse } from "./api";
 

@@ -2,6 +2,10 @@
  * Exporter le carnet avant une fermeture et expliquer la suppression différée.
  * Les résultats tardifs ne téléchargent ni ne ferment la session d'un autre compte.
  * Les secrets sont locaux au formulaire et ne deviennent pas des variables de mutation.
+ *
+ * Le navigateur présente les conséquences et demande la confirmation avant de soumettre.
+ * Le ZIP n'est déclenché qu'après validation de la réponse ; la fermeture retire
+ * l'identité lorsque le serveur a effectivement enregistré la désactivation.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";

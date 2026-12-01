@@ -1,6 +1,10 @@
 /**
  * Vérifier la page privée des dépenses avec l'authentification et le transport réels.
  * Les réponses HTTP fictives couvrent les filtres, les prix absents, les pannes et logout.
+ *
+ * La page est vérifiée avec ses sélecteurs, liens mensuels et états de chargement, pas
+ * seulement avec un calcul isolé. Les réponses de l'ancienne sélection sont différées pour
+ * contrôler l'affichage après changement de filtre ou de compte.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, waitFor, within } from "@testing-library/react";

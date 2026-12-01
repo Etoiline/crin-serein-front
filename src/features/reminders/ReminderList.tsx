@@ -1,6 +1,10 @@
 /**
  * Réunir les échéances automatiques et ponctuelles dans les mêmes lignes que les soins.
  * Toute la ligne ouvre le bon formulaire ; le cheval disparaît seulement dans sa fiche.
+ *
+ * Le libellé d'action dépend de la source : personnaliser un héritage général, configurer
+ * une règle spécifique ou modifier un rappel ponctuel. Le composant reste une présentation
+ * de la sélection reçue et délègue le formulaire au parent.
  */
 import { useId } from "react";
 
@@ -10,6 +14,11 @@ import type { HorseOption } from "../horses/api";
 import { reminderDateStatus } from "./api";
 import type { CareReminder } from "./api";
 
+/**
+ * Présenter une sélection déjà chargée et ouvrir l'édition de la règle correspondante.
+ * fixedHorse retire la colonne répétée dans une fiche ; filtered précise le message d'une liste vide.
+ * onEdit reçoit aussi le déclencheur pour restaurer le focus après la configuration.
+ */
 export function ReminderList({
   records,
   horses,

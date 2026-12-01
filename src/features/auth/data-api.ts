@@ -2,6 +2,10 @@
  * Valider les modalités d'export et de suppression du compte courant.
  * Les mots de passe restent dans le corps des POST ; ni compte cible ni date
  * d'effacement ne sont choisis par le navigateur.
+ *
+ * La vérification du type de réponse précède tout téléchargement ou message de fermeture.
+ * Les contrats JSON de compteur et d'échéance restent distincts de l'archive binaire, même
+ * si tous utilisent le même transport authentifié.
  */
 import { ApiError, getApiJson, postApiBlob, postApiJson } from "../../lib/api/client";
 

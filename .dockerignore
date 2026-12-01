@@ -1,4 +1,8 @@
 # Garder les secrets, les builds locaux et les outils hors du contexte d'image.
+#
+# Les exclusions s'appliquent avant l'envoi du contexte au moteur Docker. Le build
+# récupère ses dépendances depuis le verrou et produit dist dans l'image ; un résultat
+# local ou une configuration privée ne doit pas masquer ce processus reproductible.
 .git
 node_modules
 dist

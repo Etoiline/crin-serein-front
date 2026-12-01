@@ -1,6 +1,10 @@
 /*
  * Présenter les échéances comme les soins et leur formulaire dans une modale défilable.
  * Les libellés et états restent textuels ; les champs et colonnes se replient sur mobile.
+ *
+ * La même ligne peut décrire une règle calculée ou une date choisie sans faire dépendre la
+ * compréhension de sa teinte. Le cadre et les contrôles du formulaire doivent rester
+ * utilisables avec des messages de validation et des listes de choix longues.
  */
 .reminders-page {
   padding: var(--private-page-padding-top) 0 60px;

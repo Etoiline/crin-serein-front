@@ -1,4 +1,10 @@
-/** Vérifier les vrais échanges de connexion et les accès directs du build de démonstration. */
+/**
+ * Vérifier les vrais échanges de connexion et les accès directs du build de démonstration.
+ *
+ * Les scénarios changent le réglage de build simulé puis traversent les vrais composants
+ * de connexion. Ils vérifient aussi les URL directes des parcours fermés, car masquer un
+ * lien ne suffit pas à définir le comportement de la navigation.
+ */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";

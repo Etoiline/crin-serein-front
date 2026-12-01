@@ -2,6 +2,10 @@
  * Consulter les rappels en liste ou calendrier avec des filtres privés communs.
  * L'ajout accompagne le titre de la page ; le choix de vue précède les filtres.
  * Un ajout unique ouvre le choix du mode en modale ; les refus masquent cache et brouillon.
+ *
+ * Les deux vues consomment les mêmes filtres mais des contrats adaptés : une page de
+ * lignes ou un résumé de mois. Les règles générales restent consultables séparément des
+ * occurrences héritées, afin d'ouvrir la bonne portée de modification.
  */
 import { useEffect, useId, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "react-router";

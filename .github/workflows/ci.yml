@@ -1,4 +1,8 @@
 # Vérifier le socle web à chaque push et pull request, sans publication ni déploiement.
+#
+# L'installation utilise la version de pnpm du manifeste et refuse un verrou
+# désynchronisé. validate regroupe qualité, tests et compilation ; le workflow n'a
+# besoin que de lire les sources et annule les runs dépassés d'une même référence.
 name: Vérifications frontend
 
 on:

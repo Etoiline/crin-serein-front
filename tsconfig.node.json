@@ -1,10 +1,15 @@
 // Isoler les types Node nécessaires à la configuration Vite et Vitest.
+// Cette compilation concerne le processus de configuration, pas le bundle navigateur.
+// Les types Node permettent l'accès à process et aux outils Vite ; aucun type DOM n'est
+// ajouté par ce projet d'outillage.
 {
   "compilerOptions": {
+    // Séparer le cache de vérification de celui du code navigateur.
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.node.tsbuildinfo",
     "target": "ES2023",
     "lib": ["ES2023"],
     "types": ["node"],
+    // La configuration utilise les modules ESM et la résolution du même outillage Vite.
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "verbatimModuleSyntax": true,
@@ -15,5 +20,6 @@
     "noUnusedParameters": true,
     "skipLibCheck": true
   },
+  // Les composants React et leurs tests sont vérifiés par tsconfig.app.json.
   "include": ["vite.config.ts"]
 }

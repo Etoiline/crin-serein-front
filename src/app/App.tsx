@@ -4,6 +4,10 @@
  * Une panne de /me dispose de son propre écran de reprise ; une absence normale de
  * session permet les pages publiques. La garde de route adapte l'interface, tandis
  * que FastAPI vérifie indépendamment tous les futurs accès aux données privées.
+ *
+ * Les parcours publics, privés et administratifs partagent cette arborescence. L'accès aux
+ * CGU et aux actions de sortie du compte possède ses propres règles pour qu'une nouvelle
+ * obligation d'accord ne bloque pas la lecture du texte ou la fermeture du compte.
  */
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";

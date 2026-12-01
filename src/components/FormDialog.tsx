@@ -1,6 +1,10 @@
 /**
  * Présenter les ajouts dans une modale native, défilable et accessible au clavier.
  * Une écriture verrouille la fermeture ; le démontage libère le fond et rend le focus.
+ *
+ * Le parent reste responsable de la soumission et transmet l'état d'attente au cadre
+ * commun. Les effets d'ouverture et de nettoyage doivent rester symétriques pour préserver
+ * le focus et le défilement, y compris si une navigation démonte le formulaire.
  */
 import { useEffect, useId, useRef } from "react";
 import type { ReactNode } from "react";

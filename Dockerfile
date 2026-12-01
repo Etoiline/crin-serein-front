@@ -1,4 +1,9 @@
 # Compiler le web sans incorporer les secrets du relais ou de la base dans JavaScript.
+#
+# Les arguments VITE_ deviennent des valeurs publiques dans les ressources compilées à
+# l'étape build. L'étape finale contient les fichiers statiques et Caddy, sans
+# environnement Node de développement ; les variables du relais sont lues séparément à
+# l'exécution.
 FROM node:26.12.1-bookworm-slim AS build
 WORKDIR /app
 RUN npm install --global pnpm@12.15.0

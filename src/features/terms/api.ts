@@ -1,6 +1,10 @@
 /**
  * Valider les textes des CGU et les preuves avant de les afficher.
  * Les textes restent du texte brut : aucun balisage administratif n'est exécuté.
+ *
+ * La validation associe l'horodatage et le numéro de publication, et vérifie l'identité de
+ * la version demandée. Les sauvegardes et publications transmettent la révision lue pour
+ * laisser le serveur détecter une édition concurrente.
  */
 import { ApiError, getApiJson, postApiJson, putApiJson } from "../../lib/api/client";
 import { parseSession } from "../auth/api";
@@ -19,7 +23,15 @@ export interface TermsDocument {
   publication_number: number | null;
 }
 
+/**
+ * Transporter les métadonnées d'une version dans une liste sans son texte complet.
+ * La révision et les informations de publication restent disponibles pour ouvrir le bon détail.
+ */
 export type TermsSummary = Omit<TermsDocument, "content">;
+/**
+ * Sélectionner les seuls champs éditables d'un texte avant sa publication.
+ * Les identifiants, horodatages et compteurs de publication restent attribués par le serveur.
+ */
 export type TermsDraft = Pick<
   TermsDocument,
   "version" | "content" | "change_summary" | "requires_acceptance"
@@ -34,13 +46,25 @@ export interface TermsAcceptance {
   context: "registration" | "account";
 }
 
+/**
+ * Associer la publication courante aux obligations et preuves du compte connecté.
+ * current=null signifie qu'aucun texte n'est publié, pas qu'une lecture en erreur doit être ignorée.
+ */
 export interface TermsStatus {
   current: TermsDocument | null;
   acceptance_required: boolean;
   acceptances: TermsAcceptance[];
 }
 
+/**
+ * Partager la limite des listes administratives avec la vérification des pages reçues.
+ * Le texte complet est chargé par sa route de détail plutôt que répété dans chaque ligne.
+ */
 export const TERMS_PAGE_SIZE = 25;
+/**
+ * Distinguer le texte public des preuves privées et des lectures administratives.
+ * Les clés privées incluent le compte pour accompagner le nettoyage effectué par AuthProvider.
+ */
 export const termsKeys = {
   current: ["terms", "current"] as const,
   account: (owner: string) => ["terms", owner, "account"] as const,
@@ -102,6 +126,11 @@ function parseSummary(value: unknown): TermsSummary {
   };
 }
 
+/**
+ * Valider un document complet puis reconstruire ses seuls champs publics.
+ * Le texte doit être non vide et les métadonnées cohérentes avant affichage ou confirmation d'écriture.
+ * @param value JSON distant encore inconnu, sans garantie issue du typage TypeScript.
+ */
 export function parseTerms(value: unknown): TermsDocument {
   const summary = parseSummary(value);
   const data = record(value);
@@ -119,6 +148,12 @@ export async function getCurrentTerms(signal?: AbortSignal): Promise<TermsDocume
   return document;
 }
 
+/**
+ * Charger une version précise dans le contexte public ou administratif.
+ * @param id UUID de la version attendue ; une réponse d'un autre document est refusée.
+ * @param admin Choisir la route administrative, seule capable de consulter un brouillon.
+ * @param signal Propager l'annulation de la lecture à la navigation ou au démontage.
+ */
 export async function getTerms(id: string, admin: boolean, signal?: AbortSignal) {
   const document = parseTerms(
     await getApiJson(`${admin ? "/admin" : ""}/terms/${encodeURIComponent(id)}`, signal),
@@ -128,6 +163,11 @@ export async function getTerms(id: string, admin: boolean, signal?: AbortSignal)
   return document;
 }
 
+/**
+ * Lire une page de métadonnées administratives et vérifier limites, total et unicité.
+ * @param offset Position de la première version dans la sélection serveur.
+ * @param signal Annuler une lecture dont le contexte n'est plus affiché.
+ */
 export async function listTerms(offset: number, signal?: AbortSignal) {
   const data = record(
     await getApiJson(`/admin/terms?offset=${offset}&limit=${TERMS_PAGE_SIZE}`, signal),
@@ -185,6 +225,12 @@ export async function acceptTerms(id: string) {
   );
 }
 
+/**
+ * Créer un brouillon ou remplacer celui qui a été chargé, sans publier son texte.
+ * @param input Champs éditables validés par le formulaire puis par le serveur.
+ * @param previous Version lue ; sa révision permet de détecter une édition concurrente.
+ * @returns Le brouillon confirmé, dont l'identité et l'état non publié ont été contrôlés.
+ */
 export async function saveTerms(input: TermsDraft, previous?: TermsDocument) {
   const data = previous
     ? await putApiJson(`/admin/terms/${encodeURIComponent(previous.id)}`, {
@@ -197,6 +243,11 @@ export async function saveTerms(input: TermsDraft, previous?: TermsDocument) {
   return saved;
 }
 
+/**
+ * Demander la publication de la révision relue puis contrôler le résultat confirmé.
+ * La réponse doit conserver l'identité et le texte du brouillon, avec un état publié.
+ * @param previous Brouillon présenté à l'administrateur avant sa confirmation.
+ */
 export async function publishTerms(previous: TermsDocument) {
   const saved = parseTerms(
     await postApiJson(`/admin/terms/${encodeURIComponent(previous.id)}/publish`, {

@@ -2,6 +2,11 @@
  * Exercer la liste, l'onglet cheval et le détail des soins avec session, cache et CSRF réels.
  * Les réponses HTTP sont fictives et différables ; les assertions portent sur
  * la saisie visible, les confirmations, les refus et les courses de navigation.
+ *
+ * Les montages traversent les vrais formulaires et adaptateurs API pour observer les corps
+ * soumis et les erreurs visibles. Les promesses différées séparent volontairement l'envoi
+ * de sa confirmation, notamment pendant une fermeture de modale ou un changement de
+ * compte.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";

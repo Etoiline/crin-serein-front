@@ -1,6 +1,10 @@
 /**
  * Lire les douze agrégats SQL sans télécharger les pages de soins.
  * Les sommes décimales deviennent des centimes BigInt, sans plafond individuel.
+ *
+ * Les chaînes décimales sont validées avant conversion en unités entières de centime. Les
+ * compteurs de soins tarifés et sans prix accompagnent les sommes pour ne pas laisser
+ * croire qu'un montant partiel représente nécessairement tout le coût du suivi.
  */
 import { ApiError, getApiJson } from "../../lib/api/client";
 import type { ExpenseSummary } from "./expenses";

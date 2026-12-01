@@ -3,6 +3,10 @@
  * La fin appartient seulement à une cure. Le prix français devient une chaîne
  * décimale exacte ; le formulaire et son annulation attendent toute écriture en cours.
  * L'ajout utilise la modale commune et la modification conserve son contexte de fiche.
+ *
+ * Le montant saisi ne passe pas par un flottant avant envoi, afin de préserver les
+ * centimes. Les champs dépendants du type doivent être cohérents avec le catalogue
+ * chargé ; l'API reste responsable des règles finales et de la propriété du cheval.
  */
 import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent } from "react";

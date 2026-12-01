@@ -4,6 +4,10 @@
  * Les types partagent des repères pastel discrets dans toutes les vues.
  * Les notes et libellés longs ne
  * débordent pas et le dialogue de suppression reste défilable au clavier.
+ *
+ * Les attributs de type servent de repères visuels communs sans remplacer les libellés.
+ * Les règles de formulaire et de confirmation doivent conserver des zones de défilement et
+ * de focus utilisables lorsque les notes ou messages de validation sont longs.
  */
 .care-section {
   margin-top: 24px;

@@ -1,7 +1,17 @@
-/** Présenter les limites utiles de l'espace partagé avant toute saisie du visiteur. */
+/**
+ * Présenter les limites utiles de l'espace partagé avant toute saisie du visiteur.
+ *
+ * Le bandeau dépend du mode intégré au build et explique le caractère partagé du carnet
+ * ainsi que sa remise à zéro à minuit à Paris. Il accompagne l'usage de données fictives ;
+ * les quotas et restrictions sont appliqués indépendamment par le backend.
+ */
 import { isDemoMode } from "./config";
 import "./demo.css";
 
+/**
+ * Afficher les conditions d'usage du carnet fictif uniquement dans le build de démo.
+ * Le rendu reste informatif : les plafonds et la restauration sont assurés par l'API.
+ */
 export function DemoNotice() {
   if (!isDemoMode()) return null;
   return (

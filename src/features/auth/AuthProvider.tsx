@@ -3,6 +3,10 @@
  * Le cookie reste inaccessible à React. Toute transition de compte annule les lectures
  * puis retire les caches privés avant de publier la nouvelle identité. Les onglets se
  * signalent un changement sans échanger de compte ni de secret, puis relisent /me.
+ *
+ * Le nettoyage précède la publication de la nouvelle session pour éviter un rendu mêlant
+ * deux comptes. Un événement interonglets est seulement une invitation à relire le
+ * serveur ; il n'est pas lui-même une preuve de connexion ou de déconnexion.
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";

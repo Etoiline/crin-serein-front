@@ -1,4 +1,10 @@
-/** Lire le résumé mensuel et ouvrir les pages de la journée ou des rappels sans date. */
+/**
+ * Lire le résumé mensuel et ouvrir les pages de la journée ou des rappels sans date.
+ *
+ * Le résumé mensuel fournit des aperçus et des compteurs, puis ReminderAgenda charge le
+ * détail choisi. Les rappels sans date gardent un panneau séparé afin de rester
+ * accessibles sans leur inventer un emplacement dans le calendrier.
+ */
 import { useId, useRef, useState } from "react";
 
 import type { CareType } from "../care/api";
@@ -17,6 +23,11 @@ import "./calendar.css";
 
 const WEEKDAYS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
 
+/**
+ * Composer le mois, la sélection d'un jour et l'accès aux listes détaillées.
+ * data est un résumé avec aperçus limités ; ReminderAgenda demande séparément les pages complètes.
+ * Les callbacks transmettent au parent la navigation mensuelle et l'ouverture du bon formulaire.
+ */
 export function ReminderCalendar({
   data,
   horseId,

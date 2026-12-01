@@ -3,6 +3,10 @@
  * Le fournisseur reste monté pendant la navigation et garde au plus un message :
  * une nouvelle réussite remplace la précédente. Aucun message n'est persisté ou
  * partagé entre onglets. La fermeture automatique respecte lecture et interaction.
+ *
+ * Le temps de lecture tient compte du survol et du focus afin qu'une interaction ne fasse
+ * pas disparaître prématurément le message. Les erreurs restent près de l'action
+ * concernée ; les hooks de mutation déclenchent ce contexte après une écriture confirmée.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PropsWithChildren } from "react";

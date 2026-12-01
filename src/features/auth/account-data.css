@@ -1,4 +1,10 @@
-/* Donner un repère discret aux conséquences de fermeture et garder les liens lisibles sur mobile. */
+/*
+ * Donner un repère discret aux conséquences de fermeture et garder les liens lisibles sur mobile.
+ *
+ * Le contenu explique des actions portant sur tout le compte, avec une hiérarchie visuelle
+ * conservée sur écran étroit. Les liens de contact et textes longs peuvent se replier sans
+ * rendre le formulaire ou ses confirmations plus larges que la fenêtre.
+ */
 .account-deletion-summary {
   margin-block: 24px;
   padding: 16px 20px;

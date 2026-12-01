@@ -1,10 +1,20 @@
-/** Calculer les mois et les semaines du calendrier sans décaler les dates avec le fuseau. */
+/**
+ * Calculer les mois et les semaines du calendrier sans décaler les dates avec le fuseau.
+ *
+ * Les calculs structurels emploient UTC à midi comme support technique de dates civiles,
+ * sans convertir une échéance en instant métier. Seul le repère du jour courant suit le
+ * calendrier local du navigateur ; les semaines affichées commencent le lundi.
+ */
 
 /** Le jour courant suit le calendrier local du navigateur de l'utilisateur. */
 export function calendarToday(now = new Date()): string {
   return `${String(now.getFullYear()).padStart(4, "0")}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
 
+/**
+ * Vérifier la forme AAAA-MM et exclure l'année zéro avant tout calcul.
+ * Cette garde ne valide pas une date complète et ne convertit pas une valeur mal formée.
+ */
 export function isCalendarMonth(value: string): boolean {
   return /^[0-9]{4}-(0[1-9]|1[0-2])$/.test(value) && value.slice(0, 4) !== "0000";
 }
@@ -18,6 +28,10 @@ function firstDay(month: string): Date {
   return result;
 }
 
+/**
+ * Nommer en français un mois civil validé, en conservant les années 1 à 99.
+ * Le support UTC évite qu'un fuseau décale l'étiquette vers le mois précédent.
+ */
 export function calendarMonthLabel(month: string): string {
   const label = new Intl.DateTimeFormat("fr-FR", {
     month: "long",
@@ -27,6 +41,10 @@ export function calendarMonthLabel(month: string): string {
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
+/**
+ * Nommer une échéance civile AAAA-MM-JJ déjà validée par le contrat API.
+ * Le midi UTC et le formatage UTC conservent le jour indépendamment du fuseau du navigateur.
+ */
 export function calendarDayLabel(day: string): string {
   return new Intl.DateTimeFormat("fr-FR", {
     weekday: "long",

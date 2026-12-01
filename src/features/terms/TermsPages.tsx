@@ -1,6 +1,10 @@
 /**
  * Rendre les CGU accessibles avant et après connexion et recueillir un accord explicite.
  * Le texte est affiché par React avec ses paragraphes, sans interprétation HTML.
+ *
+ * Le texte et l'identifiant présentés doivent correspondre à la preuve envoyée lors de
+ * l'accord. Les publications restent lisibles sans session ; le formulaire d'acceptation
+ * et l'historique sont rattachés au compte courant et vérifient les réponses tardives.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";

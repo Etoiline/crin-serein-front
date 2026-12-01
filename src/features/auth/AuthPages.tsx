@@ -4,6 +4,11 @@
  * l'attente, le refus ou le succès du POST ; aucune confirmation n'est affichée avant
  * le serveur. Les liens email sont lus en mémoire et consommés seulement sur clic.
  * Les contrôles locaux aident la saisie, tandis que l'API applique toute la politique.
+ *
+ * La demande initiale d'inscription et le choix final du mot de passe sont deux
+ * formulaires distincts. Les retours de validation permettent de corriger les champs
+ * locaux sans transformer une réponse générique d'email en confirmation d'existence d'un
+ * compte.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";

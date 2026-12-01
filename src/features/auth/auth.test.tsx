@@ -4,6 +4,10 @@
  * les réponses du backend sans ouvrir de connexion. Ces tests portent sur les états
  * web et les caches, tandis que les tests backend vérifient les cookies, quotas et SQL.
  * Les courses utilisent des promesses résolues explicitement, sans attente chronométrée.
+ *
+ * Les scénarios utilisent des caches propres à leur montage et contrôlent les transitions
+ * visibles de navigation. Les réponses de l'ancien compte sont volontairement retardées
+ * pour prouver qu'elles ne repeuplent pas l'espace privé après une déconnexion.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, waitFor } from "@testing-library/react";

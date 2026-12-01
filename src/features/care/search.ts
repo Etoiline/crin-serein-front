@@ -1,6 +1,10 @@
 /**
  * Espacer les lectures pendant la saisie et masquer les résultats d'un ancien texte.
  * L'API applique la recherche avant le comptage et la pagination des soins.
+ *
+ * Le texte en cours de saisie et celui réellement demandé peuvent différer pendant le
+ * délai de regroupement. La vue doit identifier cette transition pour ne pas afficher les
+ * résultats d'une recherche précédente comme s'ils répondaient au nouveau texte.
  */
 import { useEffect, useState } from "react";
 

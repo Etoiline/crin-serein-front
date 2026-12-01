@@ -3,6 +3,10 @@
  * L'onglet du cheval retire seulement la colonne Cheval. Chaque ligne ouvre le détail
  * et garde ses valeurs lisibles sur petit écran, avec leurs libellés et sans débordement.
  * Le chevron vectoriel occupe une colonne fixe, centrée sur chaque ligne.
+ *
+ * La liste reçoit les enregistrements à présenter sans effectuer de requête ni de tri
+ * serveur. Les libellés propres aux petits écrans complètent les colonnes visuelles pour
+ * que la date, le prix et le type restent compréhensibles quand les lignes se replient.
  */
 import { Link } from "react-router";
 

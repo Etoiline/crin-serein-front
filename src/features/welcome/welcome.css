@@ -2,6 +2,10 @@
  * Donner à l'accueil public un rythme éditorial et un aperçu du carnet en CSS.
  * Les styles restent bornés à cette page ; le carnet privé garde sa présentation.
  * La fiche illustrée et les quatre usages s'empilent sans masquer de texte sur mobile.
+ *
+ * L'illustration du carnet est composée de styles locaux plutôt que d'une capture de
+ * données. Les ajustements d'écran étroit conservent l'ordre de lecture et la visibilité
+ * des accès au compte sans imposer de largeur fixe à toute la page.
  */
 .welcome-page {
   padding-top: 20px;

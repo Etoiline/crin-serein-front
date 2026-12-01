@@ -2,6 +2,10 @@
  * Vérifier les années révolues autour de l'anniversaire et la précision de l'affichage.
  * Les dates de référence sont explicites : aucun scénario ne dépend du jour d'exécution
  * ni d'une horloge globale simulée qui pourrait perturber les requêtes des autres tests.
+ *
+ * Les cas proches de l'anniversaire vérifient l'âge révolu plutôt qu'une simple différence
+ * d'années. L'année seule reste une information moins précise et conserve un libellé
+ * distinct de celui d'une date de naissance exacte.
  */
 import { describe, expect, it } from "vitest";
 

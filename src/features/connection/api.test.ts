@@ -1,4 +1,10 @@
-/** Vérifier les réponses réelles attendues, la confidentialité des erreurs et l'annulation réseau. */
+/**
+ * Vérifier les réponses réelles attendues, la confidentialité des erreurs et l'annulation réseau.
+ *
+ * Le transport reste celui de l'application et fetch fournit les réponses choisies par le
+ * scénario. Les contrats incomplets, erreurs HTTP et annulations sont testés séparément
+ * d'un vrai succès ready/database=ok.
+ */
 import { describe, expect, it, vi } from "vitest";
 
 import { ApiError, REQUEST_TIMEOUT_MS } from "../../lib/api/client";

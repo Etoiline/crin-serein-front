@@ -1,4 +1,8 @@
 # Dépendances, caches et fichiers générés localement.
+#
+# Les résultats de compilation et caches sont reconstruits à partir des sources et du
+# verrou. L'exception .env.example conserve le contrat public de configuration ; cette
+# liste ne retire pas rétroactivement un fichier déjà suivi par Git.
 node_modules/
 .pnpm-store/
 dist/

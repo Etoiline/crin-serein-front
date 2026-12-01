@@ -3,6 +3,9 @@
   Point d'entrée du navigateur : métadonnées françaises et racine de React.
   Vite transforme l'entrée TypeScript en ressources de build. Les parcours sont
   ensuite gérés par React Router, sans déposer d'identité ou de secret dans ce HTML.
+  La racine et le module d'entrée forment le contrat avec src/main.tsx. Les routes
+  profondes retrouvent ce document par le repli du serveur, puis React choisit la page
+  après restauration de la session.
 -->
 <html lang="fr">
   <head>

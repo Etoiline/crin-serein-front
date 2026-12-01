@@ -1,4 +1,10 @@
-/** Ouvrir l'ajout d'un cheval en modale depuis chaque page du carnet, sans quitter son contexte. */
+/**
+ * Ouvrir l'ajout d'un cheval en modale depuis chaque page du carnet, sans quitter son contexte.
+ *
+ * L'action garde la page de départ montée pendant la saisie. Elle confie le brouillon à
+ * HorseForm et le cadre à FormDialog, ce qui conserve une même procédure
+ * d'enregistrement et de fermeture depuis les différents points d'ajout.
+ */
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router";
 

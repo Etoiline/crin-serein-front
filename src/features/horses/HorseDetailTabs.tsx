@@ -2,6 +2,10 @@
  * Organiser la fiche en informations, soins et rappels du cheval consulté.
  * L'adresse conserve l'onglet, le filtre et la recherche. Après sa première ouverture,
  * l'historique reste monté pour préserver un brouillon en changeant d'onglet.
+ *
+ * L'onglet actif est lisible dans l'adresse, mais l'état de saisie appartient aux
+ * composants déjà ouverts. Conserver un panneau monté ne doit pas autoriser l'affichage de
+ * ses données si le responsable ou l'accès à la fiche change.
  */
 import { useId, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";

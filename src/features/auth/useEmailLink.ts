@@ -3,6 +3,10 @@
  * La clé de l'ouverture accompagne le secret : retirer le fragment ne remonte pas
  * le formulaire, tandis qu'une nouvelle ouverture remet son état à zéro. Le hook
  * ne consomme rien et ne transmet aucune demande au backend.
+ *
+ * replaceState retire la preuve de l'adresse sans créer une entrée supplémentaire
+ * d'historique. La synchronisation du routeur conserve une identité d'ouverture distincte
+ * du secret afin de réinitialiser les messages quand un autre lien est ouvert.
  */
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";

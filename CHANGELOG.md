@@ -1,5 +1,7 @@
 # Changelog
 
+- Expand French comments and public JSDoc across frontend modules, tests, styles, assets, and configuration without changing application logic.
+
 ## 0.5.1 - 2026-10-28
 
 - Limit slow uploads at the proxy and explain request capacity, upload timeout, and busy-account errors without expiring sessions.

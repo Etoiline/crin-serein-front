@@ -1,8 +1,19 @@
-/** Partager la navigation et récupérer une dernière page devenue vide après une écriture. */
+/**
+ * Partager la navigation et récupérer une dernière page devenue vide après une écriture.
+ *
+ * Les indices internes commencent à zéro, les libellés affichés à un. Le retour
+ * automatique à la dernière page attend la fin de la lecture et des écritures ; le drapeau
+ * replace évite de conserver une page invalide dans l'historique de navigation.
+ */
 import { useEffect } from "react";
 
 import { REMINDERS_PAGE_SIZE } from "./api";
 
+/**
+ * Naviguer entre les indices de page fournis par le parent et le total serveur.
+ * Une page devenue hors plage est corrigée après la lecture via onChange(last, true).
+ * busy et disabled empêchent une correction ou une navigation pendant une opération en cours.
+ */
 export function ReminderPagination({
   page,
   total,

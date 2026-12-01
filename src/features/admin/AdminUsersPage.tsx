@@ -1,6 +1,10 @@
 /**
  * Présenter les utilisateurs avec filtres de rôle et de texte, état et pagination.
  * Tout refus masque immédiatement les anciennes données, même encore en cache.
+ *
+ * La recherche et le rôle définissent la sélection avant navigation entre les pages. Le
+ * panneau d'édition s'appuie sur le compte choisi ; une perte du droit admin doit retirer
+ * cette consultation, même si les anciennes réponses restent disponibles en mémoire.
  */
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router";

@@ -1,4 +1,10 @@
-/** Vérifier les refus de capacité de l'API et du proxy sans afficher leur contenu brut. */
+/**
+ * Vérifier les refus de capacité de l'API et du proxy sans afficher leur contenu brut.
+ *
+ * Les réponses d'erreur peuvent provenir de FastAPI ou du relais, avec du JSON ou un autre
+ * contenu. Les tests vérifient la traduction en erreur publique et la préservation des
+ * signaux de saturation, sans afficher la réponse technique brute.
+ */
 import { describe, expect, it, vi } from "vitest";
 
 import { requestApiJson, SESSION_EXPIRED_EVENT } from "./client";

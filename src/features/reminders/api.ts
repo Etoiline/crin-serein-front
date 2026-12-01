@@ -1,17 +1,33 @@
 /**
  * Contrôler les rappels reçus et les créer avec le transport privé et le CSRF communs.
  * Une échéance et une fréquence restent distinctes des soins effectivement réalisés.
+ *
+ * Les contrats distinguent une règle générale, une occurrence héritée et une règle propre
+ * au cheval. Les aperçus portent aussi un état de dépassement calendaire ; une date nulle
+ * peut signifier l'attente du premier soin et doit être interprétée avec cet état.
  */
 import { ApiError, deleteApiJson, getApiJson, postApiJson, putApiJson } from "../../lib/api/client";
 import { isCalendarDate } from "../horses/api";
 
+/**
+ * Relier les unités stables du contrat API à leurs formes françaises au pluriel.
+ * frequencyUnitLabel traite séparément le singulier pour les durées d'une unité.
+ */
 export const FREQUENCY_UNITS = {
   days: "jours",
   weeks: "semaines",
   months: "mois",
   years: "ans",
 } as const;
+/**
+ * Limiter les durées aux unités calendaires prises en charge par le serveur.
+ * Un mois ou une année ne doit pas être ramené à un nombre fixe de jours.
+ */
 export type FrequencyUnit = keyof typeof FREQUENCY_UNITS;
+/**
+ * Identifier le choix de portée commune dans les formulaires et filtres.
+ * Cette sentinelle d'interface n'est pas un UUID de cheval transmis comme identifiant métier.
+ */
 export const ALL_HORSES = "all";
 
 /** Accorder les unités affichées avec la durée choisie. */
@@ -20,6 +36,11 @@ export function frequencyUnitLabel(unit: FrequencyUnit, count: number): string {
   return count === 1 ? singular[unit] : FREQUENCY_UNITS[unit];
 }
 
+/**
+ * Décrire l'intention complète d'un rappel ponctuel ou automatique.
+ * Une règle automatique fournit nombre et unité avec une date dérivée ; un rappel ponctuel porte une date choisie.
+ * La validation d'exécution contrôle ces combinaisons au-delà de leur typage nullable.
+ */
 export interface ReminderInput {
   care_type_id: string;
   automatic: boolean;
@@ -28,6 +49,11 @@ export interface ReminderInput {
   frequency_unit: FrequencyUnit | null;
 }
 
+/**
+ * Décrire une échéance effective après application des règles générales et spécifiques.
+ * source détermine la portée à éditer ; last_care_date et calculation_error distinguent attente et dépassement.
+ * Une occurrence héritée garde un lien vers sa règle générale plutôt qu'une ligne de réglage dupliquée.
+ */
 export interface CareReminder extends ReminderInput {
   id: string;
   horse_id: string;
@@ -39,6 +65,10 @@ export interface CareReminder extends ReminderInput {
   general_reminder_id: string | null;
 }
 
+/**
+ * Fixer la limite commune aux listes globales, aux journées et aux rappels sans date.
+ * Le calendrier emploie son propre contrat d'aperçus avec des compteurs complets.
+ */
 export const REMINDERS_PAGE_SIZE = 25;
 
 /** Compter toute la sélection indépendamment de la page chargée. */
@@ -56,6 +86,10 @@ export interface ReminderCalendarData {
   undated_total: number;
 }
 
+/**
+ * Porter une fréquence commune au compte pour un type de soin.
+ * Le réglage s'hérite sur les chevaux actuels et futurs, sous réserve d'une exception spécifique.
+ */
 export interface GeneralReminder {
   id: string;
   care_type_id: string;
@@ -65,12 +99,20 @@ export interface GeneralReminder {
   updated_at: string;
 }
 
+/**
+ * Présenter un calcul sans le confondre avec un rappel déjà enregistré.
+ * Sans dernier soin, aucune date n'est inventée ; calculation_error signale séparément une borne dépassée.
+ */
 export interface ReminderSchedule {
   last_care_date: string | null;
   due_date: string | null;
   calculation_error: "date_out_of_range" | null;
 }
 
+/**
+ * Rattacher un aperçu au cheval et à la portée de la règle retenue.
+ * Cette vue permet de présenter l'effet d'un réglage général sans fabriquer de nouveaux soins.
+ */
 export interface HorseReminderSchedule extends ReminderSchedule {
   horse_id: string;
   horse_name: string;

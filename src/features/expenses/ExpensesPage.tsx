@@ -2,6 +2,10 @@
  * Afficher les dépenses privées avec des filtres combinés conservés dans l'adresse.
  * Les agrégats SQL portent sur tous les soins filtrés, indépendamment des pages
  * de l'historique ; chaque sélection possède sa lecture annulable et son cache privé.
+ *
+ * Les sélecteurs complets de chevaux ne dépendent pas de la page courante du carnet. Le
+ * changement de filtre demande de nouveaux agrégats plutôt que de sommer les lignes déjà
+ * chargées, et les refus d'accès doivent masquer les anciens résultats privés.
  */
 import { useId } from "react";
 import { Link, useSearchParams } from "react-router";

@@ -2,6 +2,10 @@
  * Présenter le carnet et les formulaires dans la palette commune du socle web.
  * Les noms et notes longs se coupent sans déborder. Les mêmes pages s'adaptent
  * aux écrans étroits ; aucune application mobile ni composant tiers n'est ajouté.
+ *
+ * Les portraits, informations de fiche et actions partagent une hiérarchie qui se replie
+ * sur écran étroit. Les règles de texte long doivent aussi couvrir les valeurs saisies par
+ * l'utilisateur, et pas seulement les exemples courts utilisés dans le développement.
  */
 /* Les commandes de pagination restent lisibles sur une seule colonne mobile. */
 .horse-pagination {

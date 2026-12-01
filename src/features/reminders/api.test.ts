@@ -1,4 +1,10 @@
-/** Vérifier les contrats des rappels et leurs libellés sans dépendre d'un serveur réel. */
+/**
+ * Vérifier les contrats des rappels et leurs libellés sans dépendre d'un serveur réel.
+ *
+ * Les fixtures couvrent les différentes sources de rappel, les fréquences et les échéances
+ * absentes. Une réponse partielle ou contradictoire doit être refusée avant affichage, y
+ * compris quand son statut HTTP indique un succès.
+ */
 import { describe, expect, it, vi } from "vitest";
 
 import {

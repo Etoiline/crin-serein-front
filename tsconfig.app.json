@@ -1,6 +1,11 @@
 // Vérifier strictement le code React et les tests, sans produire de JavaScript avec TypeScript.
+// Vite produit le JavaScript final ; TypeScript contrôle les composants et les tests
+// sans émettre de fichiers. Les options strictes rendent explicites les valeurs
+// absentes, les imports de types et les accès à des indices potentiellement
+// inexistants.
 {
   "compilerOptions": {
+    // Garder les informations du build incrémental dans un répertoire généré et ignoré.
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
     "target": "ES2023",
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
@@ -8,13 +13,16 @@
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "jsx": "react-jsx",
+    // Rendre explicite la frontière entre imports de types et imports exécutés par Vite.
     "verbatimModuleSyntax": true,
+    // Chaque fichier doit pouvoir être transformé isolément par l'outillage du bundler.
     "isolatedModules": true,
     "noEmit": true,
     "strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
+    // Un indice absent et une propriété omise restent visibles dans les types.
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true,
     "skipLibCheck": true

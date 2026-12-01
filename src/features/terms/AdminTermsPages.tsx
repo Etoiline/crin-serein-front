@@ -3,6 +3,10 @@
  * Une publication reste consultable et peut servir de point de départ à un nouveau texte.
  * Les écrans réutilisent le conteneur admin pour conserver le même titre et son alignement.
  * Chaque création de version ouvre la modale commune au-dessus de la liste.
+ *
+ * La révision d'édition est conservée avec le brouillon pour détecter les modifications
+ * concurrentes. Publier constitue une action distincte de l'enregistrement ; l'interface
+ * attend sa réponse avant de présenter le texte comme figé et public.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";

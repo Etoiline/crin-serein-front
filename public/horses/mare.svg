@@ -1,4 +1,7 @@
 <!-- Portrait par défaut d'une jument : robe baie, crinière longue et fond rose très léger. -->
+<!-- HorsePhoto sélectionne cette illustration pour le code mare, indépendamment
+     de la robe réelle de l'animal. Le viewBox commun aux portraits garde le cadrage
+     cohérent lors d'un repli après absence ou échec de la photo privée. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 280">
   <rect width="240" height="280" fill="#fbf1f4"/>
   <circle cx="158" cy="82" r="61" fill="#fff9fb"/>

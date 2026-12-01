@@ -2,6 +2,10 @@
  * Valider la liste administrative avant son affichage et son entrée dans le cache.
  * Les comptes en attente sont acceptés ici, à la différence d'une session connectée.
  * Seuls les champs nécessaires à la consultation sont reconstruits.
+ *
+ * Les compteurs, limites et identifiants sont vérifiés avec les éléments de la page pour
+ * rejeter un contrat incohérent. Le transport commun gère cookie, CSRF et erreurs
+ * publiques ; ce module ajoute les contraintes propres aux données administratives.
  */
 import { ApiError, getApiJson, postApiJson, putApiJson } from "../../lib/api/client";
 import type { UserRole } from "../auth/api";
@@ -35,6 +39,10 @@ export interface AdminUserInput {
   is_active: boolean;
 }
 
+/**
+ * Fixer une limite commune à la lecture administrative et à sa validation.
+ * Les compteurs reçus restent ceux de toute la sélection, indépendamment de cette taille.
+ */
 export const USERS_PAGE_SIZE = 25;
 
 /** Refuser les propriétés manquantes et les rôles non reconnus. */

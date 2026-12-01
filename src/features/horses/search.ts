@@ -1,10 +1,18 @@
 /**
  * Préparer la recherche et vérifier la cohérence des pages reçues du serveur.
  * Chaque mot peut correspondre au nom, à la race ou aux notes, sans casse ni accents.
+ *
+ * La préparation locale sert à comparer le contexte demandé et reçu, pas à remplacer le
+ * filtrage SQL du carnet complet. Le sexe inconnu est une sélection explicite, distincte
+ * de l'absence de filtre.
  */
 import type { Horse, HorseSex } from "./api";
 import { useEffect, useState } from "react";
 
+/**
+ * Ajouter le choix explicite des fiches sans sexe aux codes de sexe renseignés.
+ * Une valeur vide représente séparément l'absence de filtre dans les composants de liste.
+ */
 export type HorseSexFilter = HorseSex | "unknown" | "";
 
 /** Ignorer un code inconnu dans l'adresse plutôt que masquer tout le carnet. */

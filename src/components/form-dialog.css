@@ -1,4 +1,11 @@
-/* Un cadre commun aux ajouts bloque le fond et laisse les longs formulaires défiler. */
+/*
+ * Un cadre commun aux ajouts bloque le fond et laisse les longs formulaires défiler.
+ *
+ * Le dialogue borne sa hauteur à l'espace disponible et conserve un défilement interne
+ * pour les petites fenêtres. Le fond et les éléments interactifs gardent des
+ * responsabilités distinctes : le CSS fournit l'habillage, le composant natif gère
+ * l'ouverture modale et le clavier.
+ */
 html:has(.form-dialog[open]),
 body:has(.form-dialog[open]) {
   overflow: hidden;

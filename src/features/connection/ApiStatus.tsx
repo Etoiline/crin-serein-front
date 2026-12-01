@@ -1,8 +1,18 @@
-/** Présenter la disponibilité réelle du service et permettre une nouvelle tentative. */
+/**
+ * Présenter la disponibilité réelle du service et permettre une nouvelle tentative.
+ *
+ * Une lecture en cours ou suspendue prend le pas sur un succès mémorisé. Le bouton permet
+ * une reprise explicite et les messages distinguent l'absence de réseau d'une erreur du
+ * service, sans annoncer que le carnet fonctionnerait hors connexion.
+ */
 import { useQuery } from "@tanstack/react-query";
 
 import { getApiReadiness } from "./api";
 
+/**
+ * Afficher l'état de la dernière vérification utilisable de l'API et de PostgreSQL.
+ * Un chargement ou une suspension masque le succès en cache ; la reprise est déclenchée par le bouton.
+ */
 export function ApiStatus() {
   const query = useQuery({
     queryKey: ["api", "readiness"],

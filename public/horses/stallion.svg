@@ -1,4 +1,7 @@
 <!-- Portrait par défaut d'un entier : robe noire, encolure arrondie et fond bleu grisé. -->
+<!-- Le nom du fichier correspond au code API stallion attendu par HorsePhoto.
+     Les formes locales constituent une illustration de remplacement, sans déduire
+     l'apparence du cheval ; le composant fournit son texte alternatif et ses dimensions. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 280">
   <rect width="240" height="280" fill="#dee7e8"/>
   <circle cx="158" cy="82" r="61" fill="#eef2ed"/>

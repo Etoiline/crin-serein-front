@@ -412,6 +412,20 @@ Les permissions du jeton se limitent à la lecture des sources ; le workflow ne 
 Le [guide commun](https://github.com/Etoiline/crin-serein-doc/blob/dev/guides/verifications-github-actions.md)
 décrit les contrôles, leur reproduction locale et les vérifications à confirmer sur GitHub.
 
+## Lire le code commenté
+
+Les en-têtes expliquent le rôle de chaque composant, adaptateur HTTP, hook de requête
+et feuille de style. La JSDoc des exports décrit les contrats et les préconditions,
+notamment les différences entre état de formulaire, réponse validée et écriture
+confirmée. Les commentaires des caches précisent les clés privées et les protections
+contre les réponses reçues après changement de compte ou navigation.
+
+Les fichiers TypeScript et workspace utilisent les commentaires JSONC permis par leur
+lecteur. `package.json` reste en JSON strict avec ses champs documentaires ; les données
+du verrou pnpm restent générées, avec leurs explications après le marqueur initial `---`.
+Les tests distinguent la simulation du transport HTTP des composants et caches réellement
+exercés ; la simulation des dialogues dans jsdom ne remplace pas un navigateur natif.
+
 ## Dépôts associés
 
 - [API FastAPI](https://github.com/Etoiline/crin-serein-back)

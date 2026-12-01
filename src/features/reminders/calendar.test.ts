@@ -1,4 +1,10 @@
-/** Vérifier le calendrier civil, les années bissextiles et les bornes de navigation. */
+/**
+ * Vérifier le calendrier civil, les années bissextiles et les bornes de navigation.
+ *
+ * Les mois et jours sont fournis explicitement pour tester les limites sans dépendre de la
+ * date réelle. Les semaines commencent le lundi et les cases extérieures au mois restent
+ * vides, y compris près des bornes d'année autorisées.
+ */
 import { describe, expect, it } from "vitest";
 import {
   adjacentCalendarMonth,

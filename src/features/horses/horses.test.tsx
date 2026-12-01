@@ -4,6 +4,10 @@
  * restent réels. Les réponses différées contrôlent les courses sans délais fixes.
  * La recherche et le sexe filtrent l'affichage sans réduire le cache du compte.
  * PostgreSQL et le navigateur réel complètent ces tests de comportement web.
+ *
+ * Les formulaires et modales sont exercés avant et après résolution du transport pour
+ * distinguer attente et sauvegarde. Les scénarios contrôlent le retour au carnet, la
+ * précision de naissance et le comportement de la photo au fil des corrections.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";

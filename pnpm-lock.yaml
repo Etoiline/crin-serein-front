@@ -3,6 +3,11 @@
 # Le marqueur de document reste en première ligne. pnpm gère les données suivantes,
 # dont les dépendances transitives de React Router ; les installations reproduisent
 # cette résolution. Les commentaires expliquent son rôle sans modifier les paquets.
+#
+# Le manifeste indique les dépendances directes, ce verrou conserve aussi leurs
+# résolutions transitives. L'installation avec --frozen-lockfile contrôle leur accord
+# sans recalculer les paquets ; seules ces explications d'en-tête sont maintenues à la
+# main.
 lockfileVersion: '9.0'
 
 importers:

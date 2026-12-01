@@ -1,8 +1,18 @@
-/** Présenter les règles communes, y compris lorsqu'elles sont remplacées sur chaque cheval. */
+/**
+ * Présenter les règles communes, y compris lorsqu'elles sont remplacées sur chaque cheval.
+ *
+ * Ces réglages décrivent les fréquences du compte, et non une liste de toutes les
+ * échéances héritées. Le bouton transmet aussi son élément déclencheur au parent pour que
+ * le formulaire puisse restaurer le focus après fermeture.
+ */
 import type { CareType } from "../care/api";
 import { frequencyUnitLabel } from "./api";
 import type { GeneralReminder } from "./api";
 
+/**
+ * Présenter les réglages du compte sans les dupliquer pour chaque cheval.
+ * onEdit reçoit la règle et le bouton déclencheur ; disabled bloque les actions pendant une écriture.
+ */
 export function GeneralReminderSettings({
   rules,
   types,

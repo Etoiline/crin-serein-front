@@ -1,4 +1,7 @@
 <!-- Portrait neutre lorsque le sexe n'est pas renseigné ; aucune information n'est déduite. -->
+<!-- HorsePhoto choisit unknown pour une valeur de sexe nulle ; ce nom de ressource
+     ne crée pas de quatrième sexe dans les contrats métier. La palette neutre et
+     le cadrage partagé rendent le remplacement cohérent avec les autres portraits. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 280">
   <rect width="240" height="280" fill="#e9e6dc"/>
   <circle cx="158" cy="82" r="61" fill="#f6f3e9"/>

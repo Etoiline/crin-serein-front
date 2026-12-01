@@ -4,6 +4,10 @@
  * composant gère seulement son affichage local, masqué par défaut. Chaque instance
  * possède son état pour que le mot de passe et sa confirmation restent indépendants.
  * Aucun secret n'est copié dans un stockage, une URL ou un état de session.
+ *
+ * Afficher ou masquer la saisie ne modifie ni sa valeur ni la validation du parent. Les
+ * libellés et attributs d'autocomplétion doivent rester adaptés au parcours : connexion,
+ * mot de passe actuel et nouvelle valeur n'ont pas le même usage.
  */
 import { useState } from "react";
 import type { ComponentPropsWithoutRef } from "react";

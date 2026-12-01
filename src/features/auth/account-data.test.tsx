@@ -1,6 +1,10 @@
 /**
  * Exercer les parcours de données avec le vrai client HTTP et une API fictive.
  * Vérifier les confirmations, refus et réponses tardives sans email ni téléchargement réel.
+ *
+ * Les réponses différées sont résolues après changement de compte pour vérifier l'absence
+ * d'effet tardif. Les assertions portent aussi sur les corps soumis : le compte cible et
+ * la date d'effacement doivent rester déterminés par le serveur.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, waitFor, within } from "@testing-library/react";

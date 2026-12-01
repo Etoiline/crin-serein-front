@@ -1,6 +1,12 @@
-/* Présenter la consultation administrative dans la palette des pages privées.
+/*
+ * Présenter la consultation administrative dans la palette des pages privées.
  * Les lignes s'empilent sur mobile avec leurs libellés ; les longues adresses
- * se coupent sans provoquer de défilement horizontal de la page. */
+ * se coupent sans provoquer de défilement horizontal de la page.
+ *
+ * La présentation sépare l'état du compte, son rôle et les actions pour conserver des
+ * cibles lisibles au clavier. Les règles du dialogue complètent le contenu administratif ;
+ * elles ne déterminent pas l'autorisation d'afficher ou d'exécuter une action.
+ */
 .admin-page {
   padding: var(--private-page-padding-top) 0 64px;
 }

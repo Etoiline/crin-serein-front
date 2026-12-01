@@ -2,6 +2,10 @@
  * Présenter douze liens mensuels avec les mêmes montants au clavier et au toucher.
  * Chaque lien conserve les filtres du bilan pour ouvrir l'historique du mois.
  * Le tableau dépliable fournit une lecture complète indépendante du graphique.
+ *
+ * Les hauteurs représentent une échelle décorative, tandis que les montants exacts restent
+ * accessibles dans les libellés et le tableau. La navigation mensuelle réutilise la même
+ * sélection que les agrégats pour que le détail corresponde au bilan consulté.
  */
 import { useId, useState } from "react";
 import type { CSSProperties } from "react";

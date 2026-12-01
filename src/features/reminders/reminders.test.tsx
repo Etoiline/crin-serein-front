@@ -1,6 +1,11 @@
 /**
  * Vérifier les modales, formulaires et listes des rappels avec session, HTTP et cache réels.
  * Des réponses fictives différables exercent les pannes, doublons et courses de navigation.
+ *
+ * Les scénarios rapprochent le brouillon visible, les requêtes CSRF et la réponse
+ * réellement confirmée. Les lectures différées du calendrier et des listes contrôlent que
+ * les filtres, journées et comptes précédents ne reprennent pas la main après une
+ * navigation.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";

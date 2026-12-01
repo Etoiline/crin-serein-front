@@ -4,6 +4,10 @@
  * Un refus de lecture masque la fiche même si une ancienne réponse reste en
  * cache. Les champs non renseignés sont explicitement identifiés sans données fictives.
  * La liste combine recherche textuelle et sexe dans l'adresse, sur le carnet complet.
+ *
+ * La liste affiche les compteurs fournis par l'API après filtrage, distincts du nombre
+ * total de fiches du compte. Les pages de détail et d'édition doivent traiter une URL
+ * étrangère ou devenue invalide sans réafficher une réponse privée mémorisée.
  */
 import { useEffect, useId, useRef } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";

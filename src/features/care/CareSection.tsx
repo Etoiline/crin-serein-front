@@ -2,6 +2,10 @@
  * Partager l'historique et ses lignes entre la page des soins et l'onglet d'un cheval.
  * Un filtre possède sa propre lecture. Les pannes conservent le brouillon,
  * tandis qu'un refus d'accès masque aussi les anciennes réponses en cache.
+ *
+ * Les mêmes composants servent une sélection globale ou limitée au cheval de la fiche. La
+ * recherche et les pages sont des lectures serveur ; une seule page reçue ne permet pas de
+ * déduire le total du carnet ou de filtrer correctement tout l'historique.
  */
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";

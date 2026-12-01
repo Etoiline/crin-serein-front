@@ -1,4 +1,7 @@
 <!-- Monogramme provisoire de Crin Serein, dessiné en SVG sans ressource distante. -->
+<!-- Le viewBox conserve les proportions du fond arrondi, du croissant et de l'étoile
+     aux petites tailles. La copie du backend et son PNG email doivent suivre toute
+     évolution du dessin ; ce favicon n'exécute ni script ni requête externe. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <rect width="64" height="64" rx="18" fill="#315949" />
   <path d="M43 20a18 18 0 1 0 0 24" fill="none" stroke="#f8f5ed" stroke-width="5" stroke-linecap="round" />

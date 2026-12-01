@@ -2,6 +2,10 @@
  * Présenter le carnet aux visiteurs avec un aperçu illustratif et ses quatre usages.
  * L'exemple est statique et explicitement fictif : aucune donnée privée n'est lue.
  * Les vrais accès au compte suivent le mode normal ou démonstration de l'application.
+ *
+ * Le rendu public ne doit pas amorcer des lectures du carnet pour alimenter son
+ * illustration. Les appels à l'action rejoignent les parcours réels de compte, tandis que
+ * la garde commune se charge d'orienter une identité déjà connectée.
  */
 import type { ReactNode } from "react";
 import { Link } from "react-router";

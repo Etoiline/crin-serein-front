@@ -1,4 +1,10 @@
-/** Vérifier le contrat agrégé des dépenses et conserver chaque centime des sommes serveur. */
+/**
+ * Vérifier le contrat agrégé des dépenses et conserver chaque centime des sommes serveur.
+ *
+ * Les valeurs de grande taille vérifient la conversion et le formatage des centimes.
+ * Les scénarios distinguent les prix absents des soins gratuits et refusent les mois,
+ * compteurs ou années incohérents ; les calculs SQL sont exercés côté backend.
+ */
 import { describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "../../lib/api/client";

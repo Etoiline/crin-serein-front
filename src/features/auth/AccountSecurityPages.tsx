@@ -3,6 +3,11 @@
  * Les formulaires ne confirment leur réussite qu'après le serveur. Les secrets sont
  * locaux au composant et les mutations ne sont jamais rejouées automatiquement.
  * La nouvelle session validée retire les anciens caches avant de publier l'identité.
+ *
+ * Le changement d'adresse peut nécessiter deux ouvertures de lien et plusieurs visites.
+ * L'interface distingue la demande enregistrée, une seule boîte confirmée et la
+ * modification terminée, afin de conserver le bon message et la bonne identité à chaque
+ * étape.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";

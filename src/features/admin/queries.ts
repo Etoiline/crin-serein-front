@@ -1,6 +1,10 @@
 /**
  * Isoler les listes administratives par compte, page et filtres dans TanStack Query.
  * AuthProvider annule et retire ces lectures au changement d'identité ou de rôle.
+ *
+ * Une modification invalide les listes concernées plutôt que de présenter un tri ou un
+ * total calculé localement sur une seule page. Les effets d'une réponse attendue restent
+ * conditionnés par l'identité et le droit admin encore présents à sa réception.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";

@@ -4,6 +4,10 @@
  * réel n'est envoyé. Les assertions portent sur les états visibles, les corps JSON,
  * le retrait du fragment et le nettoyage des caches après une identité confirmée.
  * Le toast doit annoncer un changement appliqué, jamais une preuve partielle.
+ *
+ * La progression des deux preuves est exercée sans remplacer le client API par un résultat
+ * direct de hook. Les réponses tardives et le changement de session contrôlent que
+ * l'ancien compte ne récupère ni notification de réussite ni données privées.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";

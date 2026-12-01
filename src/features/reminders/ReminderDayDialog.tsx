@@ -1,9 +1,20 @@
-/** Présenter les pages d'une journée dans un dialogue natif et rendre le focus à son lien. */
+/**
+ * Présenter les pages d'une journée dans un dialogue natif et rendre le focus à son lien.
+ *
+ * Le dialogue reçoit le contenu paginé depuis son parent et ne duplique pas la lecture des
+ * rappels. Au démontage, le lien d'ouverture est prioritaire pour le focus ; le bouton du
+ * jour sert de repli si une actualisation a retiré ce lien.
+ */
 import { useEffect, useRef } from "react";
 import type { ReactNode, RefObject } from "react";
 
 import { calendarDayLabel } from "./calendar";
 
+/**
+ * Encadrer le contenu paginé d'une journée par un dialogue natif accessible.
+ * opener retrouve le focus à la fermeture ; fallbackFocus sert si ce lien a disparu après actualisation.
+ * Le parent fournit les enfants et conserve la responsabilité des lectures et de la fermeture.
+ */
 export function ReminderDayDialog({
   id,
   day,

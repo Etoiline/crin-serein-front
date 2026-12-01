@@ -2,6 +2,10 @@
  * Modifier le rôle et l'état d'un compte dans un dialogue accessible.
  * Le brouillon reste local jusqu'à la confirmation serveur ; l'attente bloque
  * les changements et la fermeture, et le démontage libère toujours le défilement.
+ *
+ * La réponse est rapprochée du compte édité avant de confirmer l'action. Une modification
+ * de son propre accès demande aussi de relire la session ; un brouillon local ne doit
+ * jamais être interprété comme un changement de droits déjà appliqué.
  */
 import { useEffect, useId, useRef, useState } from "react";
 

@@ -2,6 +2,10 @@
  * Exercer l'administration avec les vraies gardes de routes et le transport HTTP.
  * Les réponses simulées couvrent filtres, pagination, erreurs et retrait des données
  * lors d'une rétrogradation du même compte, sans ouvrir de session réelle.
+ *
+ * Les scénarios observent aussi les écritures depuis le dialogue et les réponses
+ * différées. La disparition des informations après perte de droits est vérifiée dans
+ * l'interface, pas seulement par l'invalidation d'une clé de cache.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";

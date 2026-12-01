@@ -1,4 +1,8 @@
 # Configurer ce dépôt indépendant avec pnpm 12 ; aucun autre dépôt n'est lié comme package.
+#
+# Le workspace contient uniquement ce paquet, même si les quatre dépôts sont ouverts
+# dans un même éditeur. allowBuilds autorise les scripts nécessaires à esbuild sans
+# ouvrir automatiquement l'exécution des scripts de toutes les dépendances futures.
 packages:
   - .
 

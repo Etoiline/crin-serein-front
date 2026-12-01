@@ -1,4 +1,10 @@
-/** Contrôler le code TypeScript, les règles des hooks React et les exports compatibles HMR. */
+/**
+ * Contrôler le code TypeScript, les règles des hooks React et les exports compatibles HMR.
+ *
+ * Les règles de hooks détectent les erreurs de dépendances et d'ordre d'appel dans les
+ * composants. La configuration distingue le code navigateur des fichiers d'outillage ; les
+ * résultats générés ne doivent pas être analysés comme des sources à maintenir.
+ */
 import js from "@eslint/js";
 import { defineConfig } from "eslint/config";
 import reactHooks from "eslint-plugin-react-hooks";

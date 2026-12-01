@@ -2,6 +2,10 @@
  * Nommer le soin avant une suppression définitive et attendre le 204 du serveur.
  * Le dialogue garde le clavier, place d'abord le focus sur Annuler et conserve
  * le soin sur erreur. Une demande envoyée reste verrouillée jusqu'à sa réponse.
+ *
+ * Le parent reçoit la suppression seulement après confirmation de l'API, puis les hooks
+ * actualisent historique et calculs dépendants. Les chemins d'annulation et d'échec
+ * conservent le contexte de consultation pour permettre une nouvelle tentative.
  */
 import { useEffect, useId, useRef, useState } from "react";
 

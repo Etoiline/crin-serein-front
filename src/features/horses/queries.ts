@@ -3,6 +3,10 @@
  * L'UUID du compte sépare les clés privées. AuthProvider conserve la responsabilité
  * du nettoyage général ; une mutation tardive contrôle aussi la page et l'identité
  * avant ses effets pour ne pas recréer des données après ce nettoyage.
+ *
+ * Les listes, détails et options partagent des préfixes d'invalidation mais gardent des
+ * clés adaptées à leur sélection. Après une suppression, les dépendances de soins,
+ * dépenses et rappels doivent être rafraîchies avec le carnet concerné.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";

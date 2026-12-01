@@ -1,5 +1,9 @@
 // Réunir les projets TypeScript du navigateur et de l'outillage, sans mélanger leurs globals.
+// Ce fichier est une solution de build : files vide évite une troisième compilation
+// implicite. Les références permettent à tsc -b de vérifier séparément l'application et
+// l'outillage avec leurs propres types globaux.
 {
   "files": [],
+  // Chaque projet fournit sa liste de fichiers et son environnement de types.
   "references": [{ "path": "./tsconfig.app.json" }, { "path": "./tsconfig.node.json" }]
 }

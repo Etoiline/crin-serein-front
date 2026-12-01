@@ -1,6 +1,10 @@
 /**
  * Choisir le mode d'un rappel dans une modale native, puis saisir sa date ou sa durée.
  * La validation guide le focus et garde le brouillon ; le serveur refuse les doublons automatiques.
+ *
+ * Les modes ponctuel et automatique conservent leurs saisies locales pendant le choix.
+ * L'aperçu dépend du dernier soin et de la durée demandée ; il doit être distingué de la
+ * réponse qui confirme réellement la création ou la modification du réglage.
  */
 import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent } from "react";

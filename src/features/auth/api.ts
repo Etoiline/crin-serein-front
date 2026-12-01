@@ -3,13 +3,23 @@
  * Chaque identité reçue est validée à l'exécution puis reconstruite avec les seuls
  * champs publics. Les formulaires gardent les secrets le temps de la demande ;
  * cette couche ne les met ni dans le cache de lecture ni dans localStorage.
+ *
+ * Les dates et le rôle sont vérifiés avant de publier une identité dans AuthProvider. Une
+ * erreur de transport ne doit pas être confondue avec l'absence normale de session, car
+ * ces états conduisent à des écrans et possibilités de reprise différents.
  */
 import { ApiError, getApiJson, postApiJson } from "../../lib/api/client";
 
-// L'UUID identifie le compte de façon stable. La date de vérification est obligatoire
-// dans une session autorisée ; les empreintes et l'état interne restent côté API.
+/**
+ * Décrire le niveau administratif reconnu par les contrats de session.
+ * Ce rôle ne remplace pas le contrôle serveur du responsable de chaque cheval.
+ */
 export type UserRole = "admin" | "user";
 
+/**
+ * Porter l'identité publique d'un compte vérifié pour les composants connectés.
+ * L'UUID reste stable si l'adresse change ; les secrets et états internes ne font pas partie de cette vue.
+ */
 export interface User {
   id: string;
   email: string;
@@ -19,8 +29,11 @@ export interface User {
   created_at: string;
 }
 
-// csrf_token sert aux écritures, sans remplacer le cookie de connexion HttpOnly.
-// Les deux échéances sont informatives : le serveur reste responsable de leur contrôle.
+/**
+ * Associer l'identité confirmée aux informations nécessaires aux écritures privées.
+ * Le jeton CSRF accompagne le cookie HttpOnly sans le remplacer. Les échéances sont informatives :
+ * leur validité et le besoin d'accord aux CGU restent contrôlés par le serveur.
+ */
 export interface AuthSession {
   user: User;
   csrf_token: string;
@@ -29,6 +42,10 @@ export interface AuthSession {
   terms_acceptance_required: boolean;
 }
 
+/**
+ * Décrire la demande initiale d'inscription avant confirmation de la boîte email.
+ * Le mot de passe est choisi dans le parcours du lien reçu, et non dans cette première demande.
+ */
 export interface Registration {
   email: string;
   // Le secret est choisi seulement depuis le lien reçu : la demande initiale ne

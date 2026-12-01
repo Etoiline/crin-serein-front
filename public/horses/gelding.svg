@@ -1,4 +1,7 @@
 <!-- Portrait par défaut d'un hongre : robe alezane et fond sauge du carnet. -->
+<!-- HorsePhoto utilise ce fichier quand le sexe vaut gelding et qu'aucune photo
+     privée utilisable n'est disponible. Le fond, la silhouette puis les détails
+     sont superposés dans l'ordre du SVG ; le nom du cheval reste fourni par le composant. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 280">
   <rect width="240" height="280" fill="#e5ebdf"/>
   <circle cx="158" cy="82" r="61" fill="#f1f3e8"/>

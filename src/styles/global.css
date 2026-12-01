@@ -4,6 +4,11 @@
  * navigation, formulaires puis pages privées. Les états d'attente et d'erreur restent
  * accompagnés de textes et de rôles accessibles définis dans React ; la couleur
  * seule ne porte aucune information. Les deux seuils finaux adaptent la disposition.
+ *
+ * Les tokens de couleur, surfaces et typographie servent de base aux styles des
+ * fonctionnalités. Les règles communes doivent rester compatibles avec le focus clavier,
+ * les messages d'attente et les petits écrans sans modifier la logique de sécurité ou de
+ * chargement des composants.
  */
 :root {
   /* Les pages du compte et du carnet gardent le même départ sous la navigation. */

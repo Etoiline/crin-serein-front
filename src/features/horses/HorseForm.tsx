@@ -4,6 +4,11 @@
  * pas les champs que l'utilisateur est en train de corriger. La naissance garde
  * une précision explicite et seul le mode choisi est envoyé au serveur.
  * Toute création s'ouvre en modale ; la modification conserve sa page dédiée.
+ *
+ * La photo sélectionnée reste un élément du brouillon tant que la fiche n'est pas
+ * enregistrée. Conserver, remplacer et retirer une image produisent des intentions
+ * distinctes ; une erreur réseau laisse la saisie disponible pour correction ou nouvel
+ * essai.
  */
 import { useRef, useState } from "react";
 import type { FormEvent } from "react";
