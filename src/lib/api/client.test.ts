@@ -7,9 +7,90 @@
  */
 import { describe, expect, it, vi } from "vitest";
 
-import { requestApiJson, SESSION_EXPIRED_EVENT } from "./client";
+import {
+  EXPORT_REQUEST_TIMEOUT_MS,
+  postApiBlob,
+  REQUEST_TIMEOUT_MS,
+  requestApiJson,
+  SESSION_EXPIRED_EVENT,
+} from "./client";
 
 describe("Limites HTTP et traitements occupés", () => {
+  it.each([
+    ["data_export_busy", 503, "Un export est déjà en cours. Patientez un instant puis réessayez."],
+    [
+      "data_export_timed_out",
+      503,
+      "La préparation de l’export a pris trop de temps. Réessayez plus tard.",
+    ],
+    [
+      "data_export_too_large",
+      413,
+      "Le volume dépasse la limite de cet export. Contactez le support pour obtenir vos données.",
+    ],
+  ])(
+    "explique le refus d’export %s sans afficher le message serveur",
+    async (code, status, message) => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () =>
+          Response.json(
+            { error: { code, message: "Texte privé du serveur" } },
+            { status: Number(status) },
+          ),
+        ),
+      );
+      await expect(requestApiJson("POST", "/auth/data-export", {})).rejects.toMatchObject({
+        status,
+        code,
+        message,
+      });
+    },
+  );
+
+  it.each([true, false])(
+    "borne tout le téléchargement ZIP, fin normale : %s",
+    async (completed) => {
+      vi.useFakeTimers();
+      const zip = await new Response("zip", {
+        headers: { "Content-Type": "application/zip" },
+      }).blob();
+      let downloadSignal: AbortSignal | undefined;
+      let finish = () => {};
+      const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+        if (url.endsWith("/auth/csrf")) return Response.json({ csrf_token: "a".repeat(43) });
+        const response = new Response("", { headers: { "Content-Type": "application/zip" } });
+        downloadSignal = init?.signal ?? undefined;
+        vi.spyOn(response, "blob").mockImplementation(
+          () =>
+            new Promise<Blob>((resolve, reject) => {
+              finish = () => resolve(zip);
+              downloadSignal?.addEventListener("abort", () =>
+                reject(new DOMException("Annulé", "AbortError")),
+              );
+            }),
+        );
+        return response;
+      });
+      vi.stubGlobal("fetch", fetch);
+      const pending = postApiBlob("/auth/data-export", { current_password: "fictif" });
+      // Attacher aussi le refus avant d'avancer l'horloge évite un rejet non observé.
+      const result = completed
+        ? expect(pending).resolves.toMatchObject({ size: 3 })
+        : expect(pending).rejects.toMatchObject({
+            message: "La connexion au service Crin Serein a échoué.",
+          });
+      await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS + 1);
+      expect(downloadSignal?.aborted).toBe(false);
+      if (completed) finish();
+      else await vi.advanceTimersByTimeAsync(EXPORT_REQUEST_TIMEOUT_MS);
+      await result;
+      expect(downloadSignal?.aborted).toBe(!completed);
+      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(vi.getTimerCount()).toBe(0);
+    },
+  );
+
   it.each(["api", "proxy"])("explique un refus 413 émis par %s", async (source) => {
     const response =
       source === "api"

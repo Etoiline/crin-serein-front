@@ -16,6 +16,9 @@ const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL?.trim() || "/api").replace
  * Ce délai client ne vaut ni durée de session ni garantie d'annulation d'une écriture déjà reçue par l'API.
  */
 export const REQUEST_TIMEOUT_MS = 10_000;
+// Le ZIP dispose de 20 s de préparation et de 60 s d'envoi côté API par défaut.
+// Garder une marge sans prolonger les lectures et écritures JSON ordinaires.
+export const EXPORT_REQUEST_TIMEOUT_MS = 90_000;
 
 /** Résoudre aussi les images privées avec le même relais et la même origine que le JSON. */
 export function apiResourceUrl(path: string): string {
@@ -104,6 +107,10 @@ const publicMessages: Record<string, string> = {
   rate_limited: "Trop de tentatives. Patientez avant de réessayer.",
   weak_password: "Choisissez un mot de passe moins courant, sans votre adresse email.",
   current_password_incorrect: "Le mot de passe actuel est incorrect.",
+  data_export_busy: "Un export est déjà en cours. Patientez un instant puis réessayez.",
+  data_export_timed_out: "La préparation de l’export a pris trop de temps. Réessayez plus tard.",
+  data_export_too_large:
+    "Le volume dépasse la limite de cet export. Contactez le support pour obtenir vos données.",
   password_unchanged: "Choisissez un mot de passe différent du précédent.",
   email_unchanged: "Choisissez une adresse différente de l’adresse actuelle.",
   email_change_unavailable: "Le changement ne peut pas être appliqué. Demandez de nouveaux liens.",
@@ -155,7 +162,10 @@ export async function requestApiJson(
   const cancel = () => controller.abort();
   signal?.addEventListener("abort", cancel, { once: true });
   if (signal?.aborted) cancel();
-  const timeout = setTimeout(cancel, REQUEST_TIMEOUT_MS);
+  const timeout = setTimeout(
+    cancel,
+    responseType === "blob" ? EXPORT_REQUEST_TIMEOUT_MS : REQUEST_TIMEOUT_MS,
+  );
 
   try {
     // Vérifier l'URL finale avant fetch empêche une configuration VITE_API_BASE_URL
@@ -194,17 +204,21 @@ export async function requestApiJson(
       const error =
         typeof data === "object" && data !== null && "error" in data ? data.error : undefined;
       // Le proxy peut refuser la taille ou la durée d'envoi avant l'API, en texte.
+      const apiCode =
+        typeof error === "object" &&
+        error !== null &&
+        "code" in error &&
+        typeof error.code === "string"
+          ? error.code
+          : undefined;
       const code =
         response.status === 413
-          ? "request_too_large"
+          ? path === "/auth/data-export" && apiCode === "data_export_too_large"
+            ? apiCode
+            : "request_too_large"
           : response.status === 408
             ? "request_body_timeout"
-            : typeof error === "object" &&
-                error !== null &&
-                "code" in error &&
-                typeof error.code === "string"
-              ? error.code
-              : undefined;
+            : apiCode;
       // Un mauvais mot de passe ne ferme pas une session déjà ouverte : seul le
       // code unauthenticated d'un accès privé indique que son cookie est refusé.
       if (response.status === 401 && code === "unauthenticated" && notifyExpired) {

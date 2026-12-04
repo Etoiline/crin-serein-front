@@ -399,6 +399,11 @@ permettent de réessayer sans annoncer une expiration de session ; **408** expli
 un envoi trop lent, même si le relais répond en texte. Un export lent n'occupe
 plus la capacité de vérification des mots de passe pour les autres comptes.
 
+Les exports ZIP ont un délai navigateur dédié de 90 secondes couvrant préparation
+et lecture du fichier ; les échanges JSON conservent leurs 10 secondes. Le web
+distingue un export occupé, une préparation trop lente et un volume trop important,
+sans afficher de message brut du serveur ni rejouer la demande automatiquement.
+
 Le [workflow frontend](.github/workflows/ci.yml) exécute `pnpm validate` sur chaque push
 et pull request. Il lit la contrainte Node.js et pnpm `12.15.0` depuis `package.json`,
 restaure le cache du verrou puis installe avec `pnpm install --frozen-lockfile`.
