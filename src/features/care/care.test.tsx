@@ -72,6 +72,7 @@ const SESSION: AuthSession = {
 const horse: Horse = {
   photo_url: null,
   id: HORSE,
+  revision: HORSE,
   name: "Serein",
   birth_date: null,
   birth_year: 2015,

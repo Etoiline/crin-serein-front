@@ -106,6 +106,13 @@ Le bouton **Supprimer le cheval** ouvre une confirmation nommée avec **Annuler*
 La suppression est définitive ; son succès ramène au carnet avec une notification.
 La confirmation précise également que tout l'historique de soins sera supprimé
 avec le cheval, selon les [règles des soins](../crin-serein-doc/soins.md).
+
+Le formulaire de modification garde la révision chargée avec le brouillon.
+Si une autre sauvegarde a déjà changé la fiche, le formulaire affiche le conflit
+et garde les champs saisis et l'image choisie. **Recharger et remplacer ma saisie**
+repart des données actuelles après une relecture réussie. Ce parcours utilise
+l'API avec la migration `0017_horse_revision`.
+
 La page privée **Soins**, accessible depuis la navigation principale, propose
 l'ajout, l'historique trié de tous les chevaux, deux filtres combinables et une
 fiche détaillée pour consulter, modifier ou supprimer chaque soin. **Tous les chevaux**

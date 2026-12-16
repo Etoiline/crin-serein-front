@@ -119,6 +119,7 @@ const publicMessages: Record<string, string> = {
   validation_error: "Vérifiez les informations saisies dans le formulaire.",
   email_unavailable: "Le service email est momentanément indisponible. Réessayez plus tard.",
   horse_not_found: "Ce cheval est introuvable ou vous n’avez pas accès à sa fiche.",
+  horse_revision_conflict: "Cette fiche a été modifiée ailleurs depuis l’ouverture du formulaire.",
   care_not_found: "Ce soin est introuvable ou vous n’avez pas accès à son historique.",
   reminder_not_found: "Ce rappel est introuvable ou vous n’avez pas accès à ses informations.",
   reminder_already_configured:

@@ -393,7 +393,14 @@ export function HorseEditPage() {
           {query.data !== undefined && (
             <>
               <p className="horse-description">Mettez à jour la fiche de {query.data.name}.</p>
-              <HorseForm key={horseId} horse={query.data} />
+              <HorseForm
+                key={horseId}
+                horse={query.data}
+                onReload={async () => {
+                  const refreshed = await query.refetch();
+                  return refreshed.isSuccess ? refreshed.data : undefined;
+                }}
+              />
             </>
           )}
         </>

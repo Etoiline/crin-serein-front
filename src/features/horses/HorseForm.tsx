@@ -1,8 +1,8 @@
 /**
  * Partager la saisie de création et de modification sans perdre un brouillon sur erreur.
- * Le préremplissage a lieu au montage ; une lecture en arrière-plan ne remplace
- * pas les champs que l'utilisateur est en train de corriger. La naissance garde
- * une précision explicite et seul le mode choisi est envoyé au serveur.
+ * Le préremplissage fixe aussi la révision. Une relecture en arrière-plan laisse
+ * le brouillon et cette révision ensemble. Un refus de concurrence propose une
+ * reprise explicite depuis la dernière fiche.
  * Toute création s'ouvre en modale ; la modification conserve sa page dédiée.
  *
  * La photo sélectionnée reste un élément du brouillon tant que la fiche n'est pas
@@ -106,17 +106,24 @@ function toInput(draft: HorseDraft): HorseInput {
 export function HorseForm({
   horse,
   onCancel,
-}: { horse: Horse; onCancel?: never } | { horse?: undefined; onCancel: () => void }) {
+  onReload,
+}:
+  | { horse: Horse; onCancel?: never; onReload: () => Promise<Horse | undefined> }
+  | { horse?: undefined; onCancel: () => void; onReload?: never }) {
+  const [baseHorse, setBaseHorse] = useState(horse);
   const [draft, setDraft] = useState(() => initialDraft(horse));
   const [validation, setValidation] = useState<FieldErrors>({});
   // undefined préserve la photo existante ; null exprime son retrait explicite.
   const [photo, setPhoto] = useState<string | null | undefined>(undefined);
   const [photoError, setPhotoError] = useState<string>();
   const [readingPhoto, setReadingPhoto] = useState(false);
+  const [reloading, setReloading] = useState(false);
   const photoRead = useRef(0);
-  const mutation = useSaveHorse(horse?.id);
+  const mutation = useSaveHorse(baseHorse);
   const returnTo = horseListReturn(useLocation().state);
   const serverError = mutation.error instanceof ApiError ? mutation.error : null;
+  const conflict = serverError?.status === 409 && serverError.code === "horse_revision_conflict";
+  const pending = mutation.isPending || reloading;
   const fieldError = (field: FormField) =>
     (field === "photo" ? photoError : undefined) ??
     validation[field] ??
@@ -157,10 +164,30 @@ export function HorseForm({
     }
   }
 
-  /** Ne lancer aucune mutation si la saisie locale est invalide ou déjà en cours. */
+  /** Remplacer la base et la saisie ensemble après une relecture demandée par l'utilisateur. */
+  async function reload() {
+    if (!onReload || pending) return;
+    setReloading(true);
+    try {
+      const current = await onReload();
+      if (!current) return;
+      photoRead.current += 1;
+      setBaseHorse(current);
+      setDraft(initialDraft(current));
+      setValidation({});
+      setPhoto(undefined);
+      setPhotoError(undefined);
+      setReadingPhoto(false);
+      mutation.reset();
+    } finally {
+      setReloading(false);
+    }
+  }
+
+  /** Valider le brouillon associé à la révision sur laquelle il a été ouvert. */
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (mutation.isPending || readingPhoto) return;
+    if (pending || readingPhoto || conflict) return;
     const errors = validateDraft(draft);
     if (photoError) errors.photo = photoError;
     setValidation(errors);
@@ -178,10 +205,10 @@ export function HorseForm({
       className="horse-form"
       noValidate
       onSubmit={submit}
-      aria-busy={mutation.isPending}
+      aria-busy={pending}
       aria-label={horse ? "Modifier la fiche" : "Ajouter un cheval"}
     >
-      <fieldset disabled={mutation.isPending}>
+      <fieldset disabled={pending}>
         <div className="form-field">
           <label htmlFor="horse-name">Nom du cheval</label>
           <input
@@ -203,7 +230,7 @@ export function HorseForm({
             horse={{
               name: draft.name.trim() || "votre cheval",
               sex: draft.sex || null,
-              photo_url: horse?.photo_url ?? null,
+              photo_url: baseHorse?.photo_url ?? null,
             }}
             preview={photo}
           />
@@ -232,7 +259,7 @@ export function HorseForm({
               </p>
             )}
             {errorText("photo")}
-            {(photo || photoError || (photo === undefined && horse?.photo_url)) && (
+            {(photo || photoError || (photo === undefined && baseHorse?.photo_url)) && (
               <button
                 className="text-button"
                 type="button"
@@ -349,7 +376,7 @@ export function HorseForm({
           {errorText("notes")}
         </div>
         <div className="horse-actions">
-          <button type="submit" className="primary-button" disabled={readingPhoto}>
+          <button type="submit" className="primary-button" disabled={readingPhoto || conflict}>
             {mutation.isPending
               ? "Enregistrement en cours…"
               : horse
@@ -379,6 +406,16 @@ export function HorseForm({
           {serverError?.message ?? "L’enregistrement n’a pas pu être confirmé. Réessayez."} Votre
           saisie est conservée.
         </p>
+      )}
+      {conflict && (
+        <button
+          type="button"
+          className="text-button"
+          disabled={pending}
+          onClick={() => void reload()}
+        >
+          {reloading ? "Chargement de la fiche…" : "Recharger et remplacer ma saisie"}
+        </button>
       )}
       {mutation.isPending && (
         <p className="field-help" role="status">

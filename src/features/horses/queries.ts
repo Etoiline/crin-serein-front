@@ -23,7 +23,7 @@ import {
   listHorses,
   updateHorse,
 } from "./api";
-import type { HorseInput } from "./api";
+import type { Horse, HorseInput } from "./api";
 import { canonicalHorseSearch } from "./search";
 import type { HorseSexFilter } from "./search";
 import { horseListReturn } from "./navigation";
@@ -80,7 +80,8 @@ export function useHorse(id: string) {
  * Une panne garde la saisie locale. Aucune mutation n'est rejouée automatiquement :
  * après un délai réseau, son effet sur le serveur peut être encore inconnu.
  */
-export function useSaveHorse(id?: string) {
+export function useSaveHorse(reference?: Pick<Horse, "id" | "revision">) {
+  const id = reference?.id;
   const { session } = useAuth();
   const client = useQueryClient();
   const navigate = useNavigate();
@@ -98,7 +99,9 @@ export function useSaveHorse(id?: string) {
 
   return useMutation({
     mutationFn: (input: HorseInput) =>
-      id === undefined ? createHorse(input) : updateHorse(id, input),
+      reference === undefined
+        ? createHorse(input)
+        : updateHorse(reference.id, input, reference.revision),
     retry: false,
     onSuccess: async (horse) => {
       const isCurrent = () =>

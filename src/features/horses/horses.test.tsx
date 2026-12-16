@@ -28,6 +28,8 @@ import { filterHorses, parseHorseSexFilter } from "./search";
 
 const OWNER = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+const REVISION = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+const NEW_REVISION = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
 const CSRF = "c".repeat(43);
 
 // jsdom expose le dialogue sans ses méthodes natives. Ces doubles couvrent le
@@ -76,6 +78,7 @@ function horse(overrides: Partial<Horse> = {}): Horse {
     photo_url: null,
     created_at: "2026-10-09T10:00:00Z",
     updated_at: "2026-10-09T10:00:00Z",
+    revision: REVISION,
     ...overrides,
   };
 }
@@ -197,14 +200,18 @@ function server(initial: Horse[] = [], signedIn = true) {
       }
       const input = JSON.parse(String(options?.body)) as Partial<Horse & HorseInput>;
       const targetId = options?.method === "PUT" ? path.split("/").at(-1)! : ID;
+      const previous = state.horses.find((item) => item.id === targetId);
+      if (options?.method === "PUT" && previous?.revision !== input.revision)
+        return Response.json({ error: { code: "horse_revision_conflict" } }, { status: 409 });
       const saved = horse({
-        ...state.horses.find((item) => item.id === targetId),
+        ...previous,
         ...input,
         ...(Object.hasOwn(input, "photo")
           ? { photo_url: input.photo ? `/horses/${targetId}/photo?v=${OWNER}` : null }
           : {}),
         id: targetId,
         name: `${input.name} confirmé`,
+        revision: crypto.randomUUID(),
         updated_at: "2026-10-09T10:05:00Z",
       });
       state.horses = [...state.horses.filter((item) => item.id !== saved.id), saved];
@@ -843,6 +850,7 @@ describe("Parcours chevaux web", () => {
       notes: null,
       breed: null,
       sex: null,
+      revision: REVISION,
     });
     expect(
       screen.getByText("La fiche de votre cheval a été modifiée avec succès."),
@@ -943,6 +951,46 @@ describe("Parcours chevaux web", () => {
     api.state.readFailure = 0;
     await user.click(screen.getByRole("button", { name: "Réessayer" }));
     expect(screen.getByLabelText("Nom du cheval")).toHaveValue("Serein brouillon");
+  });
+
+  it("garde la révision du brouillon après une relecture et permet une reprise explicite", async () => {
+    const api = server([horse()]);
+    const client = renderApp(`/mes-chevaux/${ID}/modifier`);
+    const user = userEvent.setup();
+    const name = await screen.findByLabelText("Nom du cheval");
+    await user.clear(name);
+    await user.type(name, "Nom de mon brouillon");
+
+    api.state.horses = [horse({ name: "Nom enregistré ailleurs", revision: NEW_REVISION })];
+    await act(async () => {
+      await client.refetchQueries({ queryKey: horseKeys.detail(OWNER, ID) });
+    });
+    expect(client.getQueryData<Horse>(horseKeys.detail(OWNER, ID))?.revision).toBe(NEW_REVISION);
+    expect(name).toHaveValue("Nom de mon brouillon");
+
+    const submit = screen.getByRole("button", { name: "Enregistrer les modifications" });
+    await user.click(submit);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Votre saisie est conservée.");
+    expect(name).toHaveValue("Nom de mon brouillon");
+    expect(submit).toBeDisabled();
+    const writes = () => api.calls.filter((call) => call.options?.method === "PUT");
+    expect(writes()).toHaveLength(1);
+    expect(JSON.parse(String(writes()[0]?.options?.body))).toHaveProperty("revision", REVISION);
+
+    await user.click(screen.getByRole("button", { name: "Recharger et remplacer ma saisie" }));
+    await waitFor(() => expect(name).toHaveValue("Nom enregistré ailleurs"));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText(/Notes/), " et ma précision");
+    await user.click(submit);
+    expect(
+      await screen.findByText("La fiche de votre cheval a été modifiée avec succès."),
+    ).toBeInTheDocument();
+    expect(writes()).toHaveLength(2);
+    expect(JSON.parse(String(writes()[1]?.options?.body))).toMatchObject({
+      name: "Nom enregistré ailleurs",
+      revision: NEW_REVISION,
+      notes: "Note initiale et ma précision",
+    });
   });
 
   it("nettoie les fiches après une expiration reçue pendant la sauvegarde", async () => {

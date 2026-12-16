@@ -1,5 +1,6 @@
 # Changelog
 
+- Preserve horse drafts on edit conflicts and let users reload the latest revision explicitly.
 - Give ZIP downloads a dedicated timeout and explain export size, preparation time, and capacity limits in the browser.
 - Expand French comments and public JSDoc across frontend modules, tests, styles, assets, and configuration without changing application logic.
 

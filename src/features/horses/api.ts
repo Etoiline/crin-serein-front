@@ -30,12 +30,13 @@ export interface HorseInput {
   photo?: string | null;
 }
 
-/** Identifier les homonymes par UUID et conserver les dates confirmées par l'API. */
+/** Conserver l'identité, les dates et la révision confirmées par l'API. */
 export interface Horse extends Omit<HorseInput, "photo"> {
   id: string;
   photo_url: string | null;
   created_at: string;
   updated_at: string;
+  revision: string;
 }
 
 /** Les sélecteurs n'ont besoin que du nom et de l'identité de tous les chevaux. */
@@ -78,14 +79,18 @@ export function isCalendarDate(value: unknown): value is string {
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
-/** Ne pas considérer une réponse partielle comme une sauvegarde confirmée. */
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Lire une fiche complète avec la révision nécessaire à une future modification. */
 export function parseHorse(value: unknown): Horse {
   const unexpected = () => new ApiError("Le service Crin Serein a renvoyé une réponse inattendue.");
   if (typeof value !== "object" || value === null) throw unexpected();
   const data = value as Record<string, unknown>;
   if (
     typeof data.id !== "string" ||
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(data.id) ||
+    !UUID_PATTERN.test(data.id) ||
+    typeof data.revision !== "string" ||
+    !UUID_PATTERN.test(data.revision) ||
     typeof data.name !== "string" ||
     data.name.trim() === "" ||
     textLength(data.name) > 100 ||
@@ -131,6 +136,7 @@ export function parseHorse(value: unknown): Horse {
     photo_url: data.photo_url,
     created_at: data.created_at,
     updated_at: data.updated_at,
+    revision: data.revision,
   };
 }
 
@@ -210,9 +216,11 @@ export async function createHorse(input: HorseInput): Promise<Horse> {
   return parseHorse(await postApiJson("/horses", input));
 }
 
-/** Vérifier que la réponse de remplacement correspond au cheval demandé. */
-export async function updateHorse(id: string, input: HorseInput): Promise<Horse> {
-  const horse = parseHorse(await putApiJson(`/horses/${encodeURIComponent(id)}`, input));
+/** Demander le remplacement de la révision qui a servi de base au formulaire. */
+export async function updateHorse(id: string, input: HorseInput, revision: string): Promise<Horse> {
+  const horse = parseHorse(
+    await putApiJson(`/horses/${encodeURIComponent(id)}`, { ...input, revision }),
+  );
   if (horse.id !== id)
     throw new ApiError("Le service Crin Serein a renvoyé une réponse inattendue.");
   return horse;
