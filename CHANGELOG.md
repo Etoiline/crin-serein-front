@@ -1,5 +1,6 @@
 # Changelog
 
+- Update React Router, TanStack Query, TypeScript, Vite, and frontend testing and linting tools, and refresh the pnpm lockfile.
 - Preserve care and reminder drafts on edit conflicts and reload the latest revision on request.
 - Preserve horse drafts on edit conflicts and let users reload the latest revision explicitly.
 - Give ZIP downloads a dedicated timeout and explain export size, preparation time, and capacity limits in the browser.

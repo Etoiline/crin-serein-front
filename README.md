@@ -300,19 +300,18 @@ Le contrôle complet du frontend passe avec 272 tests, lint, formatage et build.
 
 ## Entretien des dépendances
 
-Les dépendances sont mises à jour le 25 octobre 2026 avec leurs versions stables
-compatibles : React `19.3.1`, React Router `8.5.0`, TanStack Query `5.104.5`,
-Vite `8.3.5` et Vitest `5.0.5`, ainsi que les outils de lint, de formatage et de test.
-Le manifeste conserve des versions exactes ; le verrou pnpm renouvelle aussi les
-dépendances transitives.
+La mise à jour du 20 décembre 2026 associe React `19.3.1`, React Router `8.5.5`,
+TanStack Query `5.108.9` et Vite `8.4.4`. Les tests utilisent Vitest `5.1.2`,
+jsdom `31.3.0` et `@testing-library/jest-dom` `8.0.0`. Le manifeste fixe les
+versions directes et le verrou pnpm inclut les dépendances transitives.
 
-Le typage et le build utilisent TypeScript `7.0.2`, fourni par l'alias
+Le typage et le build utilisent TypeScript `7.1.2`, fourni par l'alias
 `@typescript/native`. L'alias `typescript` pointe sur `@typescript/typescript6`
-`6.0.2` pour fournir l'API JavaScript attendue par typescript-eslint `8.72.0`.
+`6.0.2` pour fournir l'API JavaScript attendue par typescript-eslint `8.76.0`.
 Cette [installation côte à côte documentée par Microsoft](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/)
 permet à `tsc` d'utiliser le compilateur 7 tout en conservant le lint.
 
-Node.js `26.12.1`, les types Node `26.6.5` et pnpm `12.15.0` sont alignés entre le
+Node.js `26.12.1`, les types Node `26.6.12` et pnpm `12.15.0` sont alignés entre le
 développement, la CI et Docker. `devEngines.runtime` permet à pnpm d'installer le
 runtime du projet et de l'utiliser pour ses commandes et scripts.
 
