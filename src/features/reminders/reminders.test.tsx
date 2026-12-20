@@ -27,6 +27,7 @@ const HORSE = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const OTHER_HORSE = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const TYPE = "00000000-0000-4000-8000-000000000001";
 const OTHER_TYPE = "00000000-0000-4000-8000-000000000002";
+const REVISION = "00000000-0000-4000-8000-000000000003";
 const SESSION: AuthSession = {
   user: {
     id: OWNER,
@@ -62,6 +63,7 @@ const TYPES = [
 function reminder(index = 1, changes: Partial<CareReminder> = {}): CareReminder {
   return {
     id: `00000000-0000-4000-9000-${String(index).padStart(12, "0")}`,
+    revision: REVISION,
     horse_id: HORSE,
     care_type_id: TYPE,
     due_date: "2099-12-31",
@@ -219,9 +221,11 @@ function server(initial: CareReminder[] = []) {
       const input = JSON.parse(String(options.body)) as Pick<
         ReminderInput,
         "care_type_id" | "frequency_interval" | "frequency_unit"
-      >;
+      > & { revision?: string };
       await state.writeGate;
       if (state.writeFailure) return failure(state.writeFailure, state.writeFields);
+      if (generalTarget && input.revision !== generalTarget.revision)
+        return failure(409, [], "reminder_revision_conflict");
       if (
         options?.method === "POST" &&
         state.general.some((rule) => rule.care_type_id === input.care_type_id)
@@ -230,6 +234,7 @@ function server(initial: CareReminder[] = []) {
       const generalRule: GeneralReminder = {
         ...input,
         id: generalTarget?.id ?? "11111111-1111-4111-8111-111111111111",
+        revision: crypto.randomUUID(),
         frequency_interval: input.frequency_interval!,
         frequency_unit: input.frequency_unit!,
         created_at: "2020-01-01T10:00:00Z",
@@ -250,6 +255,7 @@ function server(initial: CareReminder[] = []) {
         return {
           ...(existing ?? reminder(1000 + index)),
           ...(existing ? {} : input),
+          revision: existing?.revision ?? generalRule.revision,
           horse_id: horse.id,
           automatic: true,
           source: existing ? ("specific" as const) : ("general" as const),
@@ -339,6 +345,8 @@ function server(initial: CareReminder[] = []) {
     const existing = state.records.find(
       (item) => path === `/api/horses/${item.horse_id}/care-reminders/${item.id}`,
     );
+    if (existing && options?.method === "GET")
+      return Response.json(effectiveRecords().find((item) => item.id === existing.id));
     if (existing && options?.method === "DELETE") {
       await state.writeGate;
       if (state.writeFailure) return failure(state.writeFailure);
@@ -346,9 +354,11 @@ function server(initial: CareReminder[] = []) {
       return new Response(null, { status: 204 });
     }
     if (existing && options?.method === "PUT") {
-      const payload = JSON.parse(String(options.body)) as ReminderInput;
+      const payload = JSON.parse(String(options.body)) as ReminderInput & { revision: string };
       await state.writeGate;
       if (state.writeFailure) return failure(state.writeFailure, state.writeFields);
+      if (payload.revision !== existing.revision)
+        return failure(409, [], "reminder_revision_conflict");
       const schedule = payload.automatic
         ? (state.schedules[
             `${existing.horse_id}|${payload.care_type_id}|${payload.frequency_interval}|${payload.frequency_unit}`
@@ -358,6 +368,7 @@ function server(initial: CareReminder[] = []) {
         ...existing,
         ...payload,
         ...schedule,
+        revision: crypto.randomUUID(),
         source: payload.automatic ? ("specific" as const) : ("punctual" as const),
       };
       state.records = state.records.map((item) => (item.id === existing.id ? saved : item));
@@ -767,6 +778,7 @@ describe("Rappels de soins", () => {
     api.state.general = [
       {
         id: "11111111-1111-4111-8111-111111111111",
+        revision: REVISION,
         care_type_id: TYPE,
         frequency_interval: 8,
         frequency_unit: "weeks",
@@ -1056,6 +1068,7 @@ describe("Rappels de soins", () => {
     const api = server();
     const rule: GeneralReminder = {
       id: "11111111-1111-4111-8111-111111111111",
+      revision: REVISION,
       care_type_id: OTHER_TYPE,
       frequency_interval: 1,
       frequency_unit: "years",
@@ -1143,6 +1156,7 @@ describe("Rappels de soins", () => {
       });
       const general: GeneralReminder = {
         id: "11111111-1111-4111-8111-111111111111",
+        revision: REVISION,
         care_type_id: OTHER_TYPE,
         frequency_interval: 1,
         frequency_unit: "years",
@@ -1198,6 +1212,7 @@ describe("Rappels de soins", () => {
     api.state.general = [
       {
         id: "11111111-1111-4111-8111-111111111111",
+        revision: REVISION,
         care_type_id: OTHER_TYPE,
         frequency_interval: 1,
         frequency_unit: "years",
@@ -1237,6 +1252,82 @@ describe("Rappels de soins", () => {
     );
     expect(screen.getByRole("list", { name: "Rappels" })).toHaveTextContent("Automatique");
   });
+
+  it.each([false, true])(
+    "conserve le brouillon et relit le réglage avant un nouvel enregistrement (général : %s)",
+    async (general) => {
+      const individual = reminder(1, {
+        automatic: true,
+        care_type_id: OTHER_TYPE,
+        frequency_interval: 1,
+        frequency_unit: "years",
+        due_date: null,
+      });
+      const rule: GeneralReminder = {
+        id: "11111111-1111-4111-8111-111111111111",
+        revision: REVISION,
+        care_type_id: OTHER_TYPE,
+        frequency_interval: 1,
+        frequency_unit: "years",
+        created_at: individual.created_at,
+        updated_at: individual.updated_at,
+      };
+      const api = server(general ? [] : [individual]);
+      if (general) api.state.general = [rule];
+      const client = renderApp();
+      const user = userEvent.setup();
+      if (general) await user.click(await screen.findByText("Réglages généraux", { exact: true }));
+      await user.click(
+        await screen.findByRole("button", {
+          name: general
+            ? "Configurer le rappel général Vaccin"
+            : "Configurer le rappel Vaccin de Serein",
+        }),
+      );
+      const frequency = () => screen.getByLabelText("Rappel après");
+      const save = () => screen.getByRole("button", { name: "Enregistrer le rappel" });
+      await user.clear(frequency());
+      await user.type(frequency(), "2");
+
+      const revision = crypto.randomUUID();
+      const updated = { revision, frequency_interval: 3, frequency_unit: "months" as const };
+      if (general) api.state.general = [{ ...rule, ...updated }];
+      else api.state.records = [{ ...individual, ...updated }];
+      await act(async () => {
+        await client.refetchQueries({
+          queryKey: general ? reminderKeys.general(OWNER) : reminderKeys.list(OWNER, "", ""),
+        });
+      });
+      await user.click(save());
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Ce rappel a été modifié ailleurs",
+      );
+      expect(frequency()).toHaveValue(2);
+      expect(save()).toBeDisabled();
+      await user.selectOptions(screen.getByLabelText("Unité de fréquence"), "weeks");
+      expect(save()).toBeDisabled();
+
+      await user.click(screen.getByRole("button", { name: "Recharger et remplacer ma saisie" }));
+      await waitFor(() => expect(frequency()).toHaveValue(3));
+      expect(screen.getByLabelText("Unité de fréquence")).toHaveValue("months");
+      await user.clear(frequency());
+      await user.type(frequency(), "4");
+      await user.click(save());
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      const updates = api.calls
+        .filter((call) => call.options?.method === "PUT")
+        .map((call) => JSON.parse(String(call.options?.body)));
+      expect(updates).toEqual([
+        expect.objectContaining({
+          revision: REVISION,
+          frequency_interval: 2,
+          frequency_unit: "years",
+        }),
+        expect.objectContaining({ revision, frequency_interval: 4, frequency_unit: "months" }),
+      ]);
+    },
+  );
+
   it("configure tous les chevaux avec un seul POST et une date calculée pour chacun", async () => {
     const existing = reminder(1, {
       automatic: true,

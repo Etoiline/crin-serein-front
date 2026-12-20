@@ -121,7 +121,9 @@ const publicMessages: Record<string, string> = {
   horse_not_found: "Ce cheval est introuvable ou vous n’avez pas accès à sa fiche.",
   horse_revision_conflict: "Cette fiche a été modifiée ailleurs depuis l’ouverture du formulaire.",
   care_not_found: "Ce soin est introuvable ou vous n’avez pas accès à son historique.",
+  care_revision_conflict: "Ce soin a été modifié ailleurs depuis l’ouverture du formulaire.",
   reminder_not_found: "Ce rappel est introuvable ou vous n’avez pas accès à ses informations.",
+  reminder_revision_conflict: "Ce rappel a été modifié ailleurs depuis l’ouverture du formulaire.",
   reminder_already_configured:
     "Un rappel automatique existe déjà pour ce cheval et ce type de soin. Ouvrez-le dans la liste des rappels pour le modifier.",
   general_reminder_already_configured:

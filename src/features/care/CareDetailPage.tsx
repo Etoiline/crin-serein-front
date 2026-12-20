@@ -95,7 +95,15 @@ export function CareDetailPage() {
       ))}
       {!denied &&
         (ready !== undefined ? (
-          <CareDetailContent key={`${horseId}-${careId}`} {...ready} back={back} />
+          <CareDetailContent
+            key={`${horseId}-${careId}`}
+            {...ready}
+            back={back}
+            reloadCare={async () => {
+              const refreshed = await care.refetch();
+              return refreshed.isSuccess ? refreshed.data : undefined;
+            }}
+          />
         ) : errors.length === 0 ? (
           <p className="page-status" role="status">
             Chargement du soin…
@@ -118,13 +126,18 @@ function CareDetailContent({
   care,
   types,
   back,
+  reloadCare,
 }: {
   horse: Horse;
   care: CareEvent;
   types: CareType[];
   back: string;
+  reloadCare: () => Promise<CareEvent | undefined>;
 }) {
-  const [editing, setEditing] = useState(false);
+  // Les champs et la révision du formulaire viennent de la même lecture.
+  const [editing, setEditing] = useState<CareEvent>();
+  const [formVersion, setFormVersion] = useState(0);
+  const isEditing = editing !== undefined;
   const modifyButton = useRef<HTMLButtonElement>(null);
   const wasEditing = useRef(false);
   const navigate = useNavigate();
@@ -134,9 +147,9 @@ function CareDetailContent({
     modifyButton.current?.focus();
   }, []);
   useEffect(() => {
-    if (!editing && wasEditing.current) focusModify();
-    wasEditing.current = editing;
-  }, [editing, focusModify]);
+    if (!isEditing && wasEditing.current) focusModify();
+    wasEditing.current = isEditing;
+  }, [isEditing, focusModify]);
 
   return (
     <>
@@ -153,21 +166,28 @@ function CareDetailContent({
           ref={modifyButton}
           className="primary-button"
           type="button"
-          disabled={editing || type === undefined}
-          onClick={() => setEditing(true)}
+          disabled={isEditing || type === undefined}
+          onClick={() => setEditing(care)}
         >
           Modifier le soin
         </button>
       </div>
       {editing ? (
         <CareForm
+          key={formVersion}
           horseId={horse.id}
           horses={[horse]}
           fixedHorse
-          care={care}
+          care={editing}
           types={types}
-          onCancel={() => setEditing(false)}
-          onSaved={() => setEditing(false)}
+          onCancel={() => setEditing(undefined)}
+          onSaved={() => setEditing(undefined)}
+          onReload={async () => {
+            const current = await reloadCare();
+            if (!current) return;
+            setEditing(current);
+            setFormVersion((previous) => previous + 1);
+          }}
         />
       ) : (
         <section className="care-detail-card" aria-label="Informations du soin">
@@ -220,7 +240,7 @@ function CareDetailContent({
           care={care}
           label={label}
           horseName={horse.name}
-          disabled={editing}
+          disabled={isEditing}
           fallbackFocus={focusModify}
           onDeleted={() => navigate(back, { replace: true })}
         />

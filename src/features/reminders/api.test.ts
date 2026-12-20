@@ -23,6 +23,7 @@ const HORSE = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 function reminder(changes: Partial<CareReminder> = {}): CareReminder {
   return {
     id: "00000000-0000-4000-8000-000000000001",
+    revision: "00000000-0000-4000-8000-000000000003",
     horse_id: HORSE,
     care_type_id: "00000000-0000-4000-8000-000000000002",
     due_date: "2099-12-31",

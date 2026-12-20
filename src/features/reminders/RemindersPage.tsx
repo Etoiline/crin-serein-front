@@ -15,7 +15,7 @@ import { useCareTypes } from "../care/queries";
 import { AddHorseAction } from "../horses/AddHorseAction";
 import { useHorses } from "../horses/queries";
 import type { Horse } from "../horses/api";
-import { REMINDERS_PAGE_SIZE } from "./api";
+import { getReminder, REMINDERS_PAGE_SIZE } from "./api";
 import type { CareReminder, GeneralReminder } from "./api";
 import { GeneralReminderSettings } from "./GeneralReminderSettings";
 import { ReminderForm } from "./ReminderForm";
@@ -54,6 +54,7 @@ export function RemindersPage({ horse }: { horse?: Horse }) {
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<CareReminder | undefined>();
   const [generalEditing, setGeneralEditing] = useState<GeneralReminder | undefined>();
+  const [formVersion, setFormVersion] = useState(0);
   const addButton = useRef<HTMLButtonElement>(null);
   const trigger = useRef<HTMLElement | null>(null);
   const wasAdding = useRef(false);
@@ -178,11 +179,27 @@ export function RemindersPage({ horse }: { horse?: Horse }) {
     wasAdding.current = adding;
   }, [adding]);
 
+  /** Repartir du réglage courant même si son échéance a quitté la page affichée. */
+  async function reloadDraft() {
+    if (generalEditing) {
+      const { data } = await general.refetch({ throwOnError: true });
+      const current = data?.find((rule) => rule.id === generalEditing.id);
+      if (!current) throw new ApiError("Ce rappel est introuvable.", 404, "reminder_not_found");
+      setGeneralEditing(current);
+    } else if (editing && editing.source !== "general") {
+      setEditing(await getReminder(editing.horse_id, editing.id));
+    } else {
+      return;
+    }
+    setFormVersion((previous) => previous + 1);
+    void active.refetch();
+  }
+
   function reminderForm() {
     if (!adding || !eligible) return undefined;
     return (
       <ReminderForm
-        key={generalEditing?.id ?? editing?.id ?? "new"}
+        key={formVersion}
         initialAutomatic={!!generalEditing || editing?.automatic === true}
         horseId={horseId}
         typeId={typeId}
@@ -191,6 +208,7 @@ export function RemindersPage({ horse }: { horse?: Horse }) {
         reminder={editing}
         generalReminder={generalEditing}
         fixedHorse={!!horse}
+        onReload={reloadDraft}
         onDeleted={() => {
           setAdding(false);
           setEditing(undefined);

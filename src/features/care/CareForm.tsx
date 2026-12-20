@@ -8,6 +8,7 @@
  * centimes. Les champs dépendants du type doivent être cohérents avec le catalogue
  * chargé ; l'API reste responsable des règles finales et de la propriété du cheval.
  */
+import { useMutation } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
@@ -101,6 +102,7 @@ export function CareForm({
   care,
   onCancel,
   onSaved,
+  onReload,
   fixedHorse = false,
 }: {
   horseId: string;
@@ -109,6 +111,7 @@ export function CareForm({
   care?: CareEvent | undefined;
   onCancel: () => void;
   onSaved: (care: CareEvent) => void;
+  onReload?: () => Promise<void>;
   fixedHorse?: boolean;
 }) {
   const [draft, setDraft] = useState(() => initialDraft(care));
@@ -119,8 +122,12 @@ export function CareForm({
   const prefix = `care-${useId()}`;
   const typeInput = useRef<HTMLSelectElement>(null);
   const horseInput = useRef<HTMLSelectElement>(null);
-  const mutation = useSaveCareEvent(selectedHorseId, care?.id, onSaved);
+  const errorAlert = useRef<HTMLParagraphElement>(null);
+  const mutation = useSaveCareEvent(selectedHorseId, care, onSaved);
+  const reload = useMutation({ mutationFn: async () => onReload?.(), retry: false });
   const serverError = mutation.error instanceof ApiError ? mutation.error : null;
+  const conflict = serverError?.status === 409 && serverError.code === "care_revision_conflict";
+  const pending = mutation.isPending || reload.isPending;
   const isCure = types.find((type) => type.id === draft.care_type_id)?.code === "cure";
   const fieldError = (field: Field) =>
     validation[field] ??
@@ -143,7 +150,7 @@ export function CareForm({
         : {}),
     }));
     setValidation((previous) => ({ ...previous, [field]: undefined }));
-    mutation.reset();
+    if (!conflict) mutation.reset();
   };
 
   useEffect(() => {
@@ -154,13 +161,14 @@ export function CareForm({
     if (mutation.error instanceof ApiError) {
       const first = mutation.error.fields.find((field) => FIELD_NAMES.includes(field));
       if (first) document.getElementById(`${prefix}-${first}`)?.focus();
+      else if (conflict) errorAlert.current?.focus();
     }
-  }, [mutation.error, prefix]);
+  }, [conflict, mutation.error, prefix]);
 
   /** Ne soumettre ni une saisie invalide ni une seconde demande pendant l'attente. */
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (mutation.isPending) return;
+    if (pending || conflict) return;
     const errors = validateDraft(draft, types);
     if (!horses.some((horse) => horse.id === selectedHorseId))
       errors.horse_id = "Choisissez le cheval concerné.";
@@ -188,10 +196,10 @@ export function CareForm({
       aria-labelledby={`${prefix}-title`}
       noValidate
       onSubmit={submit}
-      aria-busy={mutation.isPending}
+      aria-busy={pending}
     >
       {care && <h3 id={`${prefix}-title`}>Modifier le soin</h3>}
-      <fieldset disabled={mutation.isPending}>
+      <fieldset disabled={pending}>
         <div className="form-field">
           <label htmlFor={prefix + "-horse_id"}>Cheval du soin</label>
           <select
@@ -335,7 +343,7 @@ export function CareForm({
           {errorText("notes")}
         </div>
         <div className="care-actions">
-          <button className="primary-button" type="submit">
+          <button className="primary-button" type="submit" disabled={conflict}>
             {mutation.isPending
               ? "Enregistrement en cours…"
               : care
@@ -353,10 +361,22 @@ export function CareForm({
         </p>
       )}
       {mutation.isError && (
-        <p className="form-message form-error" role="alert">
+        <p ref={errorAlert} className="form-message form-error" role="alert" tabIndex={-1}>
           {serverError?.message ?? "L’enregistrement n’a pas pu être confirmé. Réessayez."} Votre
           saisie est conservée.
         </p>
+      )}
+      {conflict && onReload && (
+        <div className="care-actions">
+          <button
+            className="care-secondary-button"
+            type="button"
+            disabled={pending}
+            onClick={() => reload.mutate()}
+          >
+            {reload.isPending ? "Chargement du soin…" : "Recharger et remplacer ma saisie"}
+          </button>
+        </div>
       )}
       {mutation.isPending && (
         <p className="field-help" role="status">
@@ -371,7 +391,7 @@ export function CareForm({
     <FormDialog
       title="Ajouter un soin"
       titleId={`${prefix}-title`}
-      pending={mutation.isPending}
+      pending={pending}
       onClose={onCancel}
     >
       {form}

@@ -165,6 +165,9 @@ ou un point et distingue un prix absent de 0 €. Les erreurs conservent la sais
 les écritures attendent le serveur et les réponses tardives ne recréent pas les
 caches d'un ancien compte. Le [guide des soins](../crin-serein-doc/guides/tester-soins.md)
 décrit les tests HTTP simulés et la relecture dans le navigateur.
+Le formulaire d’édition du soin garde la révision du soin à son ouverture. En
+cas de modification concurrente, **Recharger et remplacer ma saisie** recharge
+la version enregistrée avant une nouvelle sauvegarde.
 Dans la liste, la naissance est accompagnée de l'âge en années révolues entre parenthèses,
 indiqué comme approximatif lorsque seule l'année de naissance est connue.
 La connexion ouvre directement **Mes chevaux** ; une session déjà ouverte redirige
@@ -235,6 +238,11 @@ Supprimer un cheval retire aussi ses rappels. La [documentation des rappels](../
 précise les contrats, les migrations `0008_care_reminders`, `0009_automatic_reminders`
 et `0010_general_reminders` et les étapes
 suivantes. Cette mise en œuvre est validée par l'utilisateur le 14 octobre 2026.
+
+La modification d’un rappel individuel ou général suit le même parcours que
+celle d’un soin. Une sauvegarde périmée conserve le brouillon jusqu’à son
+annulation ou son remplacement explicite après une relecture réussie. Ces
+formulaires utilisent l’API avec la migration `0018_care_reminder_revisions`.
 
 À la demande suivante, la consultation réunit les rappels automatiques et
 ponctuels dans une seule liste, triée par échéance avec les règles sans date à la fin.

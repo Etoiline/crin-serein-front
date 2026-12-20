@@ -82,6 +82,7 @@ function care(
 ): CareEvent {
   return {
     id: `00000000-0000-4000-9000-${String(index).padStart(12, "0")}`,
+    revision: `00000000-0000-4000-9000-${String(index).padStart(12, "0")}`,
     horse_id: horseId,
     care_type_id: typeId,
     care_date: date,

@@ -28,12 +28,13 @@ export interface CareInput {
   price: string | null;
 }
 
-/** Conserver l'identité du soin et les horodatages confirmés par le backend. */
+/** Conserver l'identité, les horodatages et la révision confirmés par le backend. */
 export interface CareEvent extends CareInput {
   id: string;
   horse_id: string;
   created_at: string;
   updated_at: string;
+  revision: string;
 }
 
 /** Garder le total filtré indépendant des seuls soins de la page chargée. */
@@ -82,6 +83,7 @@ export function parseCareEvent(value: unknown, horseId?: string): CareEvent {
   const data = value as Record<string, unknown>;
   if (
     !isUuid(data.id) ||
+    !isUuid(data.revision) ||
     !isUuid(data.horse_id) ||
     (horseId !== undefined && data.horse_id !== horseId) ||
     !isUuid(data.care_type_id) ||
@@ -116,6 +118,7 @@ export function parseCareEvent(value: unknown, horseId?: string): CareEvent {
     price: data.price,
     created_at: data.created_at,
     updated_at: data.updated_at,
+    revision: data.revision,
   };
 }
 
@@ -227,14 +230,18 @@ export async function createCareEvent(horseId: string, input: CareInput): Promis
   return parseCareEvent(await postApiJson(collectionPath(horseId), input), horseId);
 }
 
-/** Vérifier aussi l'identifiant de la réponse de remplacement. */
+/** Remplacer la révision lue par le formulaire et vérifier l'identifiant confirmé. */
 export async function updateCareEvent(
   horseId: string,
   careId: string,
   input: CareInput,
+  revision: string,
 ): Promise<CareEvent> {
   const care = parseCareEvent(
-    await putApiJson(`${collectionPath(horseId)}/${encodeURIComponent(careId)}`, input),
+    await putApiJson(`${collectionPath(horseId)}/${encodeURIComponent(careId)}`, {
+      ...input,
+      revision,
+    }),
     horseId,
   );
   if (care.id !== careId) throw unexpected();

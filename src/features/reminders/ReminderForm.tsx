@@ -6,6 +6,7 @@
  * L'aperçu dépend du dernier soin et de la durée demandée ; il doit être distingué de la
  * réponse qui confirme réellement la création ou la modification du réglage.
  */
+import { useMutation } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { createPortal } from "react-dom";
@@ -37,6 +38,7 @@ export function ReminderForm({
   types,
   onCancel,
   onSaved,
+  onReload,
   reminder,
   onDeleted,
   initialAutomatic,
@@ -49,6 +51,7 @@ export function ReminderForm({
   types: CareType[];
   onCancel: () => void;
   onSaved: (saved: CareReminder[]) => void;
+  onReload: () => Promise<void>;
   reminder: CareReminder | undefined;
   onDeleted: () => void;
   initialAutomatic: boolean;
@@ -81,10 +84,10 @@ export function ReminderForm({
   const mutation = useSaveReminder(
     selectedHorse,
     selectedHorse === ALL_HORSES
-      ? generalReminder?.id
+      ? generalReminder
       : reminder?.source === "general"
         ? undefined
-        : reminder?.id,
+        : reminder,
     onSaved,
     horses.map((horse) => horse.id),
   );
@@ -93,7 +96,8 @@ export function ReminderForm({
     generalReminder?.id ?? (reminder?.source === "general" ? undefined : reminder?.id),
     onDeleted,
   );
-  const saving = mutation.isPending || removal.isPending;
+  const reload = useMutation({ mutationFn: onReload, retry: false });
+  const saving = mutation.isPending || removal.isPending || reload.isPending;
   const interval = Number(draft.interval);
   const allHorses = automatic && selectedHorse === ALL_HORSES;
   const previewEnabled =
@@ -112,6 +116,7 @@ export function ReminderForm({
     previewEnabled,
   );
   const serverError = mutation.error instanceof ApiError ? mutation.error : null;
+  const conflict = serverError?.status === 409 && serverError.code === "reminder_revision_conflict";
   const fieldError = (field: Field) =>
     validation[field] ??
     (serverError?.fields.includes(field) ? "Vérifiez cette information." : undefined);
@@ -125,7 +130,7 @@ export function ReminderForm({
     fieldError(field) ? `${prefix}-${field}-error` : undefined;
   function edited() {
     setValidation({});
-    mutation.reset();
+    if (!conflict) mutation.reset();
     removal.reset();
     setConfirmDelete(false);
   }
@@ -163,7 +168,7 @@ export function ReminderForm({
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (saving) return;
+    if (saving || conflict) return;
     const errors: Errors = {};
     if (!(allHorses ? horses.length > 0 : horses.some((horse) => horse.id === selectedHorse)))
       errors.horse_id = "Choisissez le cheval concerné.";
@@ -228,7 +233,7 @@ export function ReminderForm({
           !event.shiftKey &&
           (document.activeElement === last ||
             document.activeElement === dialog.current ||
-            document.activeElement === errorAlert.current)
+            (document.activeElement === errorAlert.current && !conflict))
         ) {
           event.preventDefault();
           first.focus();
@@ -503,7 +508,7 @@ export function ReminderForm({
             </div>
           )}
           <div className="reminder-form-actions">
-            <button className="primary-button" type="submit">
+            <button className="primary-button" type="submit" disabled={conflict}>
               {mutation.isPending ? "Enregistrement en cours…" : "Enregistrer le rappel"}
             </button>
             <button className="reminder-secondary-button" type="button" onClick={onCancel}>
@@ -555,6 +560,25 @@ export function ReminderForm({
           <p ref={errorAlert} className="form-message form-error" role="alert" tabIndex={-1}>
             {serverError?.message ?? "L’enregistrement n’a pas pu être confirmé."} Votre saisie est
             conservée.
+          </p>
+        )}
+        {conflict && (
+          <div className="reminder-form-actions">
+            <button
+              className="reminder-secondary-button"
+              type="button"
+              disabled={saving}
+              onClick={() => reload.mutate()}
+            >
+              {reload.isPending ? "Chargement du rappel…" : "Recharger et remplacer ma saisie"}
+            </button>
+          </div>
+        )}
+        {reload.isError && (
+          <p className="form-message form-error" role="alert">
+            {reload.error instanceof ApiError
+              ? reload.error.message
+              : "Le rappel n’a pas pu être rechargé."}
           </p>
         )}
         {mutation.isPending && (

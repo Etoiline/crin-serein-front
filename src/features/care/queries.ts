@@ -140,16 +140,16 @@ function useCurrentCareOwner() {
 /** Actualiser les listes connues et notifier seulement la réponse confirmée. */
 export function useSaveCareEvent(
   horseId: string,
-  careId: string | undefined,
+  reference: Pick<CareEvent, "id" | "revision"> | undefined,
   done: (care: CareEvent) => void,
 ) {
   const { client, ownerId, isCurrent } = useCurrentCareOwner();
   const toast = useToast();
   return useMutation({
     mutationFn: (input: CareInput) =>
-      careId === undefined
+      reference === undefined
         ? createCareEvent(horseId, input)
-        : updateCareEvent(horseId, careId, input),
+        : updateCareEvent(horseId, reference.id, input, reference.revision),
     retry: false,
     onSuccess: async (care) => {
       if (!isCurrent()) return;
@@ -169,7 +169,7 @@ export function useSaveCareEvent(
       void client.invalidateQueries({ queryKey: detailKey, exact: true });
       void client.invalidateQueries({ queryKey: [...horseKeys.all(ownerId), "reminders"] });
       void client.invalidateQueries({ queryKey: expenseKeys.all(ownerId) });
-      toast.success(careId === undefined ? "Le soin a été ajouté." : "Le soin a été modifié.");
+      toast.success(reference === undefined ? "Le soin a été ajouté." : "Le soin a été modifié.");
       done(care);
     },
   });

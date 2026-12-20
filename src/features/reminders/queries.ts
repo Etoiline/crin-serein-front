@@ -31,6 +31,7 @@ import type {
   FrequencyUnit,
   HorseReminderSchedule,
   ReminderInput,
+  ReminderReference,
   ReminderSchedule,
 } from "./api";
 
@@ -177,7 +178,7 @@ function useCurrentReminderOwner() {
 /** Distinguer ajout et modification explicite, puis actualiser seulement après confirmation. */
 export function useSaveReminder(
   horseId: string,
-  reminderId: string | undefined,
+  reference: ReminderReference | undefined,
   done: (saved: CareReminder[]) => void,
   expectedHorseIds: string[],
 ) {
@@ -186,8 +187,8 @@ export function useSaveReminder(
   return useMutation({
     mutationFn: async (input: ReminderInput) =>
       horseId === ALL_HORSES
-        ? saveAllReminders(input, expectedHorseIds, reminderId)
-        : [await saveReminder(horseId, reminderId, input)],
+        ? saveAllReminders(input, expectedHorseIds, reference)
+        : [await saveReminder(horseId, reference, input)],
     retry: false,
     onSuccess: async (saved) => {
       if (!isCurrent()) return;
@@ -198,7 +199,7 @@ export function useSaveReminder(
       toast.success(
         horseId === ALL_HORSES
           ? "Le rappel général a été enregistré. Les rappels spécifiques sont conservés."
-          : reminderId
+          : reference
             ? "Le rappel a été modifié."
             : "Le rappel a été ajouté.",
       );

@@ -95,6 +95,7 @@ function care(changes: Partial<CareEvent> = {}): CareEvent {
     product: null,
     notes: null,
     price: null,
+    revision: CARE,
     created_at: "2020-01-03T10:00:00.000001Z",
     updated_at: "2020-01-03T10:00:00.000001Z",
     ...changes,
@@ -261,11 +262,17 @@ function server(initial: CareEvent[] = []) {
         state.events = state.events.filter((event) => !path.endsWith(event.id));
         return new Response(null, { status: 204 });
       }
-      const inputCare = JSON.parse(String(options?.body)) as CareInput;
+      const inputCare = JSON.parse(String(options?.body)) as CareInput & { revision?: string };
+      if (options?.method === "PUT") {
+        const current = state.events.find((event) => path.endsWith("/" + event.id));
+        if (inputCare.revision !== current?.revision)
+          return Response.json({ error: { code: "care_revision_conflict" } }, { status: 409 });
+      }
       const saved = care({
         ...inputCare,
         id: options?.method === "PUT" ? (path.split("/").at(-1) ?? CARE) : CARE,
         horse_id: requestedHorse.id,
+        revision: crypto.randomUUID(),
         updated_at: "2026-10-12T10:00:00Z",
       });
       state.events = [...state.events.filter((event) => event.id !== saved.id), saved];
@@ -901,6 +908,60 @@ describe("Détail d’un soin", () => {
     expect(await screen.findByRole("heading", { name: "Soin indisponible" })).toBeInTheDocument();
     expect(screen.queryByLabelText(/Notes/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Modifier le soin" })).not.toBeInTheDocument();
+  });
+
+  it("conserve le brouillon périmé et recharge volontairement la version enregistrée", async () => {
+    const initial = care({ notes: "Note initiale", price: "85.50" });
+    const api = server([initial]);
+    const client = renderApp(`/soins/${HORSE}/${CARE}`);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Modifier le soin" }));
+    const notes = () => screen.getByLabelText(/Notes/);
+    const save = () => screen.getByRole("button", { name: "Enregistrer les modifications" });
+    const reload = () => screen.getByRole("button", { name: "Recharger et remplacer ma saisie" });
+    await user.clear(notes());
+    await user.type(notes(), "Mon brouillon");
+
+    const current = care({ ...initial, price: "120.30", revision: crypto.randomUUID() });
+    api.state.events = [current];
+    await act(async () => {
+      await client.refetchQueries({ queryKey: careKeys.detail(OWNER, HORSE, CARE) });
+    });
+    expect(screen.getByLabelText(/Prix/)).toHaveValue("85,50");
+    await user.click(save());
+    expect(await screen.findByRole("alert")).toHaveTextContent("Ce soin a été modifié ailleurs");
+    expect(save()).toBeDisabled();
+    expect(notes()).toHaveValue("Mon brouillon");
+    expect(api.state.events).toEqual([current]);
+
+    api.state.readFailure = 503;
+    await user.click(reload());
+    await screen.findByRole("button", { name: "Réessayer le soin" });
+    expect(notes()).toHaveValue("Mon brouillon");
+    expect(save()).toBeDisabled();
+
+    api.state.readFailure = 0;
+    await user.click(reload());
+    await waitFor(() => expect(notes()).toHaveValue("Note initiale"));
+    expect(screen.getByLabelText(/Prix/)).toHaveValue("120,30");
+    await user.type(notes(), " complétée");
+    await user.click(save());
+    expect(await screen.findByText("Le soin a été modifié.")).toBeInTheDocument();
+    const updates = api.calls
+      .filter((call) => call.options?.method === "PUT")
+      .map((call) => JSON.parse(String(call.options?.body)));
+    expect(updates).toEqual([
+      expect.objectContaining({
+        notes: "Mon brouillon",
+        price: "85.50",
+        revision: initial.revision,
+      }),
+      expect.objectContaining({
+        notes: "Note initiale complétée",
+        price: "120.30",
+        revision: current.revision,
+      }),
+    ]);
   });
 
   it("ne laisse pas une ancienne lecture du détail écraser la modification confirmée", async () => {

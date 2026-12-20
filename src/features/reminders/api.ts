@@ -59,6 +59,7 @@ export interface CareReminder extends ReminderInput {
   horse_id: string;
   created_at: string;
   updated_at: string;
+  revision: string;
   last_care_date: string | null;
   calculation_error: "date_out_of_range" | null;
   source: "general" | "specific" | "punctual";
@@ -97,7 +98,11 @@ export interface GeneralReminder {
   frequency_unit: FrequencyUnit;
   created_at: string;
   updated_at: string;
+  revision: string;
 }
+
+/** Lier une modification au réglage et à la révision affichés à l'ouverture. */
+export type ReminderReference = Pick<CareReminder, "id" | "revision">;
 
 /**
  * Présenter un calcul sans le confondre avec un rappel déjà enregistré.
@@ -153,6 +158,7 @@ export function parseReminder(value: unknown, horseId?: string): CareReminder {
   const data = value as Record<string, unknown>;
   if (
     !isUuid(data.id) ||
+    !isUuid(data.revision) ||
     !isUuid(data.horse_id) ||
     !isUuid(data.care_type_id) ||
     (horseId !== undefined && data.horse_id !== horseId) ||
@@ -200,6 +206,7 @@ export function parseReminder(value: unknown, horseId?: string): CareReminder {
     frequency_unit: data.frequency_unit as FrequencyUnit | null,
     created_at: data.created_at,
     updated_at: data.updated_at,
+    revision: data.revision,
     source: data.source as CareReminder["source"],
     general_reminder_id: data.general_reminder_id as string | null,
   };
@@ -336,13 +343,16 @@ export async function getReminderCalendar(
 /** Confirmer seulement une échéance complète correspondant au formulaire envoyé. */
 export async function saveReminder(
   horseId: string,
-  reminderId: string | undefined,
+  reference: ReminderReference | undefined,
   input: ReminderInput,
 ): Promise<CareReminder> {
   const path = `/horses/${encodeURIComponent(horseId)}/care-reminders`;
   const saved = parseReminder(
-    reminderId
-      ? await putApiJson(`${path}/${encodeURIComponent(reminderId)}`, input)
+    reference
+      ? await putApiJson(`${path}/${encodeURIComponent(reference.id)}`, {
+          ...input,
+          revision: reference.revision,
+        })
       : await postApiJson(path, input),
     horseId,
   );
@@ -350,12 +360,20 @@ export async function saveReminder(
     saved.care_type_id !== input.care_type_id ||
     saved.automatic !== input.automatic ||
     (!input.automatic && saved.due_date !== input.due_date) ||
-    (reminderId !== undefined && saved.id !== reminderId) ||
+    (reference !== undefined && saved.id !== reference.id) ||
     saved.frequency_interval !== input.frequency_interval ||
     saved.frequency_unit !== input.frequency_unit
   )
     throw unexpected();
   return saved;
+}
+
+/** Relire le réglage individuel exact, même si sa prochaine date a changé de page. */
+export async function getReminder(horseId: string, reminderId: string): Promise<CareReminder> {
+  const path = `/horses/${encodeURIComponent(horseId)}/care-reminders/${encodeURIComponent(reminderId)}`;
+  const reminder = parseReminder(await getApiJson(path), horseId);
+  if (reminder.id !== reminderId || reminder.source === "general") throw unexpected();
+  return reminder;
 }
 
 /** Prévisualiser le calendrier du serveur avec un cache propre à tous les paramètres. */
@@ -425,7 +443,7 @@ export async function previewAllReminders(
 export async function saveAllReminders(
   input: ReminderInput,
   expectedHorseIds: string[],
-  reminderId?: string,
+  reference?: ReminderReference,
 ): Promise<CareReminder[]> {
   if (!input.automatic || input.frequency_interval === null || input.frequency_unit === null)
     throw unexpected();
@@ -434,14 +452,17 @@ export async function saveAllReminders(
     frequency_interval: input.frequency_interval,
     frequency_unit: input.frequency_unit,
   };
-  const value = reminderId
-    ? await putApiJson(`/care-reminders/general/${encodeURIComponent(reminderId)}`, payload)
+  const value = reference
+    ? await putApiJson(`/care-reminders/general/${encodeURIComponent(reference.id)}`, {
+        ...payload,
+        revision: reference.revision,
+      })
     : await postApiJson("/care-reminders/automatic", payload);
   if (typeof value !== "object" || value === null) throw unexpected();
   const result = value as Record<string, unknown>;
   const rule = parseGeneralReminder(result.rule);
   if (
-    (reminderId !== undefined && rule.id !== reminderId) ||
+    (reference !== undefined && rule.id !== reference.id) ||
     rule.care_type_id !== input.care_type_id ||
     rule.frequency_interval !== input.frequency_interval ||
     rule.frequency_unit !== input.frequency_unit
@@ -473,6 +494,7 @@ export function parseGeneralReminder(value: unknown): GeneralReminder {
   const data = value as Record<string, unknown>;
   if (
     !isUuid(data.id) ||
+    !isUuid(data.revision) ||
     !isUuid(data.care_type_id) ||
     typeof data.frequency_interval !== "number" ||
     !Number.isInteger(data.frequency_interval) ||
@@ -494,6 +516,7 @@ export function parseGeneralReminder(value: unknown): GeneralReminder {
     frequency_unit: data.frequency_unit as FrequencyUnit,
     created_at: data.created_at,
     updated_at: data.updated_at,
+    revision: data.revision,
   };
 }
 
