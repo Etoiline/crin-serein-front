@@ -180,7 +180,8 @@ export function useDeleteCareEvent(horseId: string, careId: string, done?: () =>
   const { client, ownerId, isCurrent } = useCurrentCareOwner();
   const toast = useToast();
   return useMutation({
-    mutationFn: () => deleteCareEvent(horseId, careId),
+    // Une actualisation du détail ne remplace jamais la révision encore affichée dans la modale.
+    mutationFn: (revision: string) => deleteCareEvent(horseId, careId, revision),
     retry: false,
     onSuccess: async () => {
       if (!isCurrent()) return;

@@ -534,13 +534,14 @@ export async function listGeneralReminders(signal?: AbortSignal): Promise<Genera
   return rules;
 }
 
-/** Attendre le 204 avant de retirer un réglage et de publier sa désactivation. */
-export async function deleteReminder(horseId: string, reminderId: string): Promise<void> {
-  const result = await deleteApiJson(
+/** Désactiver la révision du réglage affiché, même si son échéance a été recalculée. */
+export async function deleteReminder(horseId: string, reference: ReminderReference): Promise<void> {
+  const id = encodeURIComponent(reference.id);
+  const path =
     horseId === ALL_HORSES
-      ? `/care-reminders/general/${encodeURIComponent(reminderId)}`
-      : `/horses/${encodeURIComponent(horseId)}/care-reminders/${encodeURIComponent(reminderId)}`,
-  );
+      ? `/care-reminders/general/${id}`
+      : `/horses/${encodeURIComponent(horseId)}/care-reminders/${id}`;
+  const result = await deleteApiJson(path, reference.revision);
   if (result !== undefined) throw unexpected();
 }
 

@@ -242,6 +242,7 @@ function CareDetailContent({
           horseName={horse.name}
           disabled={isEditing}
           fallbackFocus={focusModify}
+          onReload={async () => (await reloadCare()) !== undefined}
           onDeleted={() => navigate(back, { replace: true })}
         />
       </div>

@@ -226,9 +226,9 @@ export async function updateHorse(id: string, input: HorseInput, revision: strin
   return horse;
 }
 
-/** Attendre le 204 sans corps avant d'annoncer la suppression de la fiche. */
-export async function deleteHorse(id: string): Promise<void> {
-  const result = await deleteApiJson(`/horses/${encodeURIComponent(id)}`);
+/** Confirmer la fiche vue dans le dialogue et attendre le 204 avant de la retirer. */
+export async function deleteHorse(id: string, revision: string): Promise<void> {
+  const result = await deleteApiJson(`/horses/${encodeURIComponent(id)}`, revision);
   if (result !== undefined)
     throw new ApiError("Le service Crin Serein a renvoyé une réponse inattendue.");
 }

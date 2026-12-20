@@ -103,9 +103,14 @@ fiche d'une dernière page rejoint la précédente. Les sélecteurs de soins, ra
 et dépenses gardent tous les chevaux via `/horses/options`, avec seulement leurs
 identifiants et noms. Cette adaptation, demandée le 25 octobre 2026, est validée le 26 octobre 2026.
 Le bouton **Supprimer le cheval** ouvre une confirmation nommée avec **Annuler** au focus.
-La suppression est définitive ; son succès ramène au carnet avec une notification.
-La confirmation précise également que tout l'historique de soins sera supprimé
-avec le cheval, selon les [règles des soins](../crin-serein-doc/soins.md).
+Le dialogue garde le nom et la révision de la fiche tels qu'ils étaient à
+l'ouverture, même si le cache est actualisé. Le `DELETE` envoie cette révision
+dans `X-Revision` avec le jeton CSRF, sans corps. Si la fiche a changé,
+**Recharger la fiche** remplace l'action de suppression. Une fois la lecture
+réussie, il faut rouvrir le dialogue et confirmer la nouvelle version.
+Seul un `204` ramène au carnet avec une notification. La confirmation précise
+que la photo, les rappels individuels et les [soins](../crin-serein-doc/soins.md)
+sont supprimés avec le cheval.
 
 Le formulaire de modification garde la révision chargée avec le brouillon.
 Si une autre sauvegarde a déjà changé la fiche, le formulaire affiche le conflit
@@ -168,6 +173,9 @@ décrit les tests HTTP simulés et la relecture dans le navigateur.
 Le formulaire d’édition du soin garde la révision du soin à son ouverture. En
 cas de modification concurrente, **Recharger et remplacer ma saisie** recharge
 la version enregistrée avant une nouvelle sauvegarde.
+La confirmation de suppression garde ensemble le type, la date et la révision
+du soin. En cas de conflit, **Recharger le soin** permet de vérifier les valeurs
+actuelles. Une panne de lecture laisse le dialogue ouvert, sans répéter la suppression.
 Dans la liste, la naissance est accompagnée de l'âge en années révolues entre parenthèses,
 indiqué comme approximatif lorsque seule l'année de naissance est connue.
 La connexion ouvre directement **Mes chevaux** ; une session déjà ouverte redirige
@@ -241,8 +249,12 @@ suivantes. Cette mise en œuvre est validée par l'utilisateur le 14 octobre 202
 
 La modification d’un rappel individuel ou général suit le même parcours que
 celle d’un soin. Une sauvegarde périmée conserve le brouillon jusqu’à son
-annulation ou son remplacement explicite après une relecture réussie. Ces
-formulaires utilisent l’API avec la migration `0018_care_reminder_revisions`.
+annulation ou son remplacement explicite après une relecture réussie.
+La désactivation reprend la révision du formulaire. Après un conflit, sauvegarde
+et désactivation restent bloquées, même en cas de nouvelle saisie. **Recharger
+et remplacer ma saisie** relit le réglage avant une nouvelle confirmation.
+Si un autre onglet l'a déjà retiré, le web actualise la liste sans annoncer de succès.
+Ces formulaires utilisent l’API avec la migration `0018_care_reminder_revisions`.
 
 À la demande suivante, la consultation réunit les rappels automatiques et
 ponctuels dans une seule liste, triée par échéance avec les règles sans date à la fin.

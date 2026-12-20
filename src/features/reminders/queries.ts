@@ -12,6 +12,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 
 import { useToast } from "../../components/toast-context";
+import { ApiError } from "../../lib/api/client";
 import type { AuthSession } from "../auth/api";
 import { SESSION_QUERY_KEY, useAuth } from "../auth/context";
 import { horseKeys } from "../horses/queries";
@@ -213,17 +214,25 @@ export function useSaveReminder(
 /** Désactiver seulement après confirmation, avec les mêmes gardes de compte et de navigation. */
 export function useDeleteReminder(
   horseId: string,
-  reminderId: string | undefined,
+  reference: ReminderReference | undefined,
   done: () => void,
 ) {
   const { client, ownerId, isCurrent } = useCurrentReminderOwner();
   const toast = useToast();
   return useMutation({
     mutationFn: () => {
-      if (!reminderId) throw new Error("Ce rappel est indisponible.");
-      return deleteReminder(horseId, reminderId);
+      // Une occurrence héritée n'a pas de réglage individuel à supprimer.
+      if (!reference) throw new Error("Ce rappel est indisponible.");
+      return deleteReminder(horseId, reference);
     },
     retry: false,
+    onError: (error) => {
+      // Un autre onglet a pu retirer le réglage avant cette confirmation.
+      // Relire la liste peut faire réapparaître un rappel général. Aucun succès
+      // local ne doit être annoncé et le brouillon reste disponible dans la modale.
+      if (error instanceof ApiError && error.status === 404 && isCurrent())
+        void client.invalidateQueries({ queryKey: reminderKeys.all(ownerId) });
+    },
     onSuccess: async () => {
       if (!isCurrent()) return;
       const affected = {

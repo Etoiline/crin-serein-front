@@ -81,21 +81,23 @@ export function ReminderForm({
   const modeInput = useRef<HTMLInputElement>(null);
   const typeInput = useRef<HTMLSelectElement>(null);
   const errorAlert = useRef<HTMLParagraphElement>(null);
-  const mutation = useSaveReminder(
-    selectedHorse,
+  // Le parent fige le réglage à l'ouverture du formulaire. Une occurrence
+  // héritée permet de créer une exception, jamais de supprimer la règle source.
+  // Passer d'un cheval à « Tous les chevaux » crée une règle générale sans
+  // réutiliser l'identifiant ni la révision du rappel spécifique.
+  const reference =
     selectedHorse === ALL_HORSES
       ? generalReminder
-      : reminder?.source === "general"
+      : reminder?.source === "general" || reminder?.horse_id !== selectedHorse
         ? undefined
-        : reminder,
+        : reminder;
+  const mutation = useSaveReminder(
+    selectedHorse,
+    reference,
     onSaved,
     horses.map((horse) => horse.id),
   );
-  const removal = useDeleteReminder(
-    generalReminder ? ALL_HORSES : (reminder?.horse_id ?? selectedHorse),
-    generalReminder?.id ?? (reminder?.source === "general" ? undefined : reminder?.id),
-    onDeleted,
-  );
+  const removal = useDeleteReminder(selectedHorse, reference, onDeleted);
   const reload = useMutation({ mutationFn: onReload, retry: false });
   const saving = mutation.isPending || removal.isPending || reload.isPending;
   const interval = Number(draft.interval);
@@ -115,8 +117,12 @@ export function ReminderForm({
     draft.unit,
     previewEnabled,
   );
-  const serverError = mutation.error instanceof ApiError ? mutation.error : null;
+  const writeError = mutation.error ?? removal.error;
+  const serverError = writeError instanceof ApiError ? writeError : null;
   const conflict = serverError?.status === 409 && serverError.code === "reminder_revision_conflict";
+  // Après un second DELETE, le réglage n'existe plus ou n'est plus accessible.
+  // Le formulaire peut être fermé, mais ne doit plus écrire avec cette référence.
+  const blocked = conflict || (removal.isError && serverError?.status === 404);
   const fieldError = (field: Field) =>
     validation[field] ??
     (serverError?.fields.includes(field) ? "Vérifiez cette information." : undefined);
@@ -130,8 +136,12 @@ export function ReminderForm({
     fieldError(field) ? `${prefix}-${field}-error` : undefined;
   function edited() {
     setValidation({});
-    if (!conflict) mutation.reset();
-    removal.reset();
+    // Retoucher la saisie ne renouvelle pas la révision. Après un conflit,
+    // les deux écritures restent bloquées jusqu'à la relecture explicite.
+    if (!blocked) {
+      mutation.reset();
+      removal.reset();
+    }
     setConfirmDelete(false);
   }
   function updateDraft<K extends keyof typeof draft>(field: K, value: (typeof draft)[K]) {
@@ -163,12 +173,12 @@ export function ReminderForm({
     const first = serverError?.fields.find((field) => FIELDS.includes(field as Field));
     if (first) document.getElementById(`${prefix}-${first}`)?.focus();
     // Un conflit n'a pas de champ invalide : montrer son message, même en bas de la modale.
-    else if (mutation.error) errorAlert.current?.focus();
-  }, [serverError, mutation.error, prefix]);
+    else if (writeError) errorAlert.current?.focus();
+  }, [serverError, writeError, prefix]);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (saving || conflict) return;
+    if (saving || blocked) return;
     const errors: Errors = {};
     if (!(allHorses ? horses.length > 0 : horses.some((horse) => horse.id === selectedHorse)))
       errors.horse_id = "Choisissez le cheval concerné.";
@@ -187,6 +197,8 @@ export function ReminderForm({
       errors.frequency_interval = "Saisissez un nombre entier entre 1 et 999.";
     setValidation(errors);
     mutation.reset();
+    removal.reset();
+    setConfirmDelete(false);
     const first = FIELDS.find((field) => errors[field]);
     if (first) {
       document.getElementById(`${prefix}-${first}`)?.focus();
@@ -508,23 +520,27 @@ export function ReminderForm({
             </div>
           )}
           <div className="reminder-form-actions">
-            <button className="primary-button" type="submit" disabled={conflict}>
+            <button className="primary-button" type="submit" disabled={blocked}>
               {mutation.isPending ? "Enregistrement en cours…" : "Enregistrer le rappel"}
             </button>
             <button className="reminder-secondary-button" type="button" onClick={onCancel}>
               Annuler
             </button>
-            {(generalReminder || (reminder && reminder.source !== "general" && !allHorses)) && (
+            {reference && (
               <button
                 className="reminder-disable-button"
                 type="button"
-                onClick={() => setConfirmDelete(true)}
+                disabled={blocked}
+                onClick={() => {
+                  mutation.reset();
+                  setConfirmDelete(true);
+                }}
               >
                 {generalReminder ? "Désactiver le rappel général" : "Désactiver le rappel"}
               </button>
             )}
           </div>
-          {confirmDelete && (
+          {confirmDelete && !blocked && (
             <div
               className="reminder-disable-confirmation"
               role="group"
@@ -556,10 +572,13 @@ export function ReminderForm({
             </div>
           )}
         </fieldset>
-        {mutation.isError && (
+        {writeError && (
           <p ref={errorAlert} className="form-message form-error" role="alert" tabIndex={-1}>
-            {serverError?.message ?? "L’enregistrement n’a pas pu être confirmé."} Votre saisie est
-            conservée.
+            {serverError?.message ??
+              (removal.isError
+                ? "La désactivation n’a pas pu être confirmée."
+                : "L’enregistrement n’a pas pu être confirmé.")}{" "}
+            Votre saisie est conservée.
           </p>
         )}
         {conflict && (
@@ -584,11 +603,6 @@ export function ReminderForm({
         {mutation.isPending && (
           <p className="field-help" role="status">
             Enregistrement du rappel…
-          </p>
-        )}
-        {removal.isError && (
-          <p className="form-message form-error" role="alert">
-            {removal.error.message} Le rappel reste affiché.
           </p>
         )}
         {removal.isPending && (

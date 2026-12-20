@@ -195,6 +195,8 @@ function server(initial: Horse[] = [], signedIn = true) {
       if (options?.method === "DELETE") {
         const found = state.horses.find((item) => path.endsWith(item.id));
         if (!found) return Response.json({ error: { code: "horse_not_found" } }, { status: 404 });
+        if (new Headers(options.headers).get("X-Revision") !== found.revision)
+          return Response.json({ error: { code: "horse_revision_conflict" } }, { status: 409 });
         state.horses = state.horses.filter((item) => item.id !== found.id);
         return new Response(null, { status: 204 });
       }
@@ -1038,7 +1040,7 @@ describe("Suppression des chevaux", () => {
     await user.click(trigger);
     const dialog = screen.getByRole("dialog", { name: "Supprimer « Serein » ?" });
     expect(dialog).toHaveTextContent("tout son historique de soins seront supprimés");
-    expect(dialog).toHaveTextContent("ses rappels");
+    expect(dialog).toHaveTextContent("sa photo, ses rappels individuels");
     expect(dialog).toHaveTextContent("Cette action est définitive.");
     expect(within(dialog).getByRole("button", { name: "Annuler" })).toHaveFocus();
     await user.tab({ shift: true });
@@ -1098,9 +1100,65 @@ describe("Suppression des chevaux", () => {
     expect(client.getQueryData(horseKeys.page(OWNER))).toEqual(horsePage([other]));
     const request = api.calls.find((call) => call.options?.method === "DELETE");
     expect(request?.path).toBe(`/api/horses/${ID}`);
-    expect(request?.options?.headers).toMatchObject({ "X-CSRF-Token": CSRF });
+    expect(request?.options?.headers).toMatchObject({
+      "X-CSRF-Token": CSRF,
+      "X-Revision": REVISION,
+    });
     expect(request?.options?.credentials).toBe("same-origin");
     expect(request?.options?.body).toBeUndefined();
+    expect(api.calls.filter((call) => call.options?.method === "DELETE")).toHaveLength(1);
+  });
+
+  it("garde le nom et la révision confirmés malgré une actualisation, puis exige une nouvelle confirmation", async () => {
+    const api = server([horse()]);
+    const client = renderApp(`/mes-chevaux/${ID}`);
+    const user = userEvent.setup();
+    const open = () => screen.findByRole("button", { name: "Supprimer le cheval" });
+    const confirm = "Supprimer définitivement";
+    const requests = () => api.calls.filter((call) => call.options?.method === "DELETE");
+    await user.click(await open());
+
+    // Le cache a déjà changé au moment du clic. La décision porte encore
+    // sur « Serein », jamais sur la fiche renommée derrière la modale.
+    const current = horse({ name: "Aurore", revision: NEW_REVISION });
+    api.state.horses = [current];
+    await act(async () => {
+      await client.refetchQueries({ queryKey: horseKeys.detail(OWNER, ID) });
+    });
+    const dialog = screen.getByRole("dialog", { name: "Supprimer « Serein » ?" });
+    await user.click(within(dialog).getByRole("button", { name: confirm }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "Cette fiche a été modifiée ailleurs",
+    );
+    expect(within(dialog).queryByRole("button", { name: confirm })).not.toBeInTheDocument();
+    expect(requests()[0]?.options?.headers).toMatchObject({ "X-Revision": REVISION });
+    expect(client.getQueryData(horseKeys.detail(OWNER, ID))).toEqual(current);
+    expect(api.state.horses).toEqual([current]);
+    expect(screen.queryByText("Votre cheval a été supprimé.")).not.toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole("button", { name: "Recharger la fiche" }));
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    expect(requests()).toHaveLength(1);
+    await user.click(await open());
+    expect(screen.getByRole("dialog", { name: "Supprimer « Aurore » ?" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: confirm }));
+    await screen.findByText("Votre cheval a été supprimé.");
+    expect(requests()).toHaveLength(2);
+    expect(requests()[1]?.options?.headers).toMatchObject({ "X-Revision": NEW_REVISION });
+  });
+
+  it("annonce une fiche déjà supprimée sans rejouer la demande ni afficher de succès", async () => {
+    const api = server([horse()]);
+    renderApp(`/mes-chevaux/${ID}`);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Supprimer le cheval" }));
+    api.state.horses = [];
+    await user.click(screen.getByRole("button", { name: "Supprimer définitivement" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Ce cheval est introuvable");
+    await user.click(screen.getByRole("button", { name: "Recharger la fiche" }));
+    await screen.findByRole("heading", { name: "Fiche indisponible" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByText("Votre cheval a été supprimé.")).not.toBeInTheDocument();
     expect(api.calls.filter((call) => call.options?.method === "DELETE")).toHaveLength(1);
   });
 

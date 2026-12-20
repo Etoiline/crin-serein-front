@@ -248,10 +248,12 @@ export async function updateCareEvent(
   return care;
 }
 
-/** Attendre le 204 sans corps avant de retirer le soin de l'historique. */
-export async function deleteCareEvent(horseId: string, careId: string): Promise<void> {
-  if (
-    (await deleteApiJson(`${collectionPath(horseId)}/${encodeURIComponent(careId)}`)) !== undefined
-  )
-    throw unexpected();
+/** Associer le soin à sa révision confirmée avant de le retirer de l'historique. */
+export async function deleteCareEvent(
+  horseId: string,
+  careId: string,
+  revision: string,
+): Promise<void> {
+  const path = `${collectionPath(horseId)}/${encodeURIComponent(careId)}`;
+  if ((await deleteApiJson(path, revision)) !== undefined) throw unexpected();
 }

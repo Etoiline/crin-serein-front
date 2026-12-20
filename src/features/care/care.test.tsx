@@ -259,7 +259,11 @@ function server(initial: CareEvent[] = []) {
       if (state.writeFailure) return failure(state.writeFailure, state.writeFields);
       if (state.malformedWrite) return Response.json({ id: CARE });
       if (options?.method === "DELETE") {
-        state.events = state.events.filter((event) => !path.endsWith(event.id));
+        const current = state.events.find((event) => path.endsWith("/" + event.id));
+        if (!current || current.horse_id !== requestedHorse.id) return failure(404);
+        if (new Headers(options.headers).get("X-Revision") !== current.revision)
+          return Response.json({ error: { code: "care_revision_conflict" } }, { status: 409 });
+        state.events = state.events.filter((event) => event.id !== current.id);
         return new Response(null, { status: 204 });
       }
       const inputCare = JSON.parse(String(options?.body)) as CareInput & { revision?: string };
@@ -1686,7 +1690,69 @@ describe("Modification et suppression web", () => {
     expect(screen.getByRole("main")).toHaveFocus();
     const request = api.calls.find((call) => call.options?.method === "DELETE")!;
     expect(request.options?.body).toBeUndefined();
-    expect(request.options?.headers).toMatchObject({ "X-CSRF-Token": CSRF });
+    expect(request.options?.headers).toMatchObject({
+      "X-CSRF-Token": CSRF,
+      "X-Revision": care().revision,
+    });
+  });
+
+  it("préserve le soin modifié et permet de réessayer la lecture sans rejouer la suppression", async () => {
+    const initial = care({ revision: crypto.randomUUID() });
+    const api = server([initial]);
+    const client = renderApp(`/soins/${HORSE}/${CARE}`);
+    const user = userEvent.setup();
+    const trigger = () => screen.findByRole("button", { name: /Supprimer le soin Maréchal/ });
+    const confirm = "Supprimer définitivement";
+    const requests = () => api.calls.filter((call) => call.options?.method === "DELETE");
+    await user.click(await trigger());
+
+    const current = care({ care_date: "2020-01-03", revision: crypto.randomUUID() });
+    api.state.events = [current];
+    await act(async () => {
+      await client.refetchQueries({ queryKey: careKeys.detail(OWNER, HORSE, CARE) });
+    });
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("2 janvier 2020");
+    await user.click(within(dialog).getByRole("button", { name: confirm }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "Ce soin a été modifié ailleurs",
+    );
+    expect(requests()[0]?.options?.headers).toMatchObject({ "X-Revision": initial.revision });
+    expect(api.state.events).toEqual([current]);
+    expect(client.getQueryData(careKeys.detail(OWNER, HORSE, CARE))).toEqual(current);
+
+    // Une lecture en panne ne doit ni fermer la modale ni réactiver le DELETE.
+    api.state.readFailure = 503;
+    const reload = within(dialog).getByRole("button", { name: "Recharger le soin" });
+    await user.click(reload);
+    await within(dialog).findByText(/Le rechargement a échoué/);
+    expect(within(dialog).queryByRole("button", { name: confirm })).not.toBeInTheDocument();
+    api.state.readFailure = 0;
+    await user.click(reload);
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    expect(requests()).toHaveLength(1);
+
+    await user.click(await trigger());
+    expect(screen.getByRole("dialog")).toHaveTextContent("3 janvier 2020");
+    await user.click(screen.getByRole("button", { name: confirm }));
+    await screen.findByText("Le soin a été supprimé.");
+    expect(requests()).toHaveLength(2);
+    expect(requests()[1]?.options?.headers).toMatchObject({ "X-Revision": current.revision });
+  });
+
+  it("retire les commandes après relecture d’un soin déjà supprimé ailleurs", async () => {
+    const api = server([care()]);
+    renderApp(`/soins/${HORSE}/${CARE}`);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /Supprimer le soin Maréchal/ }));
+    api.state.events = [];
+    await user.click(screen.getByRole("button", { name: "Supprimer définitivement" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Ce soin est introuvable");
+    await user.click(screen.getByRole("button", { name: "Recharger le soin" }));
+    await screen.findByRole("heading", { name: "Soin indisponible" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByText("Le soin a été supprimé.")).not.toBeInTheDocument();
+    expect(api.calls.filter((call) => call.options?.method === "DELETE")).toHaveLength(1);
   });
 
   it("garde le soin et le dialogue sur erreur de suppression", async () => {

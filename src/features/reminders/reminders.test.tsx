@@ -180,6 +180,8 @@ function server(initial: CareReminder[] = []) {
     if (generalTarget && options?.method === "DELETE") {
       await state.writeGate;
       if (state.writeFailure) return failure(state.writeFailure);
+      if (new Headers(options.headers).get("X-Revision") !== generalTarget.revision)
+        return failure(409, [], "reminder_revision_conflict");
       state.general = state.general.filter((rule) => rule.id !== generalTarget.id);
       state.records = state.records.filter(
         (item) => item.source !== "general" || item.general_reminder_id !== generalTarget.id,
@@ -347,9 +349,12 @@ function server(initial: CareReminder[] = []) {
     );
     if (existing && options?.method === "GET")
       return Response.json(effectiveRecords().find((item) => item.id === existing.id));
+    if (!existing && options?.method === "DELETE") return failure(404, [], "reminder_not_found");
     if (existing && options?.method === "DELETE") {
       await state.writeGate;
       if (state.writeFailure) return failure(state.writeFailure);
+      if (new Headers(options.headers).get("X-Revision") !== existing.revision)
+        return failure(409, [], "reminder_revision_conflict");
       state.records = state.records.filter((item) => item.id !== existing.id);
       return new Response(null, { status: 204 });
     }
@@ -1253,42 +1258,42 @@ describe("Rappels de soins", () => {
     expect(screen.getByRole("list", { name: "Rappels" })).toHaveTextContent("Automatique");
   });
 
-  it.each([false, true])(
-    "conserve le brouillon et relit le réglage avant un nouvel enregistrement (général : %s)",
-    async (general) => {
-      const individual = reminder(1, {
-        automatic: true,
-        care_type_id: OTHER_TYPE,
-        frequency_interval: 1,
-        frequency_unit: "years",
-        due_date: null,
-      });
-      const rule: GeneralReminder = {
-        id: "11111111-1111-4111-8111-111111111111",
-        revision: REVISION,
-        care_type_id: OTHER_TYPE,
-        frequency_interval: 1,
-        frequency_unit: "years",
-        created_at: individual.created_at,
-        updated_at: individual.updated_at,
-      };
-      const api = server(general ? [] : [individual]);
-      if (general) api.state.general = [rule];
-      const client = renderApp();
-      const user = userEvent.setup();
-      if (general) await user.click(await screen.findByText("Réglages généraux", { exact: true }));
-      await user.click(
-        await screen.findByRole("button", {
-          name: general
-            ? "Configurer le rappel général Vaccin"
-            : "Configurer le rappel Vaccin de Serein",
-        }),
-      );
-      const frequency = () => screen.getByLabelText("Rappel après");
-      const save = () => screen.getByRole("button", { name: "Enregistrer le rappel" });
-      await user.clear(frequency());
-      await user.type(frequency(), "2");
+  /** Simuler deux onglets avec le même brouillon initial pour les deux types de réglage. */
+  async function openReminderDraft(general: boolean) {
+    const individual = reminder(1, {
+      automatic: true,
+      care_type_id: OTHER_TYPE,
+      frequency_interval: 1,
+      frequency_unit: "years",
+      due_date: null,
+    });
+    const rule: GeneralReminder = {
+      id: "11111111-1111-4111-8111-111111111111",
+      revision: REVISION,
+      care_type_id: OTHER_TYPE,
+      frequency_interval: 1,
+      frequency_unit: "years",
+      created_at: individual.created_at,
+      updated_at: individual.updated_at,
+    };
+    const api = server(general ? [] : [individual]);
+    if (general) api.state.general = [rule];
+    const client = renderApp();
+    const user = userEvent.setup();
+    if (general) await user.click(await screen.findByText("Réglages généraux", { exact: true }));
+    await user.click(
+      await screen.findByRole("button", {
+        name: general
+          ? "Configurer le rappel général Vaccin"
+          : "Configurer le rappel Vaccin de Serein",
+      }),
+    );
+    const frequency = () => screen.getByLabelText("Rappel après");
+    const save = () => screen.getByRole("button", { name: "Enregistrer le rappel" });
+    await user.clear(frequency());
+    await user.type(frequency(), "2");
 
+    async function changeElsewhere() {
       const revision = crypto.randomUUID();
       const updated = { revision, frequency_interval: 3, frequency_unit: "months" as const };
       if (general) api.state.general = [{ ...rule, ...updated }];
@@ -1298,6 +1303,60 @@ describe("Rappels de soins", () => {
           queryKey: general ? reminderKeys.general(OWNER) : reminderKeys.list(OWNER, "", ""),
         });
       });
+      return revision;
+    }
+    return { api, user, save, frequency, changeElsewhere };
+  }
+
+  it.each([false, true])(
+    "bloque une désactivation périmée jusqu’à relecture et nouvelle confirmation (général %s)",
+    async (general) => {
+      const { api, user, save, frequency, changeElsewhere } = await openReminderDraft(general);
+      const disable = () =>
+        screen.getByRole("button", {
+          name: general ? "Désactiver le rappel général" : "Désactiver le rappel",
+        });
+      const confirm = "Confirmer la désactivation";
+      const requests = () => api.calls.filter((call) => call.options?.method === "DELETE");
+      await user.click(disable());
+      const revision = await changeElsewhere();
+      await user.click(screen.getByRole("button", { name: confirm }));
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent("Ce rappel a été modifié ailleurs");
+      expect(alert).toHaveFocus();
+      expect(frequency()).toHaveValue(2);
+      expect(requests()[0]?.options?.headers).toMatchObject({
+        "X-Revision": REVISION,
+        "X-CSRF-Token": SESSION.csrf_token,
+      });
+      expect(requests()[0]?.options?.body).toBeUndefined();
+      expect((general ? api.state.general : api.state.records)[0]?.revision).toBe(revision);
+
+      // La saisie reste consultable, mais changer une valeur ne renouvelle
+      // pas la révision et ne permet pas de contourner le conflit.
+      await user.selectOptions(screen.getByLabelText("Unité de fréquence"), "weeks");
+      expect(save()).toBeDisabled();
+      expect(disable()).toBeDisabled();
+      expect(screen.queryByRole("button", { name: confirm })).not.toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Recharger et remplacer ma saisie" }));
+      await waitFor(() => expect(frequency()).toHaveValue(3));
+      expect(requests()).toHaveLength(1);
+      expect(screen.queryByRole("button", { name: confirm })).not.toBeInTheDocument();
+      await user.click(disable());
+      await user.click(screen.getByRole("button", { name: confirm }));
+      await screen.findByText(
+        general ? "Le rappel général a été désactivé." : "Le rappel a été désactivé.",
+      );
+      expect(requests()).toHaveLength(2);
+      expect(requests()[1]?.options?.headers).toMatchObject({ "X-Revision": revision });
+    },
+  );
+
+  it.each([false, true])(
+    "conserve le brouillon et relit le réglage avant un nouvel enregistrement (général : %s)",
+    async (general) => {
+      const { api, user, save, frequency, changeElsewhere } = await openReminderDraft(general);
+      const revision = await changeElsewhere();
       await user.click(save());
       expect(await screen.findByRole("alert")).toHaveTextContent(
         "Ce rappel a été modifié ailleurs",
@@ -1699,6 +1758,32 @@ describe("Rappels de soins", () => {
     ).toEqual([]);
     expect(await screen.findByRole("list", { name: "Rappels" })).toHaveTextContent("Automatique");
   });
+
+  it.each([false, true])(
+    "conserve le brouillon si l’autre onglet a déjà désactivé le rappel (général %s)",
+    async (general) => {
+      const { api, user, save, frequency } = await openReminderDraft(general);
+      const disable = screen.getByRole("button", {
+        name: general ? "Désactiver le rappel général" : "Désactiver le rappel",
+      });
+      await user.click(disable);
+      api.state.records = [];
+      api.state.general = [];
+      await user.click(screen.getByRole("button", { name: "Confirmer la désactivation" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("Ce rappel est introuvable");
+      expect(frequency()).toHaveValue(2);
+      expect(disable).toBeDisabled();
+      expect(save()).toBeDisabled();
+      expect(screen.queryByText(/a été désactivé/)).not.toBeInTheDocument();
+      expect(api.calls.filter((call) => call.options?.method === "DELETE")).toHaveLength(1);
+      await user.click(screen.getByRole("button", { name: "Annuler" }));
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("button", { name: /Configurer le rappel/ }),
+        ).not.toBeInTheDocument(),
+      );
+    },
+  );
 
   it("attend la désactivation confirmée et conserve les autres rappels", async () => {
     const api = server([reminder(1), reminder(2, { horse_id: OTHER_HORSE })]);

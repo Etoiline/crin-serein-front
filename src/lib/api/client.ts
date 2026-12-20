@@ -311,19 +311,11 @@ export function getApiJson(
 }
 
 /**
- * Préparer puis envoyer une écriture dans le contexte du cookie actuel.
  * /auth/csrf crée si besoin un contexte anonyme et renvoie son jeton synchronisé.
- * Le relire à chaque mutation tient compte d'une rotation de session dans un autre
- * onglet. Après validation du format, l'en-tête personnalisé accompagne le JSON.
- * Une écriture n'est jamais rejouée automatiquement, car son premier résultat peut être
- * inconnu après une panne réseau alors que son effet a déjà été appliqué.
+ * Le relire à chaque écriture tient compte d'une rotation de session entre onglets.
+ * Cette lecture ne doit jamais changer la révision confirmée par le responsable.
  */
-async function writeApiJson(
-  method: "POST" | "PUT" | "DELETE",
-  path: string,
-  body?: unknown,
-  responseType: "json" | "blob" = "json",
-): Promise<unknown> {
+async function csrfHeaders(): Promise<Record<string, string>> {
   const csrf = await getApiJson("/auth/csrf");
   if (
     typeof csrf !== "object" ||
@@ -334,15 +326,17 @@ async function writeApiJson(
   ) {
     throw new ApiError("Le service Crin Serein a renvoyé une réponse inattendue.");
   }
-  return requestApiJson(
-    method,
-    path,
-    body,
-    undefined,
-    { "X-CSRF-Token": csrf.csrf_token },
-    true,
-    responseType,
-  );
+  return { "X-CSRF-Token": csrf.csrf_token };
+}
+
+/** Ne jamais rejouer une écriture dont l'effet est inconnu après une panne réseau. */
+async function writeApiJson(
+  method: "POST" | "PUT",
+  path: string,
+  body: unknown,
+  responseType: "json" | "blob" = "json",
+): Promise<unknown> {
+  return requestApiJson(method, path, body, undefined, await csrfHeaders(), true, responseType);
 }
 
 /** Télécharger une archive avec les mêmes contrôles CSRF, sans rejouer une demande en échec. */
@@ -371,7 +365,14 @@ export function putApiJson(path: string, body: unknown): Promise<unknown> {
   return writeApiJson("PUT", path, body);
 }
 
-/** Supprimer une ressource avec le CSRF courant, sans corps ni reprise automatique. */
-export function deleteApiJson(path: string): Promise<unknown> {
-  return writeApiJson("DELETE", path);
+/**
+ * Conserver un DELETE sans corps et transmettre la révision affichée à l'ouverture.
+ * L'argument obligatoire évite une suppression inconditionnelle. Le serveur compare
+ * cette valeur dans le DELETE SQL, même si la session a changé entre-temps.
+ */
+export async function deleteApiJson(path: string, revision: string): Promise<unknown> {
+  return requestApiJson("DELETE", path, undefined, undefined, {
+    ...(await csrfHeaders()),
+    "X-Revision": revision,
+  });
 }

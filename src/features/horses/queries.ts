@@ -144,7 +144,8 @@ export function useDeleteHorse(id: string) {
   }, []);
 
   return useMutation({
-    mutationFn: () => deleteHorse(id),
+    // La clé de la fiche reste stable, la révision provient de la confirmation ouverte.
+    mutationFn: (revision: string) => deleteHorse(id, revision),
     retry: false,
     onSuccess: async () => {
       const isCurrent = () =>

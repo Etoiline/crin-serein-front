@@ -339,7 +339,11 @@ export function HorseDetailPage() {
                   <h2>Notes</h2>
                   <p>{query.data.notes ?? "Aucune note pour le moment."}</p>
                 </div>
-                <HorseDeleteAction key={query.data.id} horse={query.data} />
+                <HorseDeleteAction
+                  key={query.data.id}
+                  horse={query.data}
+                  onReload={async () => (await query.refetch()).isSuccess}
+                />
               </HorseDetailTabs>
             </>
           )}
