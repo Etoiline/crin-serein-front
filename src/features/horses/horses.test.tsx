@@ -1127,9 +1127,7 @@ describe("Suppression des chevaux", () => {
     });
     const dialog = screen.getByRole("dialog", { name: "Supprimer « Serein » ?" });
     await user.click(within(dialog).getByRole("button", { name: confirm }));
-    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      "Cette fiche a été modifiée ailleurs",
-    );
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Rien n’a été supprimé");
     expect(within(dialog).queryByRole("button", { name: confirm })).not.toBeInTheDocument();
     expect(requests()[0]?.options?.headers).toMatchObject({ "X-Revision": REVISION });
     expect(client.getQueryData(horseKeys.detail(OWNER, ID))).toEqual(current);

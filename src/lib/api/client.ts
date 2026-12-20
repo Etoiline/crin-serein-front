@@ -119,7 +119,8 @@ const publicMessages: Record<string, string> = {
   validation_error: "Vérifiez les informations saisies dans le formulaire.",
   email_unavailable: "Le service email est momentanément indisponible. Réessayez plus tard.",
   horse_not_found: "Ce cheval est introuvable ou vous n’avez pas accès à sa fiche.",
-  horse_revision_conflict: "Cette fiche a été modifiée ailleurs depuis l’ouverture du formulaire.",
+  // La révision protège aussi les soins et rappels ajoutés après l'ouverture de la fiche.
+  horse_revision_conflict: "Les données du cheval ont changé depuis l’ouverture du formulaire.",
   care_not_found: "Ce soin est introuvable ou vous n’avez pas accès à son historique.",
   care_revision_conflict: "Ce soin a été modifié ailleurs depuis l’ouverture du formulaire.",
   reminder_not_found: "Ce rappel est introuvable ou vous n’avez pas accès à ses informations.",

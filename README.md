@@ -112,6 +112,16 @@ Seul un `204` ramène au carnet avec une notification. La confirmation précise
 que la photo, les rappels individuels et les [soins](../crin-serein-doc/soins.md)
 sont supprimés avec le cheval.
 
+L'ajout d'un soin ou d'un rappel individuel renouvelle la révision du cheval.
+Le web actualise la fiche et marque les listes de chevaux à relire. Une
+confirmation de suppression ou un formulaire de modification déjà ouvert
+conserve sa révision initiale. En cas de conflit, vérifier aussi les onglets
+**Soins** et **Rappels** avant de confirmer de nouveau.
+
+Si le cheval a disparu pendant l'ajout, le formulaire conserve le brouillon
+et bloque l'envoi vers ce cheval. Quand le sélecteur est disponible, choisir
+une autre fiche puis enregistrer reste une décision explicite du responsable.
+
 Le formulaire de modification garde la révision chargée avec le brouillon.
 Si une autre sauvegarde a déjà changé la fiche, le formulaire affiche le conflit
 et garde les champs saisis et l'image choisie. **Recharger et remplacer ma saisie**
@@ -254,6 +264,9 @@ La désactivation reprend la révision du formulaire. Après un conflit, sauvega
 et désactivation restent bloquées, même en cas de nouvelle saisie. **Recharger
 et remplacer ma saisie** relit le réglage avant une nouvelle confirmation.
 Si un autre onglet l'a déjà retiré, le web actualise la liste sans annoncer de succès.
+Si la réponse d'un réglage général omet un cheval du formulaire, le web relit
+les choix du carnet. Il refuse un résultat incomplet pour les chevaux encore
+présents et ne rejoue jamais l'écriture.
 Ces formulaires utilisent l’API avec la migration `0018_care_reminder_revisions`.
 
 À la demande suivante, la consultation réunit les rappels automatiques et

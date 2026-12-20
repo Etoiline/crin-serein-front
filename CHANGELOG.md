@@ -1,5 +1,6 @@
 # Changelog
 
+- Refresh horse revisions after adding care events or reminders, preserve drafts if the horse disappears, and verify general reminder coverage against the current horse list.
 - Keep the displayed revision during deletion and require a fresh confirmation after conflicts on horses, care events, and reminders.
 - Update React Router, TanStack Query, TypeScript, Vite, and frontend testing and linting tools, and refresh the pnpm lockfile.
 - Preserve care and reminder drafts on edit conflicts and reload the latest revision on request.

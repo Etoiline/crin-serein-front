@@ -17,6 +17,7 @@ import App from "../../app/App";
 import { AuthProvider } from "../auth/AuthProvider";
 import type { AuthSession } from "../auth/api";
 import type { Horse } from "../horses/api";
+import { horseKeys } from "../horses/queries";
 import type { CareReminder, ReminderInput, ReminderSchedule, GeneralReminder } from "./api";
 import { ALL_HORSES, orderReminders } from "./api";
 import { reminderKeys } from "./queries";
@@ -226,6 +227,7 @@ function server(initial: CareReminder[] = []) {
       > & { revision?: string };
       await state.writeGate;
       if (state.writeFailure) return failure(state.writeFailure, state.writeFields);
+      if (options?.method === "POST" && !state.horses.length) return failure(422, ["horse_id"]);
       if (generalTarget && input.revision !== generalTarget.revision)
         return failure(409, [], "reminder_revision_conflict");
       if (
@@ -382,6 +384,8 @@ function server(initial: CareReminder[] = []) {
     if (target && options?.method === "POST") {
       const payload = JSON.parse(String(options.body)) as ReminderInput;
       await state.writeGate;
+      if (!state.horses.some((item) => item.id === target.id))
+        return failure(404, [], "horse_not_found");
       if (state.writeFailure) return failure(state.writeFailure, state.writeFields);
       if (
         payload.automatic &&
@@ -407,6 +411,10 @@ function server(initial: CareReminder[] = []) {
           ? (state.general.find((rule) => rule.care_type_id === payload.care_type_id)?.id ?? null)
           : null,
       });
+      // L'ajout d'un rappel individuel renouvelle la révision de ce seul cheval.
+      state.horses = state.horses.map((item) =>
+        item.id === target.id ? { ...item, revision: crypto.randomUUID() } : item,
+      );
       state.records = [
         ...state.records.filter(
           (item) =>
@@ -1091,7 +1099,7 @@ describe("Rappels de soins", () => {
       due_date: "2026-09-01",
       calculation_error: null,
     };
-    renderApp(
+    const client = renderApp(
       `/mes-chevaux/${HORSE}?onglet=rappels&q=brouillon&type=${TYPE}&rappel_type=${OTHER_TYPE}`,
     );
     const user = userEvent.setup();
@@ -1120,6 +1128,11 @@ describe("Rappels de soins", () => {
     await screen.findByText("Le rappel a été ajouté.");
     expect(writes(api)).toHaveLength(1);
     expect(api.state.general).toEqual([rule]);
+    const updated = api.state.horses[0]!;
+    expect(updated.revision).not.toBe(horse.revision);
+    await waitFor(() =>
+      expect(client.getQueryData(horseKeys.detail(OWNER, HORSE))).toEqual(updated),
+    );
     expect(screen.getByTestId("reminder-route")).toHaveTextContent(
       `onglet=rappels&q=brouillon&type=${TYPE}`,
     );
@@ -1498,6 +1511,46 @@ describe("Rappels de soins", () => {
     );
   });
 
+  it("explique le refus de la règle générale quand le dernier cheval disparaît", async () => {
+    const api = server();
+    api.state.horses = [horse];
+    renderApp();
+    const user = await openForm(true);
+    await user.selectOptions(screen.getByLabelText("Cheval concerné"), ALL_HORSES);
+    await user.selectOptions(screen.getByLabelText("Type de soin"), OTHER_TYPE);
+    const save = screen.getByRole("button", { name: "Enregistrer le rappel" });
+    api.state.horses = [];
+    await user.click(save);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Il ne reste aucun cheval dans le carnet",
+    );
+    expect(screen.getByLabelText("Type de soin")).toHaveValue(OTHER_TYPE);
+    expect(save).toBeDisabled();
+    expect(api.state.general).toHaveLength(0);
+    expect(api.calls.filter((call) => call.path === "/api/care-reminders/automatic")).toHaveLength(
+      1,
+    );
+  });
+
+  it("vérifie la liste actuelle si un cheval disparaît pendant l'ajout d'une règle générale", async () => {
+    const api = server();
+    const client = renderApp();
+    const user = await openForm(true);
+    await user.selectOptions(screen.getByLabelText("Cheval concerné"), ALL_HORSES);
+    await user.selectOptions(screen.getByLabelText("Type de soin"), OTHER_TYPE);
+    // Le formulaire connaît deux chevaux. Au moment du POST il n'en reste qu'un.
+    api.state.horses = [horse];
+    await user.click(screen.getByRole("button", { name: "Enregistrer le rappel" }));
+    await screen.findByText(/Le rappel général a été enregistré/);
+    expect(client.getQueryData(horseKeys.options(OWNER))).toEqual([
+      { id: HORSE, name: horse.name },
+    ]);
+    expect(api.calls.filter((call) => call.path === "/api/care-reminders/automatic")).toHaveLength(
+      1,
+    );
+    expect(api.state.general).toHaveLength(1);
+  });
+
   it("ne confirme pas un lot qui omet un cheval de la sélection", async () => {
     const api = server();
     api.state.partialBatch = true;
@@ -1782,6 +1835,39 @@ describe("Rappels de soins", () => {
           screen.queryByRole("button", { name: /Configurer le rappel/ }),
         ).not.toBeInTheDocument(),
       );
+    },
+  );
+
+  it.each([false, true])(
+    "préserve le brouillon quand le cheval disparaît pendant l'ajout du rappel (automatique %s)",
+    async (automatic) => {
+      const api = server();
+      renderApp();
+      const user = await openForm(automatic);
+      await fillForm(user);
+      const gate = deferred();
+      api.state.writeGate = gate.promise;
+      const save = screen.getByRole("button", { name: "Enregistrer le rappel" });
+      await user.click(save);
+      await waitFor(() => expect(writes(api)).toHaveLength(1));
+      api.state.horses = api.state.horses.filter((item) => item.id !== HORSE);
+      await act(async () => gate.resolve());
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("Ce cheval est introuvable");
+      const choice = screen.getByLabelText("Cheval concerné");
+      expect(choice).toHaveValue(HORSE);
+      expect(screen.getByLabelText("Type de soin")).toHaveValue(TYPE);
+      expect(api.state.records).toHaveLength(0);
+      expect(screen.queryByText("Le rappel a été ajouté.")).not.toBeInTheDocument();
+      expect(save).toBeDisabled();
+
+      // Changer le cheval conserve les champs et n'envoie rien sans validation.
+      await user.selectOptions(choice, OTHER_HORSE);
+      expect(writes(api)).toHaveLength(1);
+      await user.click(save);
+      await screen.findByText("Le rappel a été ajouté.");
+      expect(writes(api)).toHaveLength(2);
+      expect(api.state.records[0]).toMatchObject({ horse_id: OTHER_HORSE, automatic });
     },
   );
 

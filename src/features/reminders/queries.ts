@@ -15,7 +15,7 @@ import { useToast } from "../../components/toast-context";
 import { ApiError } from "../../lib/api/client";
 import type { AuthSession } from "../auth/api";
 import { SESSION_QUERY_KEY, useAuth } from "../auth/context";
-import { horseKeys } from "../horses/queries";
+import { horseKeys, horseOptionsQuery, refreshHorseAfterAddition } from "../horses/queries";
 import {
   ALL_HORSES,
   deleteReminder,
@@ -188,7 +188,12 @@ export function useSaveReminder(
   return useMutation({
     mutationFn: async (input: ReminderInput) =>
       horseId === ALL_HORSES
-        ? saveAllReminders(input, expectedHorseIds, reference)
+        ? saveAllReminders(input, expectedHorseIds, reference, async () => {
+            // Une relecture exceptionnelle ne doit pas suivre un changement de compte.
+            if (!isCurrent()) return [];
+            const horses = await client.fetchQuery(horseOptionsQuery(ownerId));
+            return horses.map((horse) => horse.id);
+          })
         : [await saveReminder(horseId, reference, input)],
     retry: false,
     onSuccess: async (saved) => {
@@ -197,6 +202,9 @@ export function useSaveReminder(
       await client.cancelQueries(affected);
       if (!isCurrent()) return;
       refreshReminderQueries(client, ownerId);
+      // Seul l'ajout d'un rappel propre au cheval change la révision de sa fiche.
+      // Cela comprend la personnalisation d'une occurrence héritée.
+      if (!reference && horseId !== ALL_HORSES) refreshHorseAfterAddition(client, ownerId, horseId);
       toast.success(
         horseId === ALL_HORSES
           ? "Le rappel général a été enregistré. Les rappels spécifiques sont conservés."

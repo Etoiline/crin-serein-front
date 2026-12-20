@@ -16,7 +16,7 @@ import { useToast } from "../../components/toast-context";
 import type { AuthSession } from "../auth/api";
 import { SESSION_QUERY_KEY, useAuth } from "../auth/context";
 import { expenseKeys } from "../expenses/queries";
-import { horseKeys } from "../horses/queries";
+import { horseKeys, refreshHorseAfterAddition } from "../horses/queries";
 import {
   createCareEvent,
   deleteCareEvent,
@@ -163,6 +163,9 @@ export function useSaveCareEvent(
       ]);
       if (!isCurrent()) return;
       client.setQueryData(detailKey, care);
+      // Une correction renouvelle seulement le soin. Un ajout renouvelle aussi
+      // la fiche à utiliser pour une future confirmation de suppression.
+      if (!reference) refreshHorseAfterAddition(client, ownerId, care.horse_id);
       // Une écriture peut déplacer toutes les pages. Les réinitialiser évite
       // d'inventer une position ou un total à partir d'un historique incomplet.
       void client.resetQueries(affected);

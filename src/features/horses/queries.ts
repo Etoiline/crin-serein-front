@@ -8,7 +8,8 @@
  * clés adaptées à leur sélection. Après une suppression, les dépendances de soins,
  * dépenses et rappels doivent être rafraîchies avec le carnet concerné.
  */
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router";
 
@@ -39,16 +40,30 @@ export const horseKeys = {
   care: (ownerId: string, id: string) => ["horses", ownerId, "care", id] as const,
 };
 
-/** Relire à la navigation, au retour réseau et au focus sans masquer un refus par des reprises. */
-export function useHorses() {
-  const { session } = useAuth();
-  return useQuery({
-    queryKey: horseKeys.options(session?.user.id ?? ""),
+/**
+ * Un nouvel élément soumis à la suppression en cascade change la révision du cheval.
+ * La relire depuis le serveur évite de confondre son UUID avec celui du soin ou du
+ * rappel. Les sélecteurs ne contiennent que l'identifiant et le nom, tous deux stables.
+ */
+export function refreshHorseAfterAddition(client: QueryClient, ownerId: string, horseId: string) {
+  void client.invalidateQueries({ queryKey: horseKeys.detail(ownerId, horseId), exact: true });
+  void client.invalidateQueries({ queryKey: horseKeys.list(ownerId) });
+}
+
+/** Partager la même lecture privée entre les sélecteurs et la vérification d'un rappel général. */
+export function horseOptionsQuery(ownerId: string) {
+  return queryOptions({
+    queryKey: horseKeys.options(ownerId),
     queryFn: ({ signal }) => listHorseOptions(signal),
-    enabled: session !== null,
     retry: false,
     staleTime: 0,
   });
+}
+
+/** Relire à la navigation, au retour réseau et au focus sans masquer un refus par des reprises. */
+export function useHorses() {
+  const { session } = useAuth();
+  return useQuery({ ...horseOptionsQuery(session?.user.id ?? ""), enabled: session !== null });
 }
 
 /** L'historique paginé de la liste est indépendant du répertoire des sélecteurs. */

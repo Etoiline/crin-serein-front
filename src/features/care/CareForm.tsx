@@ -127,6 +127,10 @@ export function CareForm({
   const reload = useMutation({ mutationFn: async () => onReload?.(), retry: false });
   const serverError = mutation.error instanceof ApiError ? mutation.error : null;
   const conflict = serverError?.status === 409 && serverError.code === "care_revision_conflict";
+  // Si le cheval a disparu pendant l'ajout, conserver la saisie et laisser le
+  // responsable choisir lui-même une autre fiche quand le sélecteur le permet.
+  const missingHorse = serverError?.status === 404 && serverError.code === "horse_not_found";
+  const blocked = conflict || missingHorse;
   const pending = mutation.isPending || reload.isPending;
   const isCure = types.find((type) => type.id === draft.care_type_id)?.code === "cure";
   const fieldError = (field: Field) =>
@@ -150,7 +154,7 @@ export function CareForm({
         : {}),
     }));
     setValidation((previous) => ({ ...previous, [field]: undefined }));
-    if (!conflict) mutation.reset();
+    if (!blocked) mutation.reset();
   };
 
   useEffect(() => {
@@ -161,14 +165,14 @@ export function CareForm({
     if (mutation.error instanceof ApiError) {
       const first = mutation.error.fields.find((field) => FIELD_NAMES.includes(field));
       if (first) document.getElementById(`${prefix}-${first}`)?.focus();
-      else if (conflict) errorAlert.current?.focus();
+      else if (blocked) errorAlert.current?.focus();
     }
-  }, [conflict, mutation.error, prefix]);
+  }, [blocked, mutation.error, prefix]);
 
   /** Ne soumettre ni une saisie invalide ni une seconde demande pendant l'attente. */
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending || conflict) return;
+    if (pending || blocked) return;
     const errors = validateDraft(draft, types);
     if (!horses.some((horse) => horse.id === selectedHorseId))
       errors.horse_id = "Choisissez le cheval concerné.";
@@ -343,7 +347,7 @@ export function CareForm({
           {errorText("notes")}
         </div>
         <div className="care-actions">
-          <button className="primary-button" type="submit" disabled={conflict}>
+          <button className="primary-button" type="submit" disabled={blocked}>
             {mutation.isPending
               ? "Enregistrement en cours…"
               : care

@@ -120,9 +120,23 @@ export function ReminderForm({
   const writeError = mutation.error ?? removal.error;
   const serverError = writeError instanceof ApiError ? writeError : null;
   const conflict = serverError?.status === 409 && serverError.code === "reminder_revision_conflict";
-  // Après un second DELETE, le réglage n'existe plus ou n'est plus accessible.
-  // Le formulaire peut être fermé, mais ne doit plus écrire avec cette référence.
-  const blocked = conflict || (removal.isError && serverError?.status === 404);
+  // L'ajout individuel cible un cheval précis. La règle générale cible le
+  // compte et exige qu'il reste au moins un cheval au moment de la création.
+  const missingHorse = serverError?.status === 404 && serverError.code === "horse_not_found";
+  const emptyHerd =
+    allHorses &&
+    !reference &&
+    serverError?.status === 422 &&
+    serverError.fields.includes("horse_id");
+  // Bloquer aussi les écritures sur un réglage déjà retiré par un autre onglet.
+  const blocked =
+    conflict || missingHorse || emptyHerd || (removal.isError && serverError?.status === 404);
+  const writeMessage = emptyHerd
+    ? "Il ne reste aucun cheval dans le carnet. Ajoutez un cheval avant de créer un rappel général."
+    : (serverError?.message ??
+      (removal.isError
+        ? "La désactivation n’a pas pu être confirmée."
+        : "L’enregistrement n’a pas pu être confirmé."));
   const fieldError = (field: Field) =>
     validation[field] ??
     (serverError?.fields.includes(field) ? "Vérifiez cette information." : undefined);
@@ -332,6 +346,9 @@ export function ReminderForm({
               onChange={(event) => {
                 setSelectedHorse(event.target.value);
                 if (event.target.value !== ALL_HORSES) individualHorse.current = event.target.value;
+                // Modifier la date ou la fréquence ne rend pas le cheval accessible.
+                // Seule une nouvelle sélection explicite permet de reprendre cet ajout.
+                if (missingHorse || emptyHerd) mutation.reset();
                 edited();
               }}
             >
@@ -574,11 +591,7 @@ export function ReminderForm({
         </fieldset>
         {writeError && (
           <p ref={errorAlert} className="form-message form-error" role="alert" tabIndex={-1}>
-            {serverError?.message ??
-              (removal.isError
-                ? "La désactivation n’a pas pu être confirmée."
-                : "L’enregistrement n’a pas pu être confirmé.")}{" "}
-            Votre saisie est conservée.
+            {writeMessage} Votre saisie est conservée.
           </p>
         )}
         {conflict && (

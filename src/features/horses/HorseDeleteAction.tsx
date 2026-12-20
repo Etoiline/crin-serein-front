@@ -27,7 +27,7 @@ export function HorseDeleteAction({
           revision: horse.revision,
         }}
         mutation={mutation}
-        conflictMessage="Cette fiche a été modifiée ailleurs. Rien n’a été supprimé. Rechargez la fiche avant de confirmer à nouveau."
+        conflictMessage="Les données du cheval ont changé. Rien n’a été supprimé. Rechargez la fiche et vérifiez les soins et les rappels avant de confirmer à nouveau."
         reloadLabel="Recharger la fiche"
         onReload={onReload}
       />

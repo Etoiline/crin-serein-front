@@ -443,7 +443,8 @@ export async function previewAllReminders(
 export async function saveAllReminders(
   input: ReminderInput,
   expectedHorseIds: string[],
-  reference?: ReminderReference,
+  reference: ReminderReference | undefined,
+  reloadHorseIds: () => Promise<string[]>,
 ): Promise<CareReminder[]> {
   if (!input.automatic || input.frequency_interval === null || input.frequency_unit === null)
     throw unexpected();
@@ -470,10 +471,10 @@ export async function saveAllReminders(
     throw unexpected();
   if (!Array.isArray(result.reminders) || result.reminders.length === 0) throw unexpected();
   const reminders = result.reminders.map((item) => parseReminder(item));
+  const covered = new Set(reminders.map((item) => item.horse_id));
   if (
     new Set(reminders.map((item) => item.id)).size !== reminders.length ||
-    new Set(reminders.map((item) => item.horse_id)).size !== reminders.length ||
-    expectedHorseIds.some((horseId) => !reminders.some((item) => item.horse_id === horseId)) ||
+    covered.size !== reminders.length ||
     reminders.some(
       (item) =>
         !item.automatic ||
@@ -485,6 +486,13 @@ export async function saveAllReminders(
     )
   )
     throw unexpected();
+  // Entre l'ouverture et la création, un autre onglet peut avoir supprimé un
+  // cheval. Vérifier ce cas par une seule lecture du carnet, sans rejouer le POST.
+  // Un lot qui omet un cheval encore présent reste une réponse incomplète.
+  if (expectedHorseIds.some((id) => !covered.has(id))) {
+    const current = await reloadHorseIds();
+    if (!current.length || current.some((id) => !covered.has(id))) throw unexpected();
+  }
   return orderReminders(reminders);
 }
 

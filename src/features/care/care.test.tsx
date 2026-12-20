@@ -256,6 +256,9 @@ function server(initial: CareEvent[] = []) {
           : Response.json(carePage(snapshot, Number(url.searchParams.get("offset"))));
       }
       await state.writeGate;
+      // L'autre onglet peut avoir retiré le cheval pendant l'envoi du formulaire.
+      if (options?.method === "POST" && !state.horses.some((item) => item.id === requestedHorse.id))
+        return Response.json({ error: { code: "horse_not_found" } }, { status: 404 });
       if (state.writeFailure) return failure(state.writeFailure, state.writeFields);
       if (state.malformedWrite) return Response.json({ id: CARE });
       if (options?.method === "DELETE") {
@@ -280,6 +283,10 @@ function server(initial: CareEvent[] = []) {
         updated_at: "2026-10-12T10:00:00Z",
       });
       state.events = [...state.events.filter((event) => event.id !== saved.id), saved];
+      if (options?.method === "POST")
+        state.horses = state.horses.map((item) =>
+          item.id === requestedHorse.id ? { ...item, revision: crypto.randomUUID() } : item,
+        );
       return Response.json(saved, { status: options?.method === "POST" ? 201 : 200 });
     }
     if (path.startsWith("/api/horses/")) return failure(404);
@@ -493,6 +500,7 @@ describe("Onglet soins de la fiche cheval", () => {
     const client = renderApp(`/mes-chevaux/${HORSE}?onglet=soins`);
     const user = await openForm("cure");
     client.setQueryData(careKeys.history(OWNER, ""), carePage([]));
+    client.setQueryData(horseKeys.page(OWNER), { items: [horse] });
     const remindersKey = reminderKeys.list(OWNER, "", "");
     client.setQueryData(remindersKey, []);
     await user.type(screen.getByLabelText(/Prix/), "45,50");
@@ -507,6 +515,13 @@ describe("Onglet soins de la fiche cheval", () => {
     expect(client.getQueryData(careKeys.history(OWNER, ""))).toBeUndefined();
     expect(screen.getByRole("tab", { name: "Soins" })).toHaveAttribute("aria-selected", "true");
     expect(client.getQueryState(remindersKey)?.isInvalidated).toBe(true);
+    // L'écran doit disposer de la révision du cheval, distincte de celle du soin.
+    const updated = api.state.horses[0]!;
+    expect(updated.revision).not.toBe(horse.revision);
+    await waitFor(() =>
+      expect(client.getQueryData(horseKeys.detail(OWNER, HORSE))).toEqual(updated),
+    );
+    expect(client.getQueryState(horseKeys.page(OWNER))?.isInvalidated).toBe(true);
   });
 
   it("ouvre le détail depuis la liste du cheval pour modifier et supprimer un soin", async () => {
@@ -661,6 +676,44 @@ describe("Page dédiée aux soins", () => {
     );
     await user.click(screen.getByRole("button", { name: "Ajouter un soin" }));
     expect(screen.getByLabelText(/Notes/)).toHaveValue("");
+  });
+
+  it("garde le soin en brouillon si le cheval disparaît pendant l'ajout", async () => {
+    const api = server();
+    const other = { ...horse, id: SECOND_HORSE, name: "Rivage" };
+    api.state.horses.push(other);
+    renderApp("/soins");
+    const user = await openForm();
+    const choice = screen.getByLabelText("Cheval du soin");
+    await user.selectOptions(choice, HORSE);
+    await user.type(screen.getByLabelText(/Notes/), "Note privée");
+    const save = screen.getByRole("button", { name: "Enregistrer le soin" });
+    const writes = () => api.calls.filter((call) => call.options?.method === "POST");
+    const gate = deferred();
+    api.state.writeGate = gate.promise;
+    await user.click(save);
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    api.state.horses = [other];
+    await act(async () => gate.resolve());
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Ce cheval est introuvable");
+    expect(screen.getByLabelText(/Notes/)).toHaveValue("Note privée");
+    expect(choice).toHaveValue(HORSE);
+    expect(screen.queryByText("Le soin a été ajouté.")).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText(/Notes/), " à relire");
+    expect(save).toBeDisabled();
+    expect(api.state.events).toHaveLength(0);
+
+    // Seule la sélection volontaire d'une autre fiche autorise un nouveau POST.
+    await user.selectOptions(choice, SECOND_HORSE);
+    expect(writes()).toHaveLength(1);
+    await user.click(save);
+    await screen.findByText("Le soin a été ajouté.");
+    expect(writes()).toHaveLength(2);
+    expect(api.state.events[0]).toMatchObject({
+      horse_id: SECOND_HORSE,
+      notes: "Note privée à relire",
+    });
   });
 
   it("propose d'ajouter un cheval sans charger de soins quand le carnet est vide", async () => {
