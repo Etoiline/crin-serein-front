@@ -91,7 +91,10 @@ Les cartes placent désormais la photo à gauche des informations, y compris sur
 petit écran. L'ajout et la modification proposent une photo JPEG, PNG ou WebP
 de 5 Mo maximum, avec aperçu, remplacement et retrait. Sans photo, un portrait
 local distinct correspond à jument, hongre, entier ou sexe non renseigné.
-Les photos sont enregistrées avec la fiche et restent privées ; l'API et sa
+Le navigateur peut différer le chargement des cartes éloignées de la zone
+visible. La fiche et le formulaire demandent leur portrait dès l'affichage.
+Le décodage reste asynchrone et l'application ne met pas les photos en cache.
+Les photos sont enregistrées avec la fiche et restent privées. L'API et sa
 migration `0015_horse_photos` doivent être à jour. Voir les
 [règles et limites](../crin-serein-doc/chevaux.md#photos-demandées-le-26-octobre-2026).
 La pagination charge 25 fiches et affiche les commandes

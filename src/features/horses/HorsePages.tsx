@@ -210,7 +210,9 @@ export function HorseListPage() {
             const age = horseAgeLabel(horse);
             return (
               <li key={horse.id} className="horse-card">
-                <HorsePhoto horse={horse} />
+                {/* Le navigateur peut attendre que la carte approche de la zone
+                    visible avant de demander sa photo à l'API privée. */}
+                <HorsePhoto horse={horse} loading="lazy" />
                 <div className="horse-card-content">
                   <h2>
                     <Link

@@ -284,6 +284,25 @@ describe("Photos des chevaux", () => {
     );
   });
 
+  it("diffère les photos du carnet et demande immédiatement celle de la fiche", async () => {
+    const url = `/horses/${ID}/photo?v=${OWNER}`;
+    server([horse({ photo_url: url })]);
+    renderApp();
+    const user = userEvent.setup();
+
+    // jsdom permet de contrôler les consignes transmises au navigateur.
+    // La distance de préchargement dépend ensuite de la fenêtre et du réseau.
+    const card = await screen.findByRole("img", { name: "Photo de Serein" });
+    expect(card).toHaveAttribute("loading", "lazy");
+    expect(card).toHaveAttribute("decoding", "async");
+    await user.click(screen.getByRole("link", { name: "Serein" }));
+    await screen.findByRole("heading", { name: "Serein", level: 1 });
+    const header = screen.getByRole("img", { name: "Photo de Serein" });
+    expect(header).toHaveAttribute("src", `/api${url}`);
+    expect(header).toHaveAttribute("loading", "eager");
+    expect(header).toHaveAttribute("decoding", "async");
+  });
+
   it("prévisualise puis ajoute la photo dans la même sauvegarde que la fiche", async () => {
     const api = server();
     renderApp("/mes-chevaux/ajouter");
@@ -294,6 +313,7 @@ describe("Photos des chevaux", () => {
       new File(["photo fictive"], "aurore.png", { type: "image/png" }),
     );
     const image = await screen.findByRole("img", { name: "Photo de Aurore" });
+    expect(image).toHaveAttribute("loading", "eager");
     const source = image.getAttribute("src");
     expect(source).toMatch(/^data:image\/png;base64,/);
     await user.click(screen.getByRole("button", { name: "Ajouter ce cheval" }));
