@@ -554,6 +554,71 @@ describe("Rappels de soins", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("affiche les journées avec un ou deux rappels sans redemander la liste", async () => {
+    const api = server([
+      reminder(1, { due_date: "2024-02-01" }),
+      reminder(2, { due_date: "2024-02-29" }),
+      reminder(3, { due_date: "2024-02-29", horse_id: OTHER_HORSE }),
+    ]);
+    renderApp("/rappels?vue=calendrier&mois=2024-02");
+    const user = userEvent.setup();
+    await screen.findByText("3 rappels ce mois-ci");
+
+    // Changer de jour dans les deux sens doit suffire pour retrouver les
+    // enregistrements complets du mois, y compris les deux chevaux différents.
+    for (const [label, count] of [
+      ["jeudi 1 février 2024", 1],
+      ["jeudi 29 février 2024", 2],
+      ["jeudi 1 février 2024", 1],
+    ] as const) {
+      await user.click(
+        screen.getByRole("button", {
+          name: `Voir les rappels du ${label} : ${count} ${count === 1 ? "rappel" : "rappels"}`,
+        }),
+      );
+      const agenda = screen.getByRole("region", { name: `Rappels du ${label}` });
+      expect(await within(agenda).findAllByRole("listitem")).toHaveLength(count);
+      if (count === 2) expect(within(agenda).getByText("Aurore")).toBeInTheDocument();
+    }
+    expect(api.calls.filter((call) => call.path === "/api/care-reminders/calendar")).toHaveLength(
+      1,
+    );
+    expect(api.calls.filter((call) => call.path === "/api/care-reminders")).toHaveLength(0);
+  });
+
+  it("adapte le détail ouvert quand une actualisation change le nombre de rappels", async () => {
+    const records = [1, 2, 3].map((index) => reminder(index, { due_date: "2024-02-29" }));
+    const api = server(records.slice(0, 2));
+    const client = renderApp("/rappels?vue=calendrier&mois=2024-02");
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Voir les rappels du jeudi 29 février 2024 : 2 rappels",
+      }),
+    );
+    const agenda = screen.getByRole("region", { name: "Rappels du jeudi 29 février 2024" });
+    const refresh = () =>
+      act(async () => {
+        await client.invalidateQueries({
+          queryKey: reminderKeys.calendar(OWNER, "", "", "2024-02"),
+        });
+      });
+    const details = () => api.calls.filter((call) => call.path === "/api/care-reminders");
+    expect(within(agenda).getAllByRole("listitem")).toHaveLength(2);
+    expect(details()).toHaveLength(0);
+
+    // Un troisième rappel oblige à lire la page. Si la journée redevient
+    // complète, l'ancienne page en cache ne doit plus alimenter son détail.
+    api.state.records = records;
+    await refresh();
+    await waitFor(() => expect(within(agenda).getAllByRole("listitem")).toHaveLength(3));
+    expect(details()).toHaveLength(1);
+    api.state.records = records.slice(0, 1);
+    await refresh();
+    await waitFor(() => expect(within(agenda).getAllByRole("listitem")).toHaveLength(1));
+    expect(details()).toHaveLength(1);
+  });
+
   it("garde le compteur mensuel complet et pagine une journée de 30 rappels", async () => {
     const api = server(
       Array.from({ length: 30 }, (_, index) => reminder(index + 1, { due_date: "2024-02-29" })),
@@ -1028,9 +1093,11 @@ describe("Rappels de soins", () => {
         }),
       ).toBeInTheDocument();
       expect(writes(api)).toHaveLength(1);
+      // L'unique rappel de la fiche vient directement du mois filtré.
+      expect(api.calls.some((call) => call.path === "/api/care-reminders")).toBe(false);
       expect(
         api.calls
-          .filter((call) => call.path === "/api/care-reminders")
+          .filter((call) => call.path === "/api/care-reminders/calendar")
           .every((call) => new URLSearchParams(call.search).get("horse_id") === HORSE),
       ).toBe(true);
     },

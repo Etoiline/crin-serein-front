@@ -284,10 +284,11 @@ Les listes chargent 25 rappels par page avec un total filtré. `page` conserve l
 page générale, `rappel_page` celle de l'onglet du cheval, sans modifier les filtres
 des soins. Changer un filtre ou enregistrer un rappel revient à la première
 page ; une dernière page vidée par désactivation rejoint la précédente.
-Le calendrier lit uniquement le résumé du mois demandé, avec deux aperçus et
-le compteur complet de chaque journée. Les listes d'une journée et des rappels
-sans date sont également paginées ; le panneau sans date se charge à l'ouverture.
-Les écritures rechargent les pages et les compteurs depuis le serveur.
+Le calendrier lit le résumé du mois demandé, avec au plus deux aperçus et le
+compteur complet de chaque journée. Pour un ou deux rappels, le détail utilise
+directement les lignes du résumé. À partir de trois, la liste du jour se charge
+par pages de 25. Le panneau sans date attend son ouverture pour demander sa
+première page. Les écritures rechargent les pages et les compteurs depuis le serveur.
 
 La vue **Calendrier** est implémentée avec un sélecteur
 **Liste / Calendrier**, la navigation mensuelle et le retour à **Aujourd’hui**.
@@ -453,7 +454,7 @@ Les tests simulent l'API et ne nécessitent aucun secret ni backend en fonctionn
 Le scénario d'ajout puis de déplacement d'un rappel dans le calendrier couvre les
 réponses immédiates et différées. Après l'enregistrement, il attend le retrait du
 filtre de type des rappels et le chargement du calendrier avant de sélectionner
-une journée, puis attend la liste du jour avant d'ouvrir la modification.
+une journée, puis ouvre la modification depuis le résumé de la journée complète.
 Les permissions du jeton se limitent à la lecture des sources ; le workflow ne publie rien.
 
 Le [guide commun](https://github.com/Etoiline/crin-serein-doc/blob/dev/guides/verifications-github-actions.md)

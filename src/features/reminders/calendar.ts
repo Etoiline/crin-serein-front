@@ -6,6 +6,22 @@
  * calendrier local du navigateur ; les semaines affichées commencent le lundi.
  */
 
+// Les libellés accessibles des cases, du détail et de la modale utilisent la
+// même langue et le même fuseau. Réutiliser les deux formateurs évite de
+// reconstruire les règles de formatage pour chaque jour à chaque rendu.
+const monthFormatter = new Intl.DateTimeFormat("fr-FR", {
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+const dayFormatter = new Intl.DateTimeFormat("fr-FR", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
 /** Le jour courant suit le calendrier local du navigateur de l'utilisateur. */
 export function calendarToday(now = new Date()): string {
   return `${String(now.getFullYear()).padStart(4, "0")}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
@@ -33,11 +49,7 @@ function firstDay(month: string): Date {
  * Le support UTC évite qu'un fuseau décale l'étiquette vers le mois précédent.
  */
 export function calendarMonthLabel(month: string): string {
-  const label = new Intl.DateTimeFormat("fr-FR", {
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(firstDay(month));
+  const label = monthFormatter.format(firstDay(month));
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
@@ -46,13 +58,7 @@ export function calendarMonthLabel(month: string): string {
  * Le midi UTC et le formatage UTC conservent le jour indépendamment du fuseau du navigateur.
  */
 export function calendarDayLabel(day: string): string {
-  return new Intl.DateTimeFormat("fr-FR", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(`${day}T12:00:00Z`));
+  return dayFormatter.format(new Date(`${day}T12:00:00Z`));
 }
 
 /** Borner les flèches aux mêmes années calendaires que les contrats des rappels. */

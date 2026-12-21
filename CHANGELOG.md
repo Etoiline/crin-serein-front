@@ -1,5 +1,6 @@
 # Changelog
 
+- Reuse calendar previews for days with one or two reminders and streamline date formatting and horse lookups.
 - Load horse photos immediately on detail pages and in forms while keeping list images lazy-loaded.
 - Refresh horse revisions after adding care events or reminders, preserve drafts if the horse disappears, and verify general reminder coverage against the current horse list.
 - Keep the displayed revision during deletion and require a fresh confirmation after conflicts on horses, care events, and reminders.

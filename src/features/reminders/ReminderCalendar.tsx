@@ -1,11 +1,11 @@
 /**
  * Lire le résumé mensuel et ouvrir les pages de la journée ou des rappels sans date.
  *
- * Le résumé mensuel fournit des aperçus et des compteurs, puis ReminderAgenda charge le
- * détail choisi. Les rappels sans date gardent un panneau séparé afin de rester
- * accessibles sans leur inventer un emplacement dans le calendrier.
+ * Les aperçus du mois contiennent les mêmes champs que les lignes de la liste.
+ * Lorsque le compteur dépasse le nombre d'aperçus, ReminderAgenda charge le détail
+ * par pages. Les rappels sans date gardent un panneau séparé, chargé à l'ouverture.
  */
-import { useId, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 
 import type { CareType } from "../care/api";
 import type { HorseOption } from "../horses/api";
@@ -19,13 +19,14 @@ import {
 } from "./calendar";
 import { ReminderAgenda } from "./ReminderAgenda";
 import { ReminderDayDialog } from "./ReminderDayDialog";
+import { ReminderList } from "./ReminderList";
 import "./calendar.css";
 
 const WEEKDAYS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
 
 /**
  * Composer le mois, la sélection d'un jour et l'accès aux listes détaillées.
- * data est un résumé avec aperçus limités ; ReminderAgenda demande séparément les pages complètes.
+ * La sélection reste liée au mois et aux filtres courants, sans copie des rappels en état local.
  * Les callbacks transmettent au parent la navigation mensuelle et l'ouverture du bon formulaire.
  */
 export function ReminderCalendar({
@@ -62,7 +63,14 @@ export function ReminderCalendar({
       ? today
       : `${month}-01`;
   const prefix = `reminder-calendar-${useId()}`;
-  const byDate = new Map((data?.days ?? []).map((day) => [day.day, day]));
+  // Une grille peut présenter 62 aperçus. Indexer le carnet et le catalogue
+  // évite de les parcourir pour chacun, puis à chaque changement de sélection.
+  const horseNames = useMemo(
+    () => new Map(horses.map((horse) => [horse.id, horse.name])),
+    [horses],
+  );
+  const typesById = useMemo(() => new Map(types.map((type) => [type.id, type])), [types]);
+  const byDate = useMemo(() => new Map(data?.days.map((day) => [day.day, day])), [data]);
   const undatedTotal = data?.undated_total ?? 0;
   const monthTotal = (data?.days ?? []).reduce((total, day) => total + day.total, 0);
   const selectedTotal = byDate.get(selectedDay)?.total ?? 0;
@@ -71,6 +79,14 @@ export function ReminderCalendar({
   const monthLabel = calendarMonthLabel(month);
 
   function dayList(dueDate: string, undated = false) {
+    const summary = byDate.get(dueDate);
+    const listProps = { horses, types, disabled, fixedHorse, onEdit };
+    // Pour une journée complète, afficher les lignes du mois avec leur révision
+    // d'origine. Une actualisation du calendrier les remplace en même temps que
+    // les compteurs. Le panneau sans date ne reçoit jamais d'aperçu du mois.
+    if (summary && summary.items.length === summary.total) {
+      return <ReminderList records={summary.items} {...listProps} />;
+    }
     return (
       <ReminderAgenda
         key={dueDate || "undated"}
@@ -78,11 +94,7 @@ export function ReminderCalendar({
         typeId={typeId}
         dueDate={dueDate}
         undated={undated}
-        horses={horses}
-        types={types}
-        disabled={disabled}
-        fixedHorse={fixedHorse}
-        onEdit={onEdit}
+        {...listProps}
       />
     );
   }
@@ -171,6 +183,7 @@ export function ReminderCalendar({
               <tr key={index}>
                 {week.map((day, column) => {
                   const summary = day ? byDate.get(day) : undefined;
+                  const label = day ? calendarDayLabel(day) : "";
                   const values = summary?.items ?? [];
                   const count = summary?.total ?? 0;
                   return (
@@ -189,7 +202,7 @@ export function ReminderCalendar({
                             aria-current={day === today ? "date" : undefined}
                             aria-pressed={selectedDay === day}
                             aria-controls={`${prefix}-agenda`}
-                            aria-label={`Voir les rappels du ${calendarDayLabel(day)} : ${count} ${count === 1 ? "rappel" : "rappels"}`}
+                            aria-label={`Voir les rappels du ${label} : ${count} ${count === 1 ? "rappel" : "rappels"}`}
                             disabled={disabled || !data}
                             onClick={() => setSelection(day)}
                           >
@@ -200,13 +213,8 @@ export function ReminderCalendar({
                               )}
                             </span>
                             <span className="reminder-calendar-events" aria-hidden="true">
-                              {values.slice(0, 2).map((reminder) => {
-                                const type = types.find(
-                                  (type) => type.id === reminder.care_type_id,
-                                );
-                                const horse = horses.find(
-                                  (horse) => horse.id === reminder.horse_id,
-                                );
+                              {values.map((reminder) => {
+                                const type = typesById.get(reminder.care_type_id);
                                 return (
                                   <span
                                     key={reminder.id}
@@ -224,7 +232,7 @@ export function ReminderCalendar({
                                     </span>
                                     {!fixedHorse && (
                                       <span className="reminder-calendar-event-horse">
-                                        {horse?.name ?? "Cheval"}
+                                        {horseNames.get(reminder.horse_id) ?? "Cheval"}
                                       </span>
                                     )}
                                   </span>
@@ -238,7 +246,7 @@ export function ReminderCalendar({
                               href={`#${prefix}-dialog`}
                               aria-haspopup="dialog"
                               aria-controls={`${prefix}-dialog`}
-                              aria-label={`+ ${count - 2} ${count === 3 ? "autre" : "autres"} : tous les rappels du ${calendarDayLabel(day)}`}
+                              aria-label={`+ ${count - 2} ${count === 3 ? "autre" : "autres"} : tous les rappels du ${label}`}
                               aria-disabled={disabled || undefined}
                               tabIndex={disabled ? -1 : undefined}
                               onClick={(event) => {
