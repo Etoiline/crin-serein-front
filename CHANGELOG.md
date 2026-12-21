@@ -1,5 +1,6 @@
 # Changelog
 
+- Replace the personal email address in frontend commits and annotated tags with a GitHub noreply address while preserving file contents, messages, and dates.
 - Reuse calendar previews for days with one or two reminders and streamline date formatting and horse lookups.
 - Load horse photos immediately on detail pages and in forms while keeping list images lazy-loaded.
 - Refresh horse revisions after adding care events or reminders, preserve drafts if the horse disappears, and verify general reminder coverage against the current horse list.
