@@ -404,6 +404,40 @@ dans ce dossier, même lorsque le serveur de développement est déjà lancé.
 Pour ajouter une ressource publique, vérifier son contenu puis déclarer son chemin
 dans `.gitignore`, `.dockerignore`, `vite.config.ts` et le test des exclusions.
 
+### Contrôle Gitleaks
+
+À chaque push et pull request, [Gitleaks 8.30.1](https://github.com/gitleaks/gitleaks/releases/tag/v8.30.1)
+analyse les commits accessibles depuis `HEAD`, fusions comprises. Il peut ainsi
+repérer un jeton retiré dans un commit ultérieur. Les modifications locales non
+commitées et les autres branches sans lien avec cette révision restent hors du
+contrôle. Garder les secrets du relais hors des variables `VITE_*` et de `public/`.
+
+Le conteneur analyse uniquement `.git` en lecture seule et sans réseau. Il utilise
+les règles intégrées, sans les fichiers d'exclusion ni les commentaires d'exception
+de la contribution. Une détection, une erreur Git ou une analyse vide ou incomplète
+font échouer le contrôle. La CI ne publie aucun extrait ni rapport de détection.
+
+Pour examiner une alerte, se placer sur la révision concernée dans un clone complet.
+Depuis sa racine, exécuter dans PowerShell avec Docker en mode Linux la commande
+suivante. Docker télécharge l'image au premier lancement si nécessaire.
+
+```powershell
+# Garder la même empreinte que dans .github/workflows/ci.yml.
+$image = 'ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f'
+$gitDir = git rev-parse --absolute-git-dir
+docker run --rm --network=none --read-only `
+  --env GIT_CONFIG_COUNT=1 --env GIT_CONFIG_KEY_0=safe.directory --env GIT_CONFIG_VALUE_0=/repo `
+  --mount "type=bind,source=$gitDir,target=/repo,readonly" `
+  $image git --no-banner --no-color --redact=100 --ignore-gitleaks-allow `
+  --log-opts="--full-history --diff-merges=first-parent HEAD" /repo
+```
+
+Vérifier que le bilan affiche des commits analysés et aucune erreur Git.
+Pour trouver le fichier et le commit concernés, ajouter `--verbose` après
+`$image git`. Conserver cette sortie en local, car elle peut contenir des
+métadonnées privées. Si un secret est réel, [le révoquer ou le renouveler](https://docs.github.com/en/code-security/tutorials/remediate-leaked-secrets/remediating-a-leaked-secret)
+puis traiter les commits concernés avant publication.
+
 ## Administration des comptes
 
 La [partie administration](../crin-serein-doc/administration.md) est validée le 16 octobre 2026
@@ -475,9 +509,11 @@ et lecture du fichier ; les échanges JSON conservent leurs 10 secondes. Le web
 distingue un export occupé, une préparation trop lente et un volume trop important,
 sans afficher de message brut du serveur ni rejouer la demande automatiquement.
 
-Le [workflow frontend](.github/workflows/ci.yml) exécute `pnpm validate` sur chaque push
-et pull request. Il lit la contrainte Node.js et pnpm `12.15.0` depuis `package.json`,
-restaure le cache du verrou puis installe avec `pnpm install --frozen-lockfile`.
+Le [workflow frontend](.github/workflows/ci.yml) lance deux contrôles indépendants
+à chaque push et pull request. [Gitleaks](#contrôle-gitleaks) recherche les secrets
+dans l'historique Git. Le second contrôle lit la contrainte Node.js et la version
+de pnpm `12.15.0` depuis `package.json`, restaure le cache du verrou puis exécute
+`pnpm install --frozen-lockfile` et `pnpm validate`.
 Les tests simulent l'API et ne nécessitent aucun secret ni backend en fonctionnement.
 Le scénario d'ajout puis de déplacement d'un rappel dans le calendrier couvre les
 réponses immédiates et différées. Après l'enregistrement, il attend le retrait du

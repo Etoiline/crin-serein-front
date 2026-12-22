@@ -1,8 +1,6 @@
-# Vérifier le socle web à chaque push et pull request, sans publication ni déploiement.
-#
-# L'installation utilise la version de pnpm du manifeste et refuse un verrou
-# désynchronisé. validate regroupe qualité, tests et compilation ; le workflow n'a
-# besoin que de lire les sources et annule les runs dépassés d'une même référence.
+# Vérifier le frontend à chaque push et pull request, sans publication ni déploiement.
+# Gitleaks analyse l'historique indépendamment des contrôles de qualité, des tests
+# et de la compilation. Une installation pnpm en échec ne masque donc pas une alerte.
 name: Vérifications frontend
 
 on:
@@ -22,6 +20,69 @@ defaults:
     shell: bash
 
 jobs:
+  gitleaks:
+    name: Gitleaks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Récupérer l'historique complet
+        # Un jeton de registre ou un fichier .env peut avoir été ajouté puis
+        # retiré avant la dernière révision. Réserver la copie complète à ce
+        # contrôle et laisser pnpm travailler sur la seule révision à tester.
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # Version 7.0.1 figée.
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Rechercher les secrets dans les commits et les fusions
+        env:
+          # Image officielle Gitleaks v8.30.1. Vérifier la nouvelle empreinte sur
+          # https://github.com/gitleaks/gitleaks/pkgs/container/gitleaks à chaque mise à jour.
+          GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+        run: |
+          # Refuser une copie dont Git a tronqué l'historique, même si HEAD est lisible.
+          if [[ "$(git rev-parse --is-shallow-repository)" != false ]]; then
+            echo "::error::Gitleaks nécessite un historique Git complet."
+            exit 1
+          fi
+
+          # Docker récupère l'image si nécessaire. Pendant l'analyse, le conteneur
+          # fonctionne sans réseau et lit uniquement les données Git, en lecture seule.
+          # Le propriétaire du dossier peut différer entre l'hôte et le conteneur.
+          # Seul /repo est déclaré sûr, pour ce processus Git uniquement.
+          # Monter .git seul laisse les fichiers .gitleaks.toml et .gitleaksignore
+          # de la contribution hors du conteneur. Les commentaires d'exclusion
+          # sont désactivés pour conserver les règles officielles sur tout le code.
+          #
+          # HEAD inclut les parents de la fusion proposée par GitHub. Comparer les
+          # fusions à leur premier parent couvre aussi la résolution des conflits.
+          # Le code 10 distingue une détection d'un échec technique. Conserver la
+          # sortie en mémoire pour ne publier ni extrait, ni identité, ni rapport.
+          status=0
+          summary=$(docker run --rm --network=none --read-only \
+            --user "$(id -u):$(id -g)" \
+            --env GIT_CONFIG_COUNT=1 --env GIT_CONFIG_KEY_0=safe.directory \
+            --env GIT_CONFIG_VALUE_0=/repo \
+            --mount "type=bind,source=$GITHUB_WORKSPACE/.git,target=/repo,readonly" \
+            "$GITLEAKS_IMAGE" git --no-banner --no-color --redact=100 \
+            --ignore-gitleaks-allow --exit-code=10 \
+            --log-opts="--full-history --diff-merges=first-parent HEAD" /repo 2>&1) || status=$?
+
+          if (( status == 10 )); then
+            echo "::error::Secret potentiel détecté. Reproduire le contrôle localement selon le README."
+            exit 1
+          fi
+
+          # Gitleaks 8.30.1 peut renvoyer le code zéro après une erreur Git.
+          # Exiger au moins un commit analysé et aucune erreur dans le bilan.
+          # Vérifier ce format à chaque mise à jour de l'image.
+          if (( status != 0 )) || [[ "$summary" == *" ERR "* ]] || \
+             [[ ! "$summary" =~ ([1-9][0-9]*)" commits scanned." ]]; then
+            echo "::error::Analyse Gitleaks incomplète. Vérifier Docker et l'accès à l'historique Git."
+            exit 1
+          fi
+          echo "Aucune alerte Gitleaks. Nombre de commits analysés = ${BASH_REMATCH[1]}."
+
   validate:
     name: ESLint, Prettier, Vitest et build
     runs-on: ubuntu-24.04
