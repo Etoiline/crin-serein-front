@@ -1,0 +1,72 @@
+# Ce formulaire recueille les bugs fonctionnels publics du site web.
+# Le signalement privé suit SECURITY.md et utilise VULNERABILITY_REPORT.yml.
+# Garder l’avertissement avant le premier champ pour éviter la copie de données
+# sensibles dès la description du problème.
+name: Signaler un bug du web
+description: Décrire un problème reproductible dans l’interface ou la navigation.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Cette issue sera publique.** Si vous soupçonnez une faille, quittez ce formulaire
+        et suivez `SECURITY.md` à la racine du dépôt pour la signaler en privé.
+
+        Cherchez une issue similaire avant de continuer. Utilisez des exemples fictifs.
+        Ne joignez aucun lien de connexion, cookie, fichier HAR, journal brut ni capture
+        contenant un nom, une adresse ou une photo personnelle.
+
+  # Une personne qui utilise le site déployé peut ignorer la version exacte
+  # et le mode de mise en ligne. Ces précisions restent facultatives.
+  - type: input
+    id: version
+    attributes:
+      label: Version du web ou commit
+      description: Si vous avez un clone local, indiquez la version de package.json ou le résultat de `git rev-parse --short HEAD`.
+
+  - type: dropdown
+    id: environment
+    attributes:
+      label: Mode d’accès au site
+      options:
+        - Développement local avec Vite
+        - Prévisualisation du build avec Vite
+        - Site servi par Caddy
+        - Démonstration
+        - Autre ou inconnu
+
+  - type: input
+    id: browser
+    attributes:
+      label: Navigateur et appareil
+      description: Précisez la version, le type d’écran et, si utile, le mode de navigation ou la technologie d’assistance.
+      placeholder: Firefox sur Android, écran étroit en mode portrait
+
+  # Ces trois champs suffisent à construire un test de régression. Laisser
+  # les sorties en texte libre évite de solliciter une trace technique complète.
+  - type: textarea
+    id: steps
+    attributes:
+      label: Étapes pour reproduire le problème
+      description: Partez d’un écran précis puis indiquez les actions et leur ordre.
+      placeholder: |
+        1. Ouvrir le calendrier des rappels avec un carnet fictif.
+        2. Afficher le mois suivant.
+        3. Modifier un rappel et enregistrer.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Résultat attendu
+      description: Quel écran, message ou changement attendiez-vous après la dernière action ?
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Résultat obtenu
+      description: Décrivez ce qui apparaît à l’écran et indiquez si le problème est intermittent.
+    validations:
+      required: true

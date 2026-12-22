@@ -4,10 +4,16 @@ Ce fichier décrit les règles de documentation et de validation du dépôt `cri
 
 ## Contexte
 
-Le web utilise React avec TypeScript et TanStack Query. Les décisions retenues sont
-documentées dans `../crin-serein-doc/architecture.md` et `../crin-serein-doc/web-mobile.md`,
-également disponibles dans le dépôt documentaire associé. Consulter ces documents
-et distinguer les choix déjà actés des points encore ouverts.
+Consulter le [README](README.md), le [guide de contribution](CONTRIBUTING.md)
+et le [guide de développement](docs/developpement.md) pour installer et tester
+le web depuis ce seul dépôt. Vérifier les comportements attendus dans les
+[parcours utilisateur](docs/parcours.md) et les tests du domaine concerné.
+
+Le web utilise React, TypeScript et TanStack Query. Centraliser les échanges
+HTTP dans le [client API](src/lib/api/client.ts) et préserver la séparation
+des données entre sessions. Traiter les failles selon [SECURITY.md](SECURITY.md).
+En cas d’écart entre le code et la documentation, signaler le point à
+clarifier avant de le présenter comme une décision du projet.
 
 ## Documentation du code
 

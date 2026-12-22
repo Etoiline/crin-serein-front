@@ -6,7 +6,7 @@ son dernier passage, consulter son coût et planifier le suivant.
 
 **Version de l'application** `0.5.1` · React · TypeScript · Vite · [Historique](CHANGELOG.md)
 
-[Démarrage rapide](#démarrage-rapide) · [Connexion à l’API](#connexion-à-lapi) · [Fonctionnalités](#fonctionnalités) · [Architecture](#architecture) · [Tests](#tests)
+[Démarrage rapide](#démarrage-rapide) · [Connexion à l’API](#connexion-à-lapi) · [Fonctionnalités](#fonctionnalités) · [Architecture](#architecture) · [Tests](#tests) · [Contribuer](CONTRIBUTING.md)
 
 Pour [signaler une vulnérabilité en privé](SECURITY.md), gardez les détails hors des issues et des pull requests.
 

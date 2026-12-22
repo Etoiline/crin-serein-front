@@ -57,6 +57,12 @@ const hostFiles = [
   // Aucun de ces fichiers ne doit entrer dans le build ou le site servi par Caddy.
   ".github/VULNERABILITY_REPORT.yml",
   "SECURITY.md",
+  // Les formulaires publics et les consignes restent accessibles dans un clone.
+  // Le contexte envoyé au constructeur du site doit les exclure dès le départ.
+  ".github/ISSUE_TEMPLATE/bug_report.yml",
+  ".github/pull_request_template.md",
+  "CONTRIBUTING.md",
+  "AGENTS.md",
   "README.md",
 ];
 const buildFiles = [
