@@ -102,10 +102,12 @@ pnpm preview
 
 Le build produit `dist/`. La prévisualisation locale utilise <http://127.0.0.1:4174>.
 Les [tests des exclusions](../tests/file-exclusions.test.ts) vérifient Git et
-le refus d'une sauvegarde dans `public/` avec des données fictives. Pour contrôler
-aussi le contexte Docker, définir `CRIN_TEST_DOCKERIGNORE=1` et exécuter
-`pnpm exec vitest run tests/file-exclusions.test.ts`. Cette vérification utilise
-une image vide et un répertoire temporaire, sans démarrer de service.
+le refus d'une sauvegarde dans `public/` avec des données fictives. La CI active
+aussi le test du contexte Docker. Il vérifie que les configurations GitHub restent
+dans Git et hors du contexte Docker. Il utilise une image vide et un répertoire
+temporaire, sans réseau ni service. Pour le reproduire sur l’hôte, définir
+`CRIN_TEST_DOCKERIGNORE=1` puis lancer `pnpm exec vitest run tests/file-exclusions.test.ts`.
+Sans cette variable, seuls les tests Git et Vite de ce fichier s’exécutent.
 
 Le compilateur TypeScript natif est fourni par `@typescript/native`.
 L’alias `typescript` fournit en parallèle l’API JavaScript de TypeScript 6 à ESLint.
@@ -114,9 +116,13 @@ et régénérer [le verrou](../pnpm-lock.yaml) avec la version déclarée de pnp
 
 ## Intégration continue
 
-Le [workflow frontend](../.github/workflows/ci.yml) lance deux contrôles indépendants
-à chaque push et pull request. [Gitleaks](#contrôle-gitleaks) recherche les secrets
-dans l'historique Git. Le second contrôle lit la contrainte Node.js et la version
+Le [workflow frontend](../.github/workflows/ci.yml) lance trois contrôles indépendants
+à chaque push et pull request. Il les rejoue le mardi à 03 h 37 UTC sur la branche
+par défaut pour détecter les avis publiés depuis le dernier commit.
+[Gitleaks](#contrôle-gitleaks) recherche les secrets dans l’historique.
+[pnpm audit](#audit-des-dépendances) examine les versions verrouillées.
+
+Le contrôle de qualité lit la contrainte Node.js et la version
 de pnpm `12.15.0` depuis `package.json`, restaure le cache du verrou puis exécute
 `pnpm install --frozen-lockfile` et `pnpm validate`.
 Les tests simulent l'API et ne nécessitent aucun secret ni backend en fonctionnement.
@@ -130,6 +136,52 @@ Pour vérifier un changement visuel, compléter les tests par un passage dans le
 navigateur sur ordinateur et petit écran. Utiliser des données fictives dans une
 base isolée. Les captures des guides vont dans `docs/images/`. Écarter les
 coordonnées, identifiants, cookies et liens temporaires avant de les partager.
+
+## Audit des dépendances
+
+Le contrôle **Audit des dépendances web** utilise la version de pnpm du manifeste pour lire
+`pnpm-lock.yaml` sans installer les dépendances du projet. Pour reproduire
+l’analyse, lancer [`pnpm audit --audit-level=info`](https://pnpm.io/cli/audit)
+depuis la racine du dépôt. Le registre est interrogé pour les dépendances directes
+et indirectes, y compris les outils de développement.
+
+Toute alerte bloque le contrôle, même sans correctif publié. Un verrou absent
+ou vide et une erreur du registre le font aussi échouer. Examiner l’avis,
+mettre à jour les versions dès qu’un correctif est disponible puis relancer
+l’audit et `pnpm validate`. La CI ne réécrit jamais le verrou.
+
+## Mises à jour et protection des branches
+
+[Dependabot](../.github/dependabot.yml) propose le lundi les mises à jour des
+dépendances gérées par pnpm via l’écosystème `npm` et celles des actions GitHub.
+Les PR de version ciblent `dev`. Examiner en particulier les versions majeures,
+les modifications du verrou et les SHA des actions. Les commandes écrites dans
+les étapes `run` et l’image Gitleaks restent à vérifier séparément.
+
+Conserver le fichier sur la branche par défaut `main` et créer aussi `dev`.
+Activer les alertes et les mises à jour de sécurité Dependabot dans les réglages
+GitHub. Les [correctifs de sécurité](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference#target-branch)
+ciblent la branche par défaut. Reporter dans `dev` les corrections intégrées à `main`
+avant la prochaine promotion.
+
+Le [modèle de protection](../.github/rulesets/branches.json) est un fichier JSON
+à [importer dans GitHub](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/managing-rulesets-for-a-repository#importing-a-ruleset).
+Sa présence dans Git ne modifie aucun réglage distant.
+
+1. Créer les branches `main`, `dev` et `demo` puis vérifier les noms des trois
+   contrôles après la première exécution de la CI.
+2. Dans **Settings**, ouvrir **Rulesets**, puis **New ruleset → Import a ruleset**.
+   Charger le fichier de ce dépôt, vérifier les branches et les contrôles requis,
+   choisir **Active** et enregistrer avec **Create**.
+3. Vérifier sur une PR que GitHub attend les résultats avant la fusion. Lors du
+   renommage d’un job, mettre à jour le modèle et la règle déjà enregistrée.
+
+La règle interdit la suppression et les envois forcés sur les trois branches.
+Elle exige une PR à jour avec sa cible, les discussions résolues et tous les
+contrôles du workflow. Chaque `context` reprend le nom affiché du job et
+`integration_id` le rattache à GitHub Actions. La liste des dérogations est vide.
+Le seuil de zéro approbation permet à une personne seule de fusionner sa PR une
+fois les contrôles réussis.
 
 ## Démonstration Railway
 

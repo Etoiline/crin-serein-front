@@ -41,7 +41,16 @@ const privateFiles = [
   "public/backup.sql",
   "public/horses/extra.svg",
 ];
-const hostFiles = [".env.example", ".github/workflows/ci.yml", "README.md"];
+// Git doit conserver les règles nécessaires à la revue des contributions.
+// Vérifier leur absence dès l'envoi du contexte à Docker. Les COPY ciblés du
+// Dockerfile pourraient masquer une fuite en laissant ces fichiers hors de l'image.
+const hostFiles = [
+  ".env.example",
+  ".github/dependabot.yml",
+  ".github/rulesets/branches.json",
+  ".github/workflows/ci.yml",
+  "README.md",
+];
 const buildFiles = [
   "package.json",
   "pnpm-lock.yaml",

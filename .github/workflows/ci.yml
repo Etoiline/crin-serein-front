@@ -1,24 +1,31 @@
-# Vérifier le frontend à chaque push et pull request, sans publication ni déploiement.
-# Gitleaks analyse l'historique indépendamment des contrôles de qualité, des tests
-# et de la compilation. Une installation pnpm en échec ne masque donc pas une alerte.
+# Vérifier le frontend sans publication ni déploiement. Chaque job rend son propre
+# verdict. Une erreur de compilation laisse visibles les alertes sur les secrets
+# de l'historique et sur les dépendances du verrou.
 name: Vérifications frontend
 
 on:
   push:
   pull_request:
+  # Rejouer les contrôles sur la branche par défaut même sans nouveau commit.
+  # Un avis de sécurité peut apparaître après la dernière validation du verrou.
+  schedule:
+    - cron: "37 3 * * 2" # Mardi à 03 h 37 UTC.
 
 # Le jeton sert uniquement à récupérer les sources, y compris pour les PR de forks.
 permissions:
   contents: read
 
 concurrency:
-  group: frontend-${{ github.workflow }}-${{ github.ref }}
+  # Le passage hebdomadaire ne doit pas annuler un contrôle de push en cours.
+  group: frontend-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 defaults:
   run:
     shell: bash
 
+# Les actions restent fixées à un commit complet. Le commentaire de version
+# facilite la revue du SHA proposé par Dependabot à chaque mise à jour.
 jobs:
   gitleaks:
     name: Gitleaks
@@ -29,7 +36,7 @@ jobs:
         # Un jeton de registre ou un fichier .env peut avoir été ajouté puis
         # retiré avant la dernière révision. Réserver la copie complète à ce
         # contrôle et laisser pnpm travailler sur la seule révision à tester.
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # Version 7.0.1 figée.
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -83,25 +90,57 @@ jobs:
           fi
           echo "Aucune alerte Gitleaks. Nombre de commits analysés = ${BASH_REMATCH[1]}."
 
+  audit:
+    name: Audit des dépendances web
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Récupérer le manifeste et le verrou
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Installer Node.js dans la contrainte du projet
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+
+      - name: Préparer la version de pnpm qui sait lire ce verrou
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          # L'audit interroge le registre à partir de pnpm-lock.yaml. Il peut
+          # donc démarrer sans installer les paquets ni lancer leurs scripts.
+          run_install: false
+          cache: false
+
+      - name: Refuser toute alerte sur les dépendances du projet
+        # Inclure les outils de développement et les dépendances transitives.
+        # Le seuil minimal couvre aussi les avis informatifs. Une indisponibilité
+        # du registre reste une erreur et le verrou ne doit jamais être réécrit.
+        run: |
+          test -s pnpm-lock.yaml
+          pnpm audit --audit-level=info
+
   validate:
     name: ESLint, Prettier, Vitest et build
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - name: Récupérer les sources
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # Version 7.0.1 figée.
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Installer Node.js dans la contrainte du projet
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # Version 7.0.0 figée.
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version-file: package.json
           # Le cache pnpm est géré par l'action suivante ; ne pas activer celui de npm.
           package-manager-cache: false
 
       - name: Installer pnpm déclaré dans package.json
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # Version 6.1.0 figée.
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
         with:
           # Lire pnpm 12.15.0 depuis packageManager, sans installer encore les dépendances.
           run_install: false
@@ -113,5 +152,9 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Vérifier le frontend
-        # Les tests simulent l'API et ne nécessitent aucun backend ni secret PostgreSQL.
+        # Vitest simule l'API. Seul le test de .dockerignore utilise le moteur
+        # Docker du runner pour exporter un contexte fictif depuis une image vide.
+        # Limiter ce réglage à cette étape garde les tests locaux sans Docker possibles.
+        env:
+          CRIN_TEST_DOCKERIGNORE: "1"
         run: pnpm validate

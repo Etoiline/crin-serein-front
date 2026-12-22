@@ -95,14 +95,19 @@ explique les filtres, les rappels hérités et la récupération d’une saisie 
 # Les tests simulent les réponses de l’API. Aucun compte de test n’est requis.
 pnpm test:run
 
-# Pour effectuer tous les contrôles de la CI web, tests compris.
+# Vérifier la qualité, les tests et la compilation du frontend.
 pnpm validate
+
+# Rechercher les avis de sécurité, outils de développement compris.
+pnpm audit --audit-level=info
 
 # Après un build réussi, vérifier le rendu de dist/ sur le port 4174.
 pnpm preview
 ```
 
 `pnpm validate` enchaîne ESLint, Prettier, Vitest, le typage TypeScript et le build Vite.
-La [CI](.github/workflows/ci.yml) lance aussi [Gitleaks](docs/developpement.md#contrôle-gitleaks).
-Le [guide de développement](docs/developpement.md) détaille les commandes ciblées,
-le test Docker facultatif et la [démonstration Railway](docs/developpement.md#démonstration-railway).
+La [CI](.github/workflows/ci.yml) active le test de `.dockerignore`, lance
+[Gitleaks](docs/developpement.md#contrôle-gitleaks) et refuse toute alerte de
+[pnpm audit](docs/developpement.md#audit-des-dépendances).
+Le guide décrit [Dependabot et l’activation des règles de branche](docs/developpement.md#mises-à-jour-et-protection-des-branches)
+ainsi que la [démonstration Railway](docs/developpement.md#démonstration-railway).
