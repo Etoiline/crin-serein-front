@@ -1,14 +1,69 @@
-# Garder les secrets, les builds locaux et les outils hors du contexte d'image.
-#
-# Les exclusions s'appliquent avant l'envoi du contexte au moteur Docker. Le build
-# récupère ses dépendances depuis le verrou et produit dist dans l'image ; un résultat
-# local ou une configuration privée ne doit pas masquer ce processus reproductible.
-.git
-node_modules
-dist
-coverage
-.env
-.env.*
-.secrets
-.tmp
-*.log
+# Construire le frontend à partir d'une liste fermée de fichiers.
+# Docker filtre le contexte avant les instructions COPY. Exclure tout par
+# défaut écarte aussi les fichiers déjà suivis par Git, les clés, les exports
+# SQL, les jetons de registre et les configurations locales, quel que soit
+# leur emplacement. Le modèle .env.example reste disponible dans Git.
+**
+
+# pnpm utilise le manifeste et les deux fichiers YAML pour une installation
+# reproductible. Les identifiants de registre de la machine restent sur l'hôte.
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+
+# La commande pnpm build vérifie les deux projets TypeScript puis lance Vite.
+# Inclure les sources et tests vérifiés par tsc, sans les caches ni dist/.
+!tsconfig.json
+!tsconfig.app.json
+!tsconfig.node.json
+!vite.config.ts
+!index.html
+!src/**/*.ts
+!src/**/*.tsx
+!src/**/*.css
+
+# Tout fichier copié depuis public/ pourrait être distribué par Caddy.
+# Autoriser chaque ressource par son chemin exact, plutôt que tous les SVG.
+!public/favicon.svg
+!public/horses/gelding.svg
+!public/horses/mare.svg
+!public/horses/stallion.svg
+!public/horses/unknown.svg
+
+# Le relais lit API_PROXY_SECRET à l'exécution. Seule sa configuration
+# générique est utile à l'étape finale de l'image.
+!Caddyfile
+
+# La dernière règle applicable l'emporte. Ces refus doivent suivre les
+# exceptions de src/ pour exclure même du TypeScript dans un dossier privé.
+# Le suffixe /** couvre ses descendants à toute profondeur.
+**/.*
+**/.*/**
+**/node_modules/**
+**/dist/**
+**/build/**
+**/coverage/**
+**/secrets/**
+**/backup/**
+**/backups/**
+**/dump/**
+**/dumps/**
+**/pgdata/**
+
+# Une configuration ou une sauvegarde renommée peut aussi se terminer par
+# .ts, .tsx ou .css. Écarter notamment config.local.ts et private.pem.ts.
+**/*.env.*
+**/*.secret.*
+**/*.secrets.*
+**/secret.*
+**/secrets.*
+**/credentials.*
+**/*.local.*
+**/*.private.*
+**/*.key.*
+**/*.pem.*
+**/*.sql.*
+**/*.dump.*
+**/*.pgdump.*
+**/*.backup.*
+**/*.bak.*

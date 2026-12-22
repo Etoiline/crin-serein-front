@@ -382,6 +382,28 @@ Les variables `VITE_*` sont publiques et intégrées au JavaScript envoyé au na
 ne jamais y placer de secret. Le relais Vite est un outil de développement ; le routage
 HTTPS de production reste à configurer avec l'hébergement.
 
+## Fichiers privés et ressources publiques
+
+Garder les variables de développement dans `.env` et les secrets du relais hors
+des sources. Le modèle `.env.example` à la racine reste versionné. Le fichier
+`.gitignore` écarte notamment les exports Railway, les jetons de registre dans
+`.npmrc`, les clés, les certificats et les sauvegardes SQL, même dans un sous-dossier.
+Avant publication, `git ls-files --cached --ignored --exclude-per-directory=.gitignore`
+permet de repérer les fichiers déjà suivis malgré ces règles.
+
+Le fichier `.dockerignore` exclut tout par défaut. Le Dockerfile copie séparément
+les dépendances, les sources et les ressources utiles à Vite. Caddy reçoit la
+configuration du relais et le contenu de `dist/`. Le secret `API_PROXY_SECRET`
+est fourni au démarrage du conteneur.
+
+Vite sert directement `public/` en développement et en copie le contenu dans
+`dist/` lors du build local, indépendamment de Git et Docker. Au démarrage, la
+configuration vérifie la présence du favicon et des quatre portraits SVG. Elle
+refuse les liens et les fichiers inattendus. Ne jamais déposer de données privées
+dans ce dossier, même lorsque le serveur de développement est déjà lancé.
+Pour ajouter une ressource publique, vérifier son contenu puis déclarer son chemin
+dans `.gitignore`, `.dockerignore`, `vite.config.ts` et le test des exclusions.
+
 ## Administration des comptes
 
 La [partie administration](../crin-serein-doc/administration.md) est validée le 16 octobre 2026
@@ -421,6 +443,12 @@ pnpm preview
 ```
 
 Le build produit `dist/`. La prévisualisation locale utilise <http://127.0.0.1:4174>.
+Les [tests des exclusions](tests/file-exclusions.test.ts) vérifient Git et
+le refus d'une sauvegarde dans `public/` avec des données fictives. Pour contrôler
+aussi le contexte Docker, définir `CRIN_TEST_DOCKERIGNORE=1` et exécuter
+`pnpm exec vitest run tests/file-exclusions.test.ts`. Cette vérification utilise
+une image vide et un répertoire temporaire, sans démarrer de service.
+
 Les fichiers du socle sont commentés en français. Pour le manifeste JSON strict,
 `description` et `_comment` expliquent son rôle sans introduire de syntaxe invalide.
 Le verrou est généré par pnpm, avec son explication française après le premier marqueur YAML.

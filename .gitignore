@@ -1,21 +1,136 @@
-# Dépendances, caches et fichiers générés localement.
-#
-# Les résultats de compilation et caches sont reconstruits à partir des sources et du
-# verrou. L'exception .env.example conserve le contrat public de configuration ; cette
-# liste ne retire pas rétroactivement un fichier déjà suivi par Git.
+# Garder les données locales et les secrets hors du dépôt frontend.
+# Les motifs sans chemin s'appliquent aussi aux sous-dossiers. Une nouvelle
+# exclusion ne retire pas un fichier déjà suivi ni ses versions antérieures.
+
+# pnpm réinstalle les dépendances depuis le verrou. Les caches de TypeScript,
+# de Vite et des tests varient suivant la machine et se reconstruisent localement.
 node_modules/
 .pnpm-store/
 dist/
 build/
 coverage/
 *.tsbuildinfo
+.vite/
 .cache/
 .tmp/
-# La configuration réelle reste locale ; seul l'exemple public est versionné.
-.env
-.env.*
-!.env.example
 *.log
+
+# Les exports Railway (web.env, api.env) peuvent contenir le secret du relais
+# Caddy. Les suffixes couvrent aussi .env.local et les copies comme web.env.old.
+# Seul le modèle à la racine documente les réglages partageables du frontend.
+*.env
+*.env.*
+!/.env.example
+.envrc
+.envrc.*
+.secrets/
+secrets/
+secret.*
+secrets.*
+*.secret
+*.secrets
+*.secret.*
+*.secrets.*
+*.private
+*.private.*
+*.local
+*.local.*
+api_proxy_secret
+trusted_proxy_secret
+postgres_password
+postgres_*_password
+smtp_password
+
+# Les configurations des registres peuvent contenir un jeton d'installation.
+# Garder les réglages communs sans identifiants dans pnpm-workspace.yaml.
+.npmrc
+.npmrc.*
+.pnpmrc
+.yarnrc
+.yarnrc.yml
+.netrc
+_netrc
+.git-credentials
+.aws/
+.kube/
+**/.docker/config.json
+credentials
+credentials.*
+*-credentials.json
+*_credentials.json
+service-account*.json
+service_account*.json
+client_secret*.json
+
+# Protéger les clés SSH sans extension, les certificats locaux, les trousseaux
+# et les copies de clés TLS déplacées hors de leur dossier habituel.
+.ssh/
+id_rsa
+id_dsa
+id_ecdsa
+id_ecdsa_sk
+id_ed25519
+id_ed25519_sk
+*.key
+*.key.*
+*.pem
+*.pem.*
+*.crt
+*.cer
+*.der
+*.p12
+*.pfx
+*.ppk
+*.jks
+*.keystore
+*.kdbx
+
+# Le navigateur n'a besoin d'aucune base locale. Les sauvegardes peuvent
+# contenir un carnet complet, y compris sous forme compressée (.sql.gz,
+# .dump.zst, .backup.zip) ou dans les journaux de transaction SQLite.
+backup/
+backups/
+dump/
+dumps/
+pgdata/
+*.sql
+*.sql.*
+*.dump
+*.dump.*
+*.pgdump
+*.pgdump.*
+*.backup
+*.backup.*
+*.bak
+*.bak.*
+pg_dump*.tar*
+backup*.tar*
+.pgpass
+.pgpass.*
+pgpass.conf
+.pg_service.conf
+pg_service.conf
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Vite peut diffuser tel quel un fichier déposé dans public/. Limiter ce
+# dossier aux ressources prévues, même si un export porte une extension banale.
+# Git doit pouvoir descendre dans horses/ pour y appliquer les exceptions.
+# Synchroniser ces chemins avec .dockerignore et la vérification de Vite.
+/public/**
+!/public/favicon.svg
+!/public/horses/
+!/public/horses/gelding.svg
+!/public/horses/mare.svg
+!/public/horses/stallion.svg
+!/public/horses/unknown.svg
+
 # Fichiers propres à la machine et aux éditeurs.
 .idea/
 .DS_Store

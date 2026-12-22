@@ -9,11 +9,49 @@
  * jsdom et les fixtures communes. Les réglages de proxy vivent dans le processus Vite ; la
  * cible réseau interne n'a pas vocation à être recopiée dans le code livré au navigateur.
  */
+import { lstatSync, readdirSync } from "node:fs";
+import { join, resolve } from "node:path";
 import react from "@vitejs/plugin-react";
 import { loadEnv } from "vite";
 import { defineConfig } from "vitest/config";
 
+/**
+ * Vite sert public/ directement et le copie dans dist/ sans consulter les règles
+ * Git ou Docker. Contrôler ce dossier avant de lancer Vite protège aussi un build
+ * local effectué avec une sauvegarde non suivie ou une clé déposée par erreur.
+ *
+ * Les cinq chemins correspondent au favicon et aux portraits de remplacement
+ * de HorsePhoto. Un lien pourrait désigner un fichier extérieur malgré son nom
+ * autorisé. Vérifier le type des entrées sans ouvrir leur contenu.
+ */
+function verifyPublicAssets() {
+  const root = resolve("public");
+  const portraits = join(root, "horses");
+  const expected = new Set([
+    join(root, "favicon.svg"),
+    join(portraits, "gelding.svg"),
+    join(portraits, "mare.svg"),
+    join(portraits, "stallion.svg"),
+    join(portraits, "unknown.svg"),
+  ]);
+
+  if (!lstatSync(root).isDirectory()) throw new Error("public/ doit être un dossier sans lien.");
+  for (const entry of readdirSync(root, { recursive: true, withFileTypes: true })) {
+    const path = join(entry.parentPath, entry.name);
+    if (entry.isDirectory() && path === portraits) continue;
+    if (!entry.isFile() || !expected.delete(path)) {
+      // Éviter de recopier le nom d'un fichier potentiellement privé dans les journaux CI.
+      throw new Error(
+        "Fichier, dossier ou lien non autorisé dans public/. Vérifier les ressources.",
+      );
+    }
+  }
+  // Détecter aussi une exclusion Docker trop large avant de livrer des images manquantes.
+  if (expected.size > 0) throw new Error("Une ressource SVG attendue manque dans public/.");
+}
+
 export default defineConfig(({ mode }) => {
+  verifyPublicAssets();
   // Le préfixe API_ charge seulement les réglages du relais côté serveur Vite.
   // API_PROXY_TARGET ne doit pas devenir un secret ou une URL envoyée au navigateur ;
   // seules les variables préfixées VITE_ sont destinées au code applicatif compilé.

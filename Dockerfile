@@ -9,7 +9,12 @@ WORKDIR /app
 RUN npm install --global pnpm@12.15.0
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
-COPY . .
+# Limiter la compilation aux entrées de TypeScript et de Vite. Même si les
+# exclusions du contexte évoluent, ne pas copier la configuration locale du
+# relais dans cette étape. Les ressources de public/ sont filtrées par chemin.
+COPY tsconfig.json tsconfig.app.json tsconfig.node.json vite.config.ts index.html ./
+COPY src ./src
+COPY public ./public
 ARG VITE_API_BASE_URL=/api
 ARG VITE_DEMO_MODE=false
 ENV VITE_API_BASE_URL=$VITE_API_BASE_URL VITE_DEMO_MODE=$VITE_DEMO_MODE

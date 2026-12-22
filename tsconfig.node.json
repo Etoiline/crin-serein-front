@@ -1,4 +1,4 @@
-// Isoler les types Node nécessaires à la configuration Vite et Vitest.
+// Isoler les types Node nécessaires à la configuration Vite et aux tests d'outillage.
 // Cette compilation concerne le processus de configuration, pas le bundle navigateur.
 // Les types Node permettent l'accès à process et aux outils Vite ; aucun type DOM n'est
 // ajouté par ce projet d'outillage.
@@ -20,6 +20,7 @@
     "noUnusedParameters": true,
     "skipLibCheck": true
   },
-  // Les composants React et leurs tests sont vérifiés par tsconfig.app.json.
-  "include": ["vite.config.ts"]
+  // Les tests de Git et Docker utilisent le système de fichiers du poste.
+  // Garder leurs types Node hors des composants React vérifiés par tsconfig.app.json.
+  "include": ["vite.config.ts", "tests/**/*.ts"]
 }

@@ -1,5 +1,6 @@
 # Changelog
 
+- Exclude sensitive files from Git and Docker builds and make Vite reject unexpected files or links in the public directory.
 - Replace the personal email address in frontend commits and annotated tags with a GitHub noreply address while preserving file contents, messages, and dates.
 - Reuse calendar previews for days with one or two reminders and streamline date formatting and horse lookups.
 - Load horse photos immediately on detail pages and in forms while keeping list images lazy-loaded.
