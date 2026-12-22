@@ -16,7 +16,7 @@ son dernier passage, consulter son coût et planifier le suivant.
 ## Démarrage rapide
 
 Utiliser Node.js **26.12.1** et pnpm **12.15.0**. Les versions sont déclarées dans
-[package.json](package.json). L’installation, le build et les [tests](#tests)
+[package.json](package.json). L’installation, le build et les [tests Vitest](#tests)
 fonctionnent avec ce seul dépôt. Pour afficher l’application, il faut aussi
 [une API Crin Serein](#connexion-à-lapi). Avec les ports par défaut, le web ne
 demande aucun fichier `.env`.
@@ -92,7 +92,7 @@ explique les filtres, les rappels hérités et la récupération d’une saisie 
 ## Tests
 
 ```powershell
-# Les tests simulent les réponses de l’API. Aucun compte de test n’est requis.
+# Vitest simule les réponses de l’API. Aucun compte de test n’est requis.
 pnpm test:run
 
 # Vérifier la qualité, les tests et la compilation du frontend.
@@ -115,3 +115,12 @@ La [CI](.github/workflows/ci.yml) active le test de `.dockerignore`, lance
 [pnpm audit](docs/developpement.md#audit-des-dépendances).
 Le guide décrit [Dependabot et l’activation des règles de branche](docs/developpement.md#mises-à-jour-et-protection-des-branches)
 ainsi que la [démonstration Railway](docs/developpement.md#démonstration-railway).
+
+Pour tester le site compilé avec **Chromium, Caddy et la vraie API**, lancer
+le [parcours Playwright](docs/developpement.md#tests-de-bout-en-bout) depuis ce dépôt
+avec Python 3.13, Git, Docker Compose et un clone du backend.
+
+```powershell
+# Adapter le chemin du backend si nécessaire. Le point désigne le dépôt web courant.
+python ../crin-serein-back/scripts/verify_ci.py --e2e .
+```

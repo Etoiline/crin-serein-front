@@ -134,6 +134,43 @@ Les liens email utilisent `PUBLIC_WEB_URL` du backend, par défaut sur le port
 `http://127.0.0.1:4174` avant de redémarrer l’API et de demander un nouveau lien.
 En production, le relais est assuré par Caddy et les origines sont en HTTPS.
 
+## Tests de bout en bout
+
+Prévoir deux clones Git de confiance, Python 3.13 et Docker Compose 2.24.4 ou
+supérieur avec des conteneurs Linux. Depuis ce dépôt, indiquer le chemin du
+lanceur du backend. Le dernier argument désigne le dépôt web à tester.
+
+```powershell
+# Le lanceur prépare ses propres données. Aucun service local à démarrer.
+python ../crin-serein-back/scripts/verify_ci.py --e2e .
+```
+
+Le [Dockerfile](../Dockerfile) construit le site servi par Caddy et une cible
+`e2e` distincte avec la version de Chromium attendue par le verrou pnpm.
+Le téléchargement du navigateur a lieu dans Docker. La pile utilise sa propre
+base PostgreSQL migrée et sa propre boîte Mailpit. Le port `8080` appartient
+à la boucle locale partagée par le navigateur et Caddy, sans port publié sur l’hôte.
+
+- Les [tests du relais](../tests/e2e/relais.e2e.ts) distinguent la santé du site
+  de celle de l’API. Ils contrôlent le retrait du préfixe `/api`, le refus de
+  l’accès direct et la conservation des erreurs JSON.
+- Le [parcours du carnet](../tests/e2e/carnet.e2e.ts) publie les premières CGU
+  depuis une session administrative. Dans une session distincte, une utilisatrice
+  [confirme son adresse](../tests/e2e/compte.ts), accepte les CGU et se connecte.
+  Le scénario crée et modifie un cheval, ajoute un soin et un rappel, puis vérifie
+  le refus d’une déconnexion sans jeton CSRF et la déconnexion depuis le menu.
+  Le rechargement de chaque fiche oblige l’application à relire les données
+  depuis l’API.
+
+Pour diagnostiquer un échec, consulter l’étape Playwright affichée dans le terminal.
+Les captures et traces sont désactivées pour ne pas conserver de liens de confirmation
+ou de données de session. Le lanceur retire la pile temporaire après l’essai.
+Relancer toute la commande pour repartir d’une base vide.
+
+Les fichiers `*.e2e.ts` sont vérifiés par TypeScript et ESLint. Le parcours
+Docker se lance séparément de `pnpm validate`, qui reste utilisable avec le
+seul dépôt web.
+
 ## Intégration continue
 
 Le [workflow frontend](../.github/workflows/ci.yml) lance trois contrôles indépendants
@@ -145,7 +182,7 @@ par défaut pour détecter les avis publiés depuis le dernier commit.
 Le contrôle de qualité lit la contrainte Node.js et la version
 de pnpm `12.15.0` depuis `package.json`, restaure le cache du verrou puis exécute
 `pnpm install --frozen-lockfile` et `pnpm validate`.
-Les tests simulent l'API et ne nécessitent aucun secret ni backend en fonctionnement.
+Les tests Vitest simulent l'API et ne nécessitent aucun secret ni backend en fonctionnement.
 Le [test de prévisualisation](../tests/preview.test.ts) démarre Vite et une API HTTP
 fictive sur des ports temporaires. Il vérifie le relais d’un formulaire, le cookie
 de réponse et les en-têtes de protection des pages.

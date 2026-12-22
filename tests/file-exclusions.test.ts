@@ -40,6 +40,10 @@ const privateFiles = [
   "src/features/private.pem.css",
   "public/backup.sql",
   "public/horses/extra.svg",
+  "tests/e2e/credentials.ts",
+  "test-results/parcours/trace.zip",
+  "playwright-report/index.html",
+  "playwright/.auth/session.json",
 ];
 // Git doit conserver les règles nécessaires à la revue des contributions.
 // Vérifier leur absence dès l'envoi du contexte à Docker. Les COPY ciblés du
@@ -61,6 +65,8 @@ const buildFiles = [
   "tsconfig.node.json",
   "index.html",
   "Caddyfile",
+  "tests/e2e/playwright.config.ts",
+  "tests/e2e/carnet.e2e.ts",
   "src/main.tsx",
   "src/vite-env.d.ts",
   "src/features/horses/horses.css",

@@ -9,6 +9,12 @@ node_modules/
 dist/
 build/
 coverage/
+# Les diagnostics Playwright peuvent contenir le texte des formulaires ou
+# des liens de confirmation. Les garder hors de Git, même lors d'un débogage.
+test-results/
+playwright-report/
+blob-report/
+playwright/.auth/
 *.tsbuildinfo
 .vite/
 .cache/

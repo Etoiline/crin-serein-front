@@ -4,11 +4,27 @@
 # l'étape build. L'étape finale contient les fichiers statiques et Caddy, sans
 # environnement Node de développement ; les variables du relais sont lues séparément à
 # l'exécution.
-FROM node:26.12.1-bookworm-slim AS build
+FROM node:26.12.1-bookworm-slim AS dependencies
 WORKDIR /app
 RUN npm install --global pnpm@12.15.0
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
+
+# Cette cible est réservée à la pile de test. Installer le navigateur associé au
+# verrou avant de copier les scénarios permet de réutiliser cette couche quand
+# seul un test change. Le navigateur tourne ensuite sous l'utilisateur node.
+# Ni Chromium ni les scénarios ne passent par la branche de compilation du site.
+FROM dependencies AS e2e
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+RUN pnpm exec playwright install --with-deps --only-shell chromium
+COPY tests/e2e ./tests/e2e
+USER node
+# Appeler l'exécutable déjà verrouillé. Une nouvelle vérification automatique
+# de pnpm tenterait de réinstaller les modules de root sous un autre utilisateur,
+# alors que ce conteneur n'a plus ni accès au registre ni droit d'écriture ici.
+CMD ["./node_modules/.bin/playwright", "test", "--config", "tests/e2e/playwright.config.ts"]
+
+FROM dependencies AS build
 # Limiter la compilation aux entrées de TypeScript et de Vite. Même si les
 # exclusions du contexte évoluent, ne pas copier la configuration locale du
 # relais dans cette étape. Les ressources de public/ sont filtrées par chemin.

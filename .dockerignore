@@ -22,6 +22,10 @@
 !src/**/*.tsx
 !src/**/*.css
 
+# La cible e2e exécute ces scénarios dans Chromium. Ne jamais envoyer les
+# rapports, captures ou états de session produits par un essai précédent.
+!tests/e2e/*.ts
+
 # Tout fichier copié depuis public/ pourrait être distribué par Caddy.
 # Autoriser chaque ressource par son chemin exact, plutôt que tous les SVG.
 !public/favicon.svg
