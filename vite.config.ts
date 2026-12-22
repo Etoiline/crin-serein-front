@@ -1,9 +1,8 @@
 /**
- * Configurer le serveur web local, le relais /api et l'environnement des tests.
- * Le navigateur reste sur l'origine Vite pour ses pages et ses formulaires : le
- * proxy transmet les demandes au backend et retire seulement le préfixe /api.
- * Ce serveur de développement ne remplace pas la configuration HTTPS et les
- * en-têtes du serveur qui hébergera le build en production.
+ * Configurer le développement, la prévisualisation du build et les tests.
+ * Les deux serveurs Vite relaient /api sur l'origine de la page pour que le
+ * navigateur transmette le cookie de session avec les formulaires. Caddy
+ * assure séparément ce rôle pour le déploiement.
  *
  * Le mode de test partage les transformations React avec le développement, puis ajoute
  * jsdom et les fixtures communes. Les réglages de proxy vivent dans le processus Vite ; la
@@ -12,7 +11,7 @@
 import { lstatSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import react from "@vitejs/plugin-react";
-import { loadEnv } from "vite";
+import { loadEnv, type ServerOptions } from "vite";
 import { defineConfig } from "vitest/config";
 
 /**
@@ -58,41 +57,36 @@ export default defineConfig(({ mode }) => {
   const environment = loadEnv(mode, process.cwd(), "API_");
   const apiTarget = environment.API_PROXY_TARGET || "http://127.0.0.1:8001";
 
+  // Partager explicitement le relais et les en-têtes entre les deux serveurs.
+  // Le contrôle CSRF compare aussi le port. Refuser un port occupé évite de
+  // servir une application dont les lectures passent mais les écritures échouent.
+  const localServer = {
+    host: "127.0.0.1",
+    strictPort: true,
+    // Protéger également les pages ouvertes depuis un lien de confirmation par
+    // email lorsque le build est relu en local.
+    headers: {
+      "Referrer-Policy": "no-referrer",
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY",
+    },
+    proxy: {
+      // Retirer uniquement le segment /api. Un chemin tel que /api-autre
+      // appartient au routeur React. changeOrigin adapte Host à la cible
+      // tout en conservant l'Origin du navigateur pour le contrôle de l'API.
+      "^/api(?:/|$)": {
+        target: apiTarget,
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api(?=\/|$)/, "") || "/",
+      },
+    },
+  } satisfies ServerOptions;
+
   return {
     plugins: [react()],
-    server: {
-      // Protéger les pages portant momentanément un fragment de lien email : pas
-      // de Referer sortant, pas d'interprétation MIME devinée ni d'inclusion en iframe.
-      // Ces en-têtes devront aussi être définis par l'hébergement de production.
-      headers: {
-        "Referrer-Policy": "no-referrer",
-        "X-Content-Type-Options": "nosniff",
-        "X-Frame-Options": "DENY",
-      },
-      // L'API vérifie l'origine complète des formulaires, port compris. Si 5174
-      // est occupé, changer de port en silence ferait échouer les écritures et
-      // les liens reçus par email continueraient à viser l'ancienne adresse.
-      host: "127.0.0.1",
-      port: 5174,
-      strictPort: true,
-      // La frontière après /api exclut un chemin ressemblant, tel que /api-autre.
-      // changeOrigin concerne l'hôte de destination du relais ; la protection CSRF
-      // conserve l'origine réelle du formulaire contrôlée par FastAPI.
-      proxy: {
-        "^/api(?:/|$)": {
-          target: apiTarget,
-          changeOrigin: true,
-          rewrite: (path) => path.replace(/^\/api(?=\/|$)/, "") || "/",
-        },
-      },
-    },
-    // preview sert le build local pour une relecture ; il ne constitue pas le serveur
-    // de production et ne reprend pas automatiquement le proxy du mode dev.
-    preview: {
-      host: "127.0.0.1",
-      port: 4174,
-      strictPort: true,
-    },
+    // Ces ports correspondent aux origines locales déclarées par le backend.
+    server: { ...localServer, port: 5174 },
+    preview: { ...localServer, port: 4174 },
     // jsdom fournit le DOM aux parcours React. Les mocks sont nettoyés entre tests
     // afin qu'une session ou un refus fictif ne se propage pas au scénario suivant.
     test: {

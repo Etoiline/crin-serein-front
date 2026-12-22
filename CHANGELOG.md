@@ -1,5 +1,6 @@
 # Changelog
 
+- Share the API proxy and security headers between Vite development and preview, and test session and CSRF forwarding over HTTP.
 - Run pnpm audits at every severity and Docker context checks on pushes, pull requests and weekly builds, configure Dependabot, and provide branch protection rules for import.
 - Make the web README self-contained with screenshots, setup instructions, API troubleshooting and local guides to the application and tests.
 - Explain when registration is unavailable and let visitors recheck availability without resending a link or blocking sign-in.

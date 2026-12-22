@@ -4,8 +4,9 @@
 
 ## Diagnostic local
 
-Le [serveur Vite](../vite.config.ts) écoute sur `127.0.0.1:5174`. La page et ses
-requêtes utilisent la même origine. Le navigateur envoie `/api/…` à Vite, qui
+Le [serveur Vite](../vite.config.ts) écoute sur `127.0.0.1:5174` en développement
+et sur `127.0.0.1:4174` en [prévisualisation](#prévisualiser-le-build). La page et
+ses requêtes utilisent la même origine. Le navigateur envoie `/api/…` à Vite, qui
 retire le préfixe et contacte FastAPI sur `127.0.0.1:8001` par défaut.
 Le frontend ne se connecte jamais directement à PostgreSQL.
 
@@ -31,11 +32,11 @@ curl.exe http://127.0.0.1:5174/api/auth/registration-status
 | Symptôme                                                | Vérification                                                                                                  |
 | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | L’API ne répond pas                                     | Dans le dépôt API, vérifier les services et les migrations, puis le port publié.                              |
-| Seul le deuxième appel échoue                           | Vérifier `API_PROXY_TARGET` et relancer `pnpm dev` après un changement de configuration.                      |
+| Seul le deuxième appel échoue                           | Vérifier `API_PROXY_TARGET` et relancer le serveur Vite concerné.                                             |
 | L’inscription affiche `terms_unavailable` côté API      | Publier les CGU dans l’administration. Enregistrer un brouillon seul laisse les demandes fermées.             |
 | L’API répond `email_unavailable`                        | Activer le complément `compose.mail-local.yaml` dans le dépôt API.                                            |
 | L’état est `open` sans réception du lien                | Vérifier [Mailpit](http://127.0.0.1:8026) et le transport SMTP. Cet état indique la configuration du service. |
-| Le port 5174 est pris                                   | Libérer le port ou configurer une autre origine explicitement dans le web et l’API.                           |
+| Le port 5174 ou 4174 est pris                           | Libérer le port ou configurer une autre origine explicitement dans le web et l’API.                           |
 | Les lectures fonctionnent mais les formulaires échouent | Vérifier l’origine autorisée, la présence du cookie et le jeton CSRF.                                         |
 
 Lorsque le service redevient disponible, **Réessayer** relit l’état.
@@ -100,7 +101,6 @@ pnpm build
 pnpm preview
 ```
 
-Le build produit `dist/`. La prévisualisation locale utilise <http://127.0.0.1:4174>.
 Les [tests des exclusions](../tests/file-exclusions.test.ts) vérifient Git et
 le refus d'une sauvegarde dans `public/` avec des données fictives. La CI active
 aussi le test du contexte Docker. Il vérifie que les configurations GitHub restent
@@ -114,6 +114,26 @@ L’alias `typescript` fournit en parallèle l’API JavaScript de TypeScript 6 
 Conserver les deux usages lors d’une mise à jour du [manifeste](../package.json)
 et régénérer [le verrou](../pnpm-lock.yaml) avec la version déclarée de pnpm.
 
+## Prévisualiser le build
+
+Avec l’API locale en service, lancer `pnpm build` puis `pnpm preview` depuis la
+racine du frontend. Ouvrir <http://127.0.0.1:4174/connexion>. La prévisualisation
+sert `dist/` et relaie `/api` vers `API_PROXY_TARGET`, comme en développement.
+Recompiler après toute modification des sources ou des variables `VITE_*`.
+
+1. Vérifier [la disponibilité de l’API](http://127.0.0.1:4174/api/health/ready).
+2. Se connecter puis se déconnecter. Ces deux requêtes vérifient aussi la
+   transmission du cookie de session, de l’origine et du jeton CSRF.
+3. En cas de `403 csrf_failed`, vérifier le `.env` **du backend**. Si
+   `ALLOWED_WEB_ORIGINS` existe déjà, ajouter à son tableau JSON l’origine exacte
+   utilisée, par exemple `http://127.0.0.1:4174`. Conserver les autres origines
+   nécessaires, puis relancer Compose avec les mêmes fichiers qu’au démarrage.
+
+Les liens email utilisent `PUBLIC_WEB_URL` du backend, par défaut sur le port
+`5174`. Pour les tester avec le seul build, régler cette variable sur
+`http://127.0.0.1:4174` avant de redémarrer l’API et de demander un nouveau lien.
+En production, le relais est assuré par Caddy et les origines sont en HTTPS.
+
 ## Intégration continue
 
 Le [workflow frontend](../.github/workflows/ci.yml) lance trois contrôles indépendants
@@ -126,6 +146,9 @@ Le contrôle de qualité lit la contrainte Node.js et la version
 de pnpm `12.15.0` depuis `package.json`, restaure le cache du verrou puis exécute
 `pnpm install --frozen-lockfile` et `pnpm validate`.
 Les tests simulent l'API et ne nécessitent aucun secret ni backend en fonctionnement.
+Le [test de prévisualisation](../tests/preview.test.ts) démarre Vite et une API HTTP
+fictive sur des ports temporaires. Il vérifie le relais d’un formulaire, le cookie
+de réponse et les en-têtes de protection des pages.
 Le scénario d'ajout puis de déplacement d'un rappel dans le calendrier couvre les
 réponses immédiates et différées. Après l'enregistrement, il attend le retrait du
 filtre de type des rappels et le chargement du calendrier avant de sélectionner

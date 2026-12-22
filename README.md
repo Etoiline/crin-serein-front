@@ -101,9 +101,13 @@ pnpm validate
 # Rechercher les avis de sécurité, outils de développement compris.
 pnpm audit --audit-level=info
 
-# Après un build réussi, vérifier le rendu de dist/ sur le port 4174.
+# Après un build réussi, servir dist/ et relayer /api sur le port 4174.
 pnpm preview
 ```
+
+Avec l’API locale démarrée, ouvrir [la connexion du build](http://127.0.0.1:4174/connexion)
+et vérifier la connexion puis la déconnexion. Si les formulaires échouent,
+consulter les [réglages de prévisualisation](docs/developpement.md#prévisualiser-le-build).
 
 `pnpm validate` enchaîne ESLint, Prettier, Vitest, le typage TypeScript et le build Vite.
 La [CI](.github/workflows/ci.yml) active le test de `.dockerignore`, lance
