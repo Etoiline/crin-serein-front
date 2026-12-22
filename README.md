@@ -8,6 +8,8 @@ son dernier passage, consulter son coût et planifier le suivant.
 
 [Démarrage rapide](#démarrage-rapide) · [Connexion à l’API](#connexion-à-lapi) · [Fonctionnalités](#fonctionnalités) · [Architecture](#architecture) · [Tests](#tests)
 
+Pour [signaler une vulnérabilité en privé](SECURITY.md), gardez les détails hors des issues et des pull requests.
+
 <!-- Conserver les captures dans docs/images, hors de public/ qui est livré au
      navigateur. Utiliser uniquement le carnet fictif sur une instance isolée. -->
 

@@ -53,6 +53,10 @@ const hostFiles = [
   ".github/dependabot.yml",
   ".github/rulesets/branches.json",
   ".github/workflows/ci.yml",
+  // GitHub lit la politique et le formulaire privé directement dans le dépôt.
+  // Aucun de ces fichiers ne doit entrer dans le build ou le site servi par Caddy.
+  ".github/VULNERABILITY_REPORT.yml",
+  "SECURITY.md",
   "README.md",
 ];
 const buildFiles = [
