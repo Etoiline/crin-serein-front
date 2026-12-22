@@ -69,7 +69,9 @@ export default defineConfig(({ mode }) => {
         "X-Content-Type-Options": "nosniff",
         "X-Frame-Options": "DENY",
       },
-      // Garder un port distinct d'AionFit et échouer clairement s'il est déjà occupé.
+      // L'API vérifie l'origine complète des formulaires, port compris. Si 5174
+      // est occupé, changer de port en silence ferait échouer les écritures et
+      // les liens reçus par email continueraient à viser l'ancienne adresse.
       host: "127.0.0.1",
       port: 5174,
       strictPort: true,

@@ -1,5 +1,6 @@
 # Changelog
 
+- Make the web README self-contained with screenshots, setup instructions, API troubleshooting and local guides to the application and tests.
 - Explain when registration is unavailable and let visitors recheck availability without resending a link or blocking sign-in.
 - Document how to serve the Railway demo on multiple domains while keeping API requests on the current origin.
 - Scan frontend commit history and merges with Gitleaks on pushes and pull requests, failing CI on potential secrets or incomplete scans without logging sensitive details.
