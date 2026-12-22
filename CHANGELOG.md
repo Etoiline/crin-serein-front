@@ -1,5 +1,7 @@
 # Changelog
 
+## 0.5.2 - 2026-12-22
+
 - Add a self-contained web contribution guide, a bug report form and a pull request template with browser and accessibility checks.
 - Add a web security policy and a private vulnerability report form with guidance on protecting browser and session data.
 - Test registration, terms acceptance, horse records, care, reminders, session security and the Caddy proxy with Playwright.

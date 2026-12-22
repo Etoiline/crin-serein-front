@@ -4,7 +4,7 @@ Crin Serein réunit les fiches des chevaux, leur historique de soins, les rappel
 dépenses. Pour préparer la prochaine visite du maréchal, on peut par exemple retrouver
 son dernier passage, consulter son coût et planifier le suivant.
 
-**Version de l'application** `0.5.1` · React · TypeScript · Vite · [Historique](CHANGELOG.md)
+**Version de l'application** `0.5.2` · React · TypeScript · Vite · [Historique](CHANGELOG.md)
 
 [Démarrage rapide](#démarrage-rapide) · [Connexion à l’API](#connexion-à-lapi) · [Fonctionnalités](#fonctionnalités) · [Architecture](#architecture) · [Tests](#tests) · [Contribuer](CONTRIBUTING.md)
 
