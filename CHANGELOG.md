@@ -1,5 +1,6 @@
 # Changelog
 
+- Document how to serve the Railway demo on multiple domains while keeping API requests on the current origin.
 - Scan frontend commit history and merges with Gitleaks on pushes and pull requests, failing CI on potential secrets or incomplete scans without logging sensitive details.
 - Exclude sensitive files from Git and Docker builds and make Vite reject unexpected files or links in the public directory.
 - Replace the personal email address in frontend commits and annotated tags with a GitHub noreply address while preserving file contents, messages, and dates.

@@ -12,16 +12,25 @@ La branche `demo`, créée depuis `dev`, sert de source au déploiement de démo
 `dev` conserve le développement commun et `main` est destinée aux versions validées
 de l'application réelle. La sélection de branche dans Railway est décrite dans le guide.
 
-La [préparation Railway et OVHcloud](../crin-serein-doc/guides/deployer-demo-railway-ovh.md)
-décrit la mise en ligne demandée sur `crinserein.etoiline.dev`. Le Dockerfile compile
-React avec pnpm puis Caddy sert le résultat et relaie `/api` sur le réseau privé.
+Le Dockerfile compile React avec pnpm. Caddy sert le résultat et relaie `/api`
+vers le service privé `Api`. Garder `VITE_API_BASE_URL=/api` pour que le navigateur
+utilise le domaine visité. `API_UPSTREAM` et `API_PROXY_SECRET` restent côté serveur.
+
+Rattacher le domaine HTTPS principal au service `Web` sur le port cible 8080.
+Indiquer ce domaine au générateur du backend avec `--public-web-url https://demo.example.org`.
+Pour chaque alias servi par `Web`, répéter `--allowed-web-origin` avec son origine
+HTTPS complète. L'API peut alors vérifier l'origine des requêtes sur chaque domaine.
+Un changement de domaine seul ne demande aucune recompilation du front.
+Le [guide Railway et OVHcloud](../crin-serein-doc/guides/deployer-demo-railway-ovh.md)
+détaille les réglages des services et du DNS.
+
 Le build `VITE_DEMO_MODE=true` affiche le bandeau de données fictives et préremplit
 la connexion. Les inscriptions et les actions personnelles du compte sont retirées ;
 le backend applique séparément ces interdictions. Les visiteurs peuvent ajouter,
 modifier et supprimer des chevaux, des soins et des rappels. Le bandeau précise que
 leurs essais sont partagés et effacés chaque jour à minuit (heure de Paris), lorsque
-le carnet fictif initial est rétabli. `API_UPSTREAM` et `API_PROXY_SECRET` restent côté serveur.
-Le guide détaille les réglages Railway et les valeurs DNS à recopier chez OVHcloud.
+le carnet fictif initial est rétabli. L'identifiant fictif prérempli est commun
+au front et à l'API et reste indépendant du domaine utilisé pour ouvrir la démo.
 
 Le bandeau indique que le carnet partagé possède des plafonds de données, de photos
 et de fréquence des écritures. Un refus de l'API explique la limite atteinte et
