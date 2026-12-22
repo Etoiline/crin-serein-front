@@ -58,6 +58,25 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
+// Cet état public est commun à l'inscription et au renvoi du lien. Aucune
+// adresse ni information sur un compte n'entre dans la clé ou la réponse.
+export const REGISTRATION_STATUS_KEY = ["auth", "registration-status"] as const;
+export type RegistrationStatus = "open" | "terms_unavailable" | "email_unavailable";
+
+/** Une réponse incomplète ou inconnue ne doit jamais ouvrir le formulaire. */
+export async function getRegistrationStatus(signal: AbortSignal): Promise<RegistrationStatus> {
+  const data = await getApiJson("/auth/registration-status", signal);
+  if (
+    isRecord(data) &&
+    (data.status === "open" ||
+      data.status === "terms_unavailable" ||
+      data.status === "email_unavailable")
+  ) {
+    return data.status;
+  }
+  throw new ApiError("Impossible de vérifier la disponibilité des inscriptions.");
+}
+
 /** Accepter uniquement une chaîne interprétable comme date avant de créer la vue de session. */
 function isDate(value: unknown): value is string {
   return typeof value === "string" && Number.isFinite(Date.parse(value));

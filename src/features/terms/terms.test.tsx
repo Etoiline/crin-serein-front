@@ -250,6 +250,12 @@ describe("Acceptation des CGU", () => {
     await user.click(screen.getByRole("button", { name: "Recharger les CGU" }));
     await screen.findByText(/Les CGU ne sont pas encore publiées/);
     expect(screen.getByRole("button", { name: "Confirmer mon compte" })).toBeDisabled();
+    // Un ancien lien doit pouvoir être repris dans le même onglet. L'adresse
+    // affichée ne contient déjà plus le secret initial du fragment.
+    api.state.current = TERMS_DOCUMENT;
+    await user.click(screen.getByRole("button", { name: "Vérifier à nouveau" }));
+    expect(await screen.findByRole("checkbox")).not.toBeChecked();
+    expect(screen.getByRole("button", { name: "Confirmer mon compte" })).toBeDisabled();
   });
 
   it("redirige une session existante et attend la preuve serveur avant de rouvrir le carnet", async () => {

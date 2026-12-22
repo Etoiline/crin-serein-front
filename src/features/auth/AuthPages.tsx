@@ -17,7 +17,7 @@ import { Link, useLocation, useNavigate } from "react-router";
 
 import { ApiError } from "../../lib/api/client";
 import { getCurrentTerms, termsKeys } from "../terms/api";
-import { logIn, requestEmail, setPassword } from "./api";
+import { logIn, REGISTRATION_STATUS_KEY, requestEmail, setPassword } from "./api";
 import { useAuth } from "./context";
 import { PasswordInput } from "./PasswordInput";
 import { passwordError } from "./passwordValidation";
@@ -247,6 +247,23 @@ export function LoginPage() {
 }
 
 /**
+ * Un onglet peut avoir été ouvert avant la désactivation des inscriptions.
+ * Répercuter un refus explicite dans la garde commune, sans conserver l'adresse
+ * ni programmer un nouvel envoi lorsque le service redevient disponible.
+ */
+function useRegistrationRefusal() {
+  const client = useQueryClient();
+  return (error: Error) => {
+    if (
+      error instanceof ApiError &&
+      (error.code === "terms_unavailable" || error.code === "email_unavailable")
+    ) {
+      client.setQueryData(REGISTRATION_STATUS_KEY, error.code);
+    }
+  };
+}
+
+/**
  * Demander l'inscription et afficher seulement son acceptation générique.
  * Le premier formulaire collecte seulement l'email et le nom facultatif, sans
  * mot de passe provisoire. Le détenteur du lien choisit la valeur finale à l'étape
@@ -255,12 +272,14 @@ export function LoginPage() {
 export function RegistrationPage() {
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
+  const onRefusal = useRegistrationRefusal();
   const mutation = useMutation({
     mutationFn: () =>
       requestEmail("/auth/register", {
         email: email.trim(),
         display_name: name.trim() || null,
       }),
+    onError: onRefusal,
     retry: false,
     gcTime: 0,
   });
@@ -333,12 +352,17 @@ export function RegistrationPage() {
  */
 export function EmailRequestPage({ verification = false }: { verification?: boolean }) {
   const [email, setEmail] = useState("");
+  const onRefusal = useRegistrationRefusal();
   const mutation = useMutation({
     mutationFn: () =>
       requestEmail(
         verification ? "/auth/email-verification/request" : "/auth/password-reset/request",
         { email: email.trim() },
       ),
+    onError: (error) => {
+      if (verification) onRefusal(error);
+    },
+    gcTime: 0,
     retry: false,
   });
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -524,7 +548,14 @@ function PasswordLinkForm({ token, verification }: { token: string; verification
                 ) : (
                   <p role="alert">
                     Les CGU ne sont pas encore publiées. La confirmation de votre compte sera
-                    disponible après leur publication.
+                    disponible après leur publication.{" "}
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={() => void terms.refetch()}
+                    >
+                      Vérifier à nouveau
+                    </button>
                   </p>
                 )}
               </div>

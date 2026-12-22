@@ -61,6 +61,8 @@ function server(initial: AuthSession | null = null) {
     unavailable: false,
     logoutFailure: false,
     linkFailure: false,
+    registrationStatus: "open",
+    registrationRefusal: "",
   };
   const calls: Array<{ path: string; options: RequestInit | undefined }> = [];
   const fetchMock = vi.fn<typeof fetch>(async (input, options) => {
@@ -74,6 +76,15 @@ function server(initial: AuthSession | null = null) {
         : Response.json(state.session);
     }
     if (path === "/api/auth/csrf") return Response.json({ csrf_token: CSRF });
+    if (path === "/api/auth/registration-status") {
+      return Response.json({ status: state.registrationStatus });
+    }
+    if (
+      state.registrationRefusal &&
+      ["/api/auth/register", "/api/auth/email-verification/request"].includes(path)
+    ) {
+      return Response.json({ error: { code: state.registrationRefusal } }, { status: 503 });
+    }
     if (path === "/api/terms/current") return Response.json(TERMS_DOCUMENT);
     if (path === "/api/auth/login") {
       if (state.loginError)
@@ -295,6 +306,70 @@ describe("Parcours web", () => {
       await screen.findByRole("link", { name: "Renvoyer le lien de vérification" }),
     ).toBeInTheDocument();
   });
+
+  // Une installation neuve doit rester accessible à l'administrateur avant sa
+  // première publication. La vérification ne soumet ni adresse ni demande CSRF.
+  it.each(["/inscription", "/renvoyer-verification"])(
+    "attend la publication des CGU puis ouvre %s sans envoyer de message",
+    async (path) => {
+      const api = server();
+      api.state.registrationStatus = "terms_unavailable";
+      renderApp(path);
+      await screen.findByText(/conditions générales d’utilisation .*ne sont pas encore publiées/);
+      expect(screen.queryByLabelText("Adresse email")).not.toBeInTheDocument();
+      expect(
+        screen
+          .getAllByRole("link", { name: "Se connecter" })
+          .some((link) => link.getAttribute("href") === "/connexion"),
+      ).toBe(true);
+
+      api.state.registrationStatus = "open";
+      await userEvent.setup().click(screen.getByRole("button", { name: "Réessayer" }));
+      expect(await screen.findByLabelText("Adresse email")).toBeInTheDocument();
+      expect(
+        api.calls.every(({ path }) =>
+          ["/api/auth/me", "/api/auth/registration-status"].includes(path),
+        ),
+      ).toBe(true);
+    },
+  );
+
+  it("ferme la saisie si la réponse de disponibilité est invalide ou les emails désactivés", async () => {
+    const api = server();
+    api.state.registrationStatus = "unknown";
+    renderApp("/inscription");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Impossible de vérifier");
+    expect(screen.queryByLabelText("Adresse email")).not.toBeInTheDocument();
+    api.state.registrationStatus = "email_unavailable";
+    await userEvent.setup().click(screen.getByRole("button", { name: "Réessayer" }));
+    await screen.findByText(/L’envoi des liens par email est indisponible/);
+    expect(screen.queryByLabelText("Adresse email")).not.toBeInTheDocument();
+  });
+
+  it("respecte la fermeture annoncée au POST d'un ancien onglet sans rejouer la demande", async () => {
+    const api = server();
+    const user = userEvent.setup();
+    renderApp("/inscription");
+    await user.type(await screen.findByLabelText("Adresse email"), "essai@example.com");
+    api.state.registrationRefusal = "terms_unavailable";
+    await user.click(screen.getByRole("button", { name: "Recevoir le lien" }));
+    await screen.findByRole("heading", { name: "Inscriptions indisponibles" });
+    expect(screen.queryByLabelText("Adresse email")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Réessayer" }));
+    expect(await screen.findByLabelText("Adresse email")).toHaveValue("");
+    expect(api.calls.filter(({ path }) => path.endsWith("/register"))).toHaveLength(1);
+  });
+
+  it.each(["/connexion", "/mot-de-passe-oublie"])(
+    "conserve %s accessible lorsque les inscriptions sont fermées",
+    async (path) => {
+      const api = server();
+      api.state.registrationStatus = "terms_unavailable";
+      renderApp(path);
+      await screen.findByLabelText("Adresse email");
+      expect(api.calls.some(({ path }) => path.endsWith("/registration-status"))).toBe(false);
+    },
+  );
 
   it("inscrit avec l'email sans mot de passe et attend le 202 avant la confirmation", async () => {
     const api = server();

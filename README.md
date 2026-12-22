@@ -378,6 +378,25 @@ Le frontend ne possède aucun identifiant PostgreSQL.
 Pour les comptes, démarrer le backend avec `compose.mail-local.yaml` selon
 le [guide de test](../crin-serein-doc/guides/tester-authentification.md). Les emails
 sont alors interceptés dans Mailpit sur <http://127.0.0.1:8026>, sans fournisseur réel.
+
+Sur une **base neuve hors démo**, créer d'abord le premier administrateur dans
+un terminal interactif à la racine du backend après les migrations.
+
+```powershell
+# La commande demande une adresse maîtrisée et un mot de passe à saisir deux fois.
+docker compose exec api python -m scripts.bootstrap_admin
+```
+
+Ouvrir <http://127.0.0.1:5174/connexion> avec ce compte. Dans **Administration → CGU**,
+créer une version, la relire puis la publier. Un brouillon garde les inscriptions
+fermées. La première publication demande aussi à l'administrateur son accord explicite.
+
+Les pages `/inscription` et `/renvoyer-verification` consultent
+`GET /api/auth/registration-status` avant d'afficher les champs. En cas d'indisponibilité,
+**Réessayer** relit l'état sans envoyer de message. La connexion et la récupération
+du mot de passe restent accessibles. Les liens de confirmation déjà reçus permettent
+de relire les CGU sans perdre le jeton du lien.
+
 L'email doit être vérifié avant connexion ; le lien demande une confirmation explicite.
 Les mots de passe et secrets de session ne sont pas persistés dans le stockage du navigateur.
 Le changement d'email conserve l'adresse actuelle jusqu'aux deux confirmations,

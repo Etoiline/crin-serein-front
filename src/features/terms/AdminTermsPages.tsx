@@ -77,10 +77,12 @@ export function AdminTermsPage({ initialDraft }: { initialDraft?: Partial<TermsD
         <TermsLoadError error={query.error} retry={() => void query.refetch()} />
       ) : (
         <>
-          {query.data.items.length === 0 ? (
+          {/* Les CGU publiées conditionnent déjà la demande de lien. Éviter
+              d'annoncer l'ouverture des inscriptions si l'email reste désactivé. */}
+          {query.data.total === 0 ? (
             <p>
-              Aucune version. Publiez les premières CGU pour permettre la confirmation des
-              inscriptions.
+              Aucune version. Pour ouvrir les inscriptions, publiez les premières CGU et vérifiez
+              que l’envoi des emails est activé.
             </p>
           ) : (
             <ul className="terms-versions">

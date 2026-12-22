@@ -29,6 +29,7 @@ import {
   PasswordLinkPage,
   RegistrationPage,
 } from "../features/auth/AuthPages";
+import { RegistrationGate } from "../features/auth/RegistrationGate";
 import { useAuth } from "../features/auth/context";
 import { isDemoMode } from "../features/demo/config";
 import { DemoNotice } from "../features/demo/DemoNotice";
@@ -220,23 +221,17 @@ function AppContent() {
             <Route element={<VisitorPages />}>
               <Route path="/" element={<WelcomePage demo={isDemoMode()} />} />
               <Route path="/connexion" element={<LoginPage />} />
+              {/* Pendant l'installation, seules les demandes de lien d'inscription
+                  dépendent des CGU et du transport email. La démo les exclut d'emblée. */}
               <Route
-                path="/inscription"
-                element={isDemoMode() ? <Navigate to="/connexion" replace /> : <RegistrationPage />}
-              />
+                element={isDemoMode() ? <Navigate to="/connexion" replace /> : <RegistrationGate />}
+              >
+                <Route path="/inscription" element={<RegistrationPage />} />
+                <Route path="/renvoyer-verification" element={<EmailRequestPage verification />} />
+              </Route>
               <Route
                 path="/mot-de-passe-oublie"
                 element={isDemoMode() ? <Navigate to="/connexion" replace /> : <EmailRequestPage />}
-              />
-              <Route
-                path="/renvoyer-verification"
-                element={
-                  isDemoMode() ? (
-                    <Navigate to="/connexion" replace />
-                  ) : (
-                    <EmailRequestPage verification />
-                  )
-                }
               />
               <Route
                 path="/verifier-email"
